@@ -1,0 +1,43 @@
+# TARA — AI Working Guidelines
+
+TARA is a **Personal Portfolio & AI Career Platform** built initially for a single personal user.
+
+## 1. Project Scope
+
+1. **Personal Portfolio & Admin CMS**
+   - Public portfolio showcasing personal profile, skills, experience, and projects.
+   - Admin interface to manage all content without editing source code.
+2. **AI Career Assistant**
+   - LLM integration (OpenAI, Gemini, etc.) to analyze Job Descriptions (JDs), match against the personal profile, evaluate compatibility, explain strengths/weaknesses, recommend skill growth, and generate tailored CVs per role.
+
+## 2. Confirmed Tech Stack & Structure
+
+- **Package Manager:** `pnpm` workspaces (`apps/*`, `packages/*`)
+- **Frontend (`apps/web`):** Vue 3, Nuxt 4 (`^4.7.1`), TypeScript, Tailwind CSS v4 (`@tailwindcss/vite`)
+- **Backend (`apps/api`):** Node.js, Express (`^5.3.0`), TypeScript (`^7.0.2`), CommonJS (`"type": "commonjs"`), `tsx`
+- **Planned (to be designed & confirmed):** PostgreSQL, Prisma, LLM APIs
+- **Architecture:** Modular Monolith initially, structured for future extraction/extension to a Python AI Service, Machine Learning, and Custom Models.
+
+## 3. Core Working Principles
+
+- **Language:** Write all code, comments, documentation, commit messages, and AI handoff files in **English**.
+- **Analysis First:** Prioritize requirement analysis, architecture design, and practical technical solutions grounded in real needs.
+- **No Scope Creep:** Do not add unrequested features or expand scope autonomously.
+- **No Overengineering:** Keep abstractions, folders, and dependencies minimal and justified by immediate needs.
+- **Confirm Decisions:** Never assume unconfirmed technical decisions (e.g., auth mechanism, DB schema details, third-party libraries, LLM providers). Ask the user first.
+
+## 4. Workspace Commands
+
+Run from repository root:
+- `pnpm dev` — Run `web` and `api` in parallel
+- `pnpm dev:web` — Run Nuxt dev server (`apps/web`)
+- `pnpm dev:api` — Run Express dev server (`apps/api`)
+- `pnpm typecheck` — Type-check `apps/api` (`tsc --noEmit`)
+- `pnpm build` — Build all workspace apps (`api` and `web`)
+
+## 5. Multi-Model Session & Handoff Protocol
+
+Because multiple AI models and tools may work on this repository:
+1. **Start of session:** Read `AGENTS.md`, `_ai/vision.md`, `_ai/learning-profile.md`, `_ai/journey.md`, `_ai/handoff.md`, `_ai/tasks.md`, and relevant files in `docs/`.
+2. **During work:** Keep `docs/decisions.md` updated whenever a new architectural or technical decision is confirmed by the user. Expand micro-tasks in `_ai/tasks.md` only for the currently active stage in `_ai/journey.md`.
+3. **End of session / before switching models:** Update `_ai/handoff.md` (completed work, current state, verification results, next steps), `_ai/tasks.md`, and `_ai/journey.md` (when a stage status changes).

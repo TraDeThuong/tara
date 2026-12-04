@@ -1,0 +1,34 @@
+# Dependencies
+node_modules
+
+# Build & cache outputs
+dist
+.output
+.data
+.nuxt
+.nitro
+.cache
+
+# Logs
+logs
+*.log
+
+# OS & editor
+.DS_Store
+.fleet
+.idea
+
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# Local AI overrides
+*.local.md
+
+# Personal learning notes (kept local so tracked repo remains English-only)
+_learning/
+_daily/
+tra.md
+
+
