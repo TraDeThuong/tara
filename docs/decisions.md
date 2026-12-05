@@ -30,4 +30,4 @@ Only decisions explicitly confirmed by the project owner are recorded here.
 ## DEC-006: Staged Production Release Strategy (v1 Modular Monolith + LLM First, v2 Python AI Expansion Later)
 - **Date:** 2026-12-04
 - **Context:** Deciding whether to integrate a Python FastAPI AI service and advanced AI/ML features before or after the first production launch.
-- **Decision:** Follow a 9-stage Journey (`_ai/journey.md`) that ships TARA v1 (`apps/web`, `apps/api` Modular Monolith, PostgreSQL + Prisma, LLM APIs, Security Hardening, Production Docker/Nginx/CI-CD, Observability) to production first (Stages 0–7), then expands into a Python AI Service, RAG, and ML/DL/MLOps in Stage 8 (v2). Break down micro-tasks in `_ai/tasks.md` one stage at a time.
+- **Decision:** Follow a 9-stage Journey (`_ai/journey.md`) that ships TARA v1 (`apps/web`, `apps/api` Modular Monolith, PostgreSQL + Prisma, LLM APIs, Security Hardening, Production Docker/Nginx/CI-CD, Observability) to production first (Stages 0–7), then expands into a Python AI Service, RAG, and ML/DL/MLOps in Stage 8 (v2). Break down micro-tasks in `_ai/tasks/stage-<N>.md` one stage at a time.

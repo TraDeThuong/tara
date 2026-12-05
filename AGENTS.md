@@ -38,6 +38,6 @@ Run from repository root:
 ## 5. Multi-Model Session & Handoff Protocol
 
 Because multiple AI models and tools may work on this repository:
-1. **Start of session:** Read `AGENTS.md`, `_ai/vision.md`, `_ai/learning-profile.md`, `_ai/journey.md`, `_ai/handoff.md`, `_ai/tasks.md`, and relevant files in `docs/`.
-2. **During work:** Keep `docs/decisions.md` updated whenever a new architectural or technical decision is confirmed by the user. Expand micro-tasks in `_ai/tasks.md` only for the currently active stage in `_ai/journey.md`.
-3. **End of session / before switching models:** Update `_ai/handoff.md` (completed work, current state, verification results, next steps), `_ai/tasks.md`, and `_ai/journey.md` (when a stage status changes).
+1. **Start of session:** Read `AGENTS.md`, `_ai/vision.md`, `_ai/learning-profile.md`, `_ai/journey.md`, `_ai/handoff.md`, the active stage file in `_ai/tasks/`, and relevant files in `docs/`.
+2. **During work:** Keep `docs/decisions.md` updated whenever a new architectural or technical decision is confirmed by the user. Create and expand `_ai/tasks/stage-<N>.md` only for the currently active stage in `_ai/journey.md`.
+3. **End of session / before switching models:** Update `_ai/handoff.md` (completed work, current state, verification results, next steps), the active `_ai/tasks/stage-<N>.md`, and `_ai/journey.md` (when a stage status changes).

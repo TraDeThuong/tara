@@ -2,7 +2,7 @@
 
 This document tracks the macro stages of **TARA** from initial setup to production deployment and post-launch AI expansion (v1 Modular Monolith + LLM to production first; v2 Python AI Service & ML/DL expansion afterward).
 
-**Rule:** Do **not** break down micro-tasks for future stages prematurely. Detailed step-by-step tasks for a stage are planned in `_ai/tasks.md` only when entering that stage.
+**Rule:** Do **not** break down micro-tasks for future stages prematurely. Detailed step-by-step tasks for a stage are planned in `_ai/tasks/stage-<N>.md` only when entering that stage.
 
 ---
 

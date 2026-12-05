@@ -1,8 +1,8 @@
 # Session Handoff
 
 - **Last Updated:** 2026-12-05
-- **Current Journey Position:** Stage 0 (`Done`) → Next: **Stage 1 — Product Spec, System Architecture & Data Modeling** (not started yet; see `_ai/journey.md` and `_ai/tasks.md`)
-- **Key Context Files:** Read `_ai/vision.md`, `_ai/learning-profile.md`, `_ai/journey.md`, `_ai/tasks.md`, `docs/product-spec.md`, `docs/architecture.md`, and `docs/decisions.md`.
+- **Current Journey Position:** Stage 0 (`Done`) → Next: **Stage 1 — Product Spec, System Architecture & Data Modeling** (not started yet; see `_ai/journey.md` and `_ai/tasks/stage-1.md`)
+- **Key Context Files:** Read `_ai/vision.md`, `_ai/learning-profile.md`, `_ai/journey.md`, `_ai/tasks/stage-1.md`, `docs/product-spec.md`, `docs/architecture.md`, and `docs/decisions.md`.
 
 ## 1. Completed in This Session
 
@@ -15,7 +15,7 @@
 2. **Multi-Model AI Workspace & Learning System:**
    - Created `AGENTS.md` (single source of truth), `CLAUDE.md` (thin pointer to `AGENTS.md`), and `.agents/skills/session-handoff/SKILL.md`.
    - Populated `docs/product-spec.md`, `docs/architecture.md`, and `docs/decisions.md` (`DEC-001` through `DEC-006`) with all confirmed scope and technical decisions.
-   - Created `_ai/vision.md`, `_ai/learning-profile.md`, `_ai/journey.md`, `_ai/handoff.md`, and `_ai/tasks.md` for multi-model continuity (9-stage Journey following v1 Modular Monolith + LLM to production first, v2 Python AI Service & ML/DL afterward).
+   - Created `_ai/vision.md`, `_ai/learning-profile.md`, `_ai/journey.md`, `_ai/handoff.md`, and per-stage `_ai/tasks/` (`stage-0.md`, `stage-1.md`) for multi-model continuity (9-stage Journey following v1 Modular Monolith + LLM to production first, v2 Python AI Service & ML/DL afterward).
    - Created local Vietnamese study & daily log workspace (gitignored): `_learning/README.md` (using per-stage folders `_learning/stage-<N>/NN-<topic>.md`), `_daily/README.md` (`_daily/2026-12-04.md` logged), and `tra.md` quick-reference handbook.
 
 ## 2. Verification Status
@@ -27,7 +27,7 @@
 ## 3. Open Decisions & Next Immediate Step
 
 When starting **Stage 1** in the next session:
-1. First break down Stage 1 micro-tasks into `_ai/tasks.md` and mark Stage 1 `In Progress` in `_ai/journey.md`.
+1. First break down Stage 1 micro-tasks into `_ai/tasks/stage-1.md` and mark Stage 1 `In Progress` in `_ai/journey.md`.
 2. Follow the interactive Design-First learning loop (analyze requirements → present 2–3 architectural/library options with trade-offs → confirm with owner → document in `docs/` → record Vietnamese learning notes in `_learning/stage-1/NN-<topic>.md`).
 3. Key Stage 1 decisions to analyze and confirm before any Stage 2 implementation:
    - Detailed requirements and content model for **Part 1 (Personal Portfolio & Admin CMS)**, including Admin authentication and media strategy.
