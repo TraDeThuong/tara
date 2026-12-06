@@ -39,7 +39,7 @@ modules/career-ai/
 ## 2. Unified JD Processing Pipeline
 
 ### 2.1 Pipeline Stages
-`Input (Paste | PDF | URL) → Validation → Extraction → Normalization → Quality Check → Persistence (NEEDS_REVIEW | READY) → User Review/Edit → JD Structuring (LLM) → Ready for Analysis`
+`Input (Paste | PDF | URL) → Validation → Extraction → Normalization → Quality Check → Persistence (NEEDS_REVIEW | READY) → User Review/Edit → Eager JD Structuring (LLM, cached by contentHash on READY confirmation) → Compatibility Analysis (Single LLM Evaluation + Deterministic TS Derivation)`
 
 ### 2.2 Processing States (`JdProcessingStatus`)
 - `PENDING` / `PROCESSING`: Transitional state during upload/fetch.
@@ -47,17 +47,17 @@ modules/career-ai/
 - `READY`: Text verified and ready for Compatibility Analysis.
 - `FAILED`: Technical or quality failure (`PDF_NO_TEXT_LAYER`, `PDF_CORRUPTED`, `URL_BLOCKED`, `URL_TIMEOUT`, `SSRF_BLOCKED`, `EMPTY_EXTRACTION`); UI presents actionable guidance + manual paste fallback.
 
-### 2.3 Sync vs. Queue Decision (V1)
-- **V1 Decision (`DEC-026`):** Execute ingestion and analysis synchronously with `idempotencyKey` deduplication and PostgreSQL persistence.
-- **Why:** Avoids Redis + separate worker daemon complexity in V1. If the user closes the browser mid-analysis, the backend still persists the completed `CompatibilityAnalysis` / `TailoredCvVersion` in PostgreSQL so reopening the JD workspace shows the saved result; `idempotencyKey` prevents double-billing on retries.
+### 2.3 Sync + Optional SSE Progress Decision (V1, `DEC-026`, `DEC-042`)
+- **V1 Decision:** Execute JD structuring eagerly when the user confirms a JD `READY` (cached by `contentHash` with full token/cost telemetry on `JobDescription`), so `POST /jds/:id/analyze` executes a **single LLM pass** within the `<= 25s` P95 latency budget. Support optional **Server-Sent Events (`Accept: text/event-stream`)** progress heartbeats (`structuring` → `evaluating` → `scoring` → `done`) over standard Express HTTP responses so reverse proxies (Nginx) never drop idle connections with `504 Gateway Timeout`, paired with `idempotencyKey` deduplication and PostgreSQL persistence.
+- **Why:** Avoids Redis + separate worker daemon complexity in V1 while keeping latency fast and proxy-safe. If the user closes the browser mid-analysis, the backend still persists the completed `CompatibilityAnalysis` / `TailoredCvVersion` in PostgreSQL (`outside` `prisma.$transaction` during LLM calls, opening a `<50ms` transaction only for final DB persistence).
 
 ### 2.4 PDF & URL Failure Handling
 - **PDF Upload:**
   - Verify `Content-Type`, `%PDF-` magic bytes, and size `<= 5MB`.
   - Detect empty text layers (scanned PDFs), abnormally low printable-ASCII/Unicode ratios (garbled custom fonts), or overly short extractions (`< 150` chars) → flag `qualityWarnings[]` or return `PDF_NO_TEXT_LAYER` with manual paste fallback.
   - Multi-page/multi-column layout quirks are mitigated by normalization + mandatory user review preview (`NEEDS_REVIEW`).
-- **URL Fetch:**
-  - Validate `http:`/`https:`, resolve DNS before connecting, block loopback (`127.0.0.0/8`, `::1`), private (`10/8`, `172.16/12`, `192.168/16`), link-local (`169.254/16`), and cloud metadata IPs (`169.254.169.254`), validate every redirect hop against the same IP filter (max 3 redirects), enforce `8s` timeout and `2MB` body cap, strip `<script>`/`<style>`/`<noscript>`, and never execute JS.
+- **URL Fetch (`DEC-042` Lookup-Level SSRF Guard):**
+  - Validate `http:`/`https:`, enforce IP filtering **inside a custom `undici.Agent` `lookup` callback** (eliminating DNS-rebinding TOCTOU gaps between DNS resolution and socket connection), block loopback (`127.0.0.0/8`, `::1`), private (`10/8`, `172.16/12`, `192.168/16`), link-local (`169.254/16`, `fe80::/10`), cloud metadata (`169.254.169.254`), unique-local IPv6 (`fc00::/7`), and IPv4-mapped IPv6 addresses (`::ffff:127.0.0.0/104`, etc.), validate every redirect hop against the same agent filter (max 3 redirects), enforce `8s` timeout and `2MB` body cap, strip `<script>`/`<style>`/`<noscript>`, and never execute JS.
   - Detect anti-bot (`403`/`429`/Cloudflare interstitials) or empty SPA shells → return `URL_BLOCKED` / `URL_JS_REQUIRED` prompting manual paste.
 
 ---
@@ -93,8 +93,8 @@ Before scoring, the JD is parsed into traceable requirements (`reqId`, e.g., `RE
 
 ## 4. AI Output Contracts (Zod Schemas)
 
-### 4.1 `CompatibilityReportSchema` (`schemaVersion: "1.0.0"`)
-Enforced via Zod on backend before persisting `CompatibilityAnalysis.reportJson` (covering all 18 required sections):
+### 4.1 `CompatibilityReportSchema` (`schemaVersion: "1.0.0"`, `DEC-042` De-Duplicated Derivation)
+To minimize output token cost (~35–40% reduction), stay well within the `<= 25s` P95 latency gate, and prevent internal contradictions across sections, the **LLM output schema (`LlmCompatibilityAssessmentSchema`)** emits **one canonical `requirementEvaluations[]` array** (`{ reqId, matchStatus, evidenceIds[], partialReason?, missingAspect?, gapNote? }`) alongside concise narrative analyses, roadmap, and `evidenceMap`. **TypeScript post-processing deterministically derives** sections `2`, `3`, `4`, `5`, `6`, and `18` before validating and persisting the complete 18-section `CompatibilityReportSchema` in `CompatibilityAnalysis.reportJson`:
 1. `executiveSummary`: string + role fit verdict
 2. `overallScore`: int `0..100` (computed deterministically) + `scoreExplanation`
 3. `categoryScores`: array of `{ category, weightEffective, score, status, rationale }`

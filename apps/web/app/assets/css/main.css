@@ -1,1 +1,346 @@
 @import "tailwindcss";
+@import "@nuxt/ui";
+
+@theme {
+  --font-display: 'Orbitron', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+/* ============================================================================
+ * TARA Design Tokens — Crystal Light (Default) & Cosmic Ice (Dark)
+ * Defined in docs/design-system.md (DEC-039, DEC-043)
+ * ============================================================================ */
+
+:root {
+  --surface-canvas: #F3F8FD;
+  --surface-subtle: #E6F0FA;
+
+  --glass-bg: rgba(255, 255, 255, 0.62);
+  --glass-bg-strong: rgba(255, 255, 255, 0.82);
+  --glass-border: rgba(148, 197, 238, 0.45);
+  --glass-border-accent: rgba(56, 189, 248, 0.55);
+  --glass-highlight: rgba(255, 255, 255, 0.72);
+  --glass-shadow: 0 12px 36px -12px rgba(15, 27, 45, 0.12), 0 2px 8px rgba(56, 189, 248, 0.08);
+
+  --ink-primary: #0F1B2D;
+  --ink-secondary: #334766;
+  --ink-muted: #647A99;
+
+  --accent-primary: #0284C7;
+  --accent-secondary: #6366F1;
+  --accent-glow: rgba(56, 189, 248, 0.24);
+
+  --status-success: #059669;
+  --status-warning: #D97706;
+  --status-danger: #DC2626;
+}
+
+.dark {
+  --surface-canvas: #070C18;
+  --surface-subtle: #0E172B;
+
+  --glass-bg: rgba(15, 24, 46, 0.58);
+  --glass-bg-strong: rgba(19, 31, 58, 0.78);
+  --glass-border: rgba(125, 211, 252, 0.18);
+  --glass-border-accent: rgba(103, 232, 249, 0.42);
+  --glass-highlight: rgba(255, 255, 255, 0.12);
+  --glass-shadow: 0 18px 44px -14px rgba(2, 6, 23, 0.65), 0 0 24px -8px rgba(56, 189, 248, 0.16);
+
+  --ink-primary: #EEF5FF;
+  --ink-secondary: #B8CBE3;
+  --ink-muted: #7A90B2;
+
+  --accent-primary: #38BDF8;
+  --accent-secondary: #A78BFA;
+  --accent-glow: rgba(56, 189, 248, 0.30);
+
+  --status-success: #34D399;
+  --status-warning: #FBBF24;
+  --status-danger: #F87171;
+}
+
+html,
+body {
+  background-color: var(--surface-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ============================================================================
+ * Ambient Backdrops & Glass Materiality
+ * ============================================================================ */
+
+.crystal-ambient-bg {
+  background-color: var(--surface-canvas);
+  background-image:
+    radial-gradient(60% 45% at 12% 8%, rgba(56, 189, 248, 0.18), transparent 70%),
+    radial-gradient(50% 40% at 88% 12%, rgba(99, 102, 241, 0.14), transparent 70%),
+    radial-gradient(55% 45% at 50% 92%, rgba(125, 211, 252, 0.16), transparent 72%);
+}
+
+.dark .crystal-ambient-bg {
+  background-color: var(--surface-canvas);
+  background-image:
+    radial-gradient(55% 45% at 15% 10%, rgba(56, 189, 248, 0.14), transparent 70%),
+    radial-gradient(50% 45% at 86% 14%, rgba(167, 139, 250, 0.15), transparent 70%),
+    radial-gradient(60% 45% at 50% 94%, rgba(14, 116, 144, 0.18), transparent 75%);
+}
+
+.glass-panel {
+  background: var(--glass-bg);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+}
+
+.glass-crystal {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(240, 249, 255, 0.56) 55%,
+    rgba(224, 242, 254, 0.44) 100%
+  );
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  border: 1px solid rgba(186, 230, 253, 0.65);
+  box-shadow:
+    0 18px 42px -14px rgba(15, 27, 45, 0.14),
+    0 2px 10px rgba(56, 189, 248, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(125, 211, 252, 0.25);
+}
+
+.dark .glass-crystal {
+  background: linear-gradient(
+    145deg,
+    rgba(24, 39, 74, 0.72) 0%,
+    rgba(13, 22, 44, 0.60) 60%,
+    rgba(10, 17, 36, 0.52) 100%
+  );
+  border-color: rgba(125, 211, 252, 0.24);
+  box-shadow:
+    0 22px 48px -14px rgba(2, 6, 23, 0.75),
+    0 0 28px -8px rgba(56, 189, 248, 0.22),
+    inset 0 1px 0 rgba(186, 230, 253, 0.22),
+    inset 0 -1px 0 rgba(167, 139, 250, 0.14);
+}
+
+.glass-elevated {
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  border: 1px solid var(--glass-border-accent);
+  box-shadow:
+    0 24px 48px -16px rgba(15, 27, 45, 0.2),
+    0 6px 0 -2px rgba(224, 242, 254, 0.7),
+    inset 0 1px 0 var(--glass-highlight);
+}
+
+.dark .glass-elevated {
+  box-shadow:
+    0 28px 54px -16px rgba(2, 6, 23, 0.85),
+    0 6px 0 -2px rgba(30, 58, 95, 0.45),
+    0 0 32px -10px rgba(56, 189, 248, 0.28),
+    inset 0 1px 0 rgba(186, 230, 253, 0.24);
+}
+
+.glass-panel-strong {
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+}
+
+.glass-hud-frame {
+  position: relative;
+}
+
+.glass-hud-frame::before,
+.glass-hud-frame::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    linear-gradient(to right, var(--glass-border-accent) 14px, transparent 14px) 0 0 / 100% 1.5px no-repeat,
+    linear-gradient(to bottom, var(--glass-border-accent) 14px, transparent 14px) 0 0 / 1.5px 100% no-repeat,
+    linear-gradient(to left, var(--glass-border-accent) 14px, transparent 14px) 100% 100% / 100% 1.5px no-repeat,
+    linear-gradient(to top, var(--glass-border-accent) 14px, transparent 14px) 100% 100% / 1.5px 100% no-repeat;
+  opacity: 0.9;
+}
+
+.glass-prism-border {
+  position: relative;
+  border: 1px solid transparent;
+}
+
+.glass-prism-border::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    130deg,
+    rgba(56, 189, 248, 0.72),
+    rgba(255, 255, 255, 0.7),
+    rgba(99, 102, 241, 0.68),
+    rgba(56, 189, 248, 0.5)
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.glass-chamfer {
+  clip-path: polygon(
+    14px 0%,
+    100% 0%,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    0% 100%,
+    0% 14px
+  );
+}
+
+.glass-chamfer-sm {
+  clip-path: polygon(
+    9px 0%,
+    100% 0%,
+    100% calc(100% - 9px),
+    calc(100% - 9px) 100%,
+    0% 100%,
+    0% 9px
+  );
+}
+
+.glass-chrome {
+  background: linear-gradient(145deg, #ffffff 0%, #e2eef9 48%, #c7ddf3 100%);
+  color: #0f1b2d;
+  border: 1px solid rgba(148, 197, 238, 0.75);
+  box-shadow:
+    0 10px 24px -10px rgba(15, 27, 45, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.dark .glass-chrome {
+  background: linear-gradient(145deg, #273b5d 0%, #16233b 52%, #0f182c 100%);
+  color: #eef5ff;
+  border: 1px solid rgba(148, 211, 252, 0.35);
+  box-shadow:
+    0 12px 26px -10px rgba(2, 6, 23, 0.75),
+    inset 0 1px 0 rgba(224, 242, 254, 0.3);
+}
+
+.btn-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-shimmer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 60%;
+  height: 100%;
+  background: linear-gradient(
+    105deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.42) 50%,
+    transparent 80%
+  );
+  transform: skewX(-18deg);
+  transition: left 0.55s ease;
+  pointer-events: none;
+}
+
+.btn-shimmer:hover::after {
+  left: 150%;
+}
+
+.crystal-beam-divider {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--glass-border-accent) 25%,
+    var(--accent-secondary) 50%,
+    var(--glass-border-accent) 75%,
+    transparent 100%
+  );
+}
+
+.crystal-gradient-text,
+.text-crystal {
+  background: linear-gradient(135deg, #0F1B2D 0%, #0284C7 48%, #6366F1 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.dark .crystal-gradient-text,
+.dark .text-crystal {
+  background: linear-gradient(135deg, #FFFFFF 0%, #67E8F9 48%, #A78BFA 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@media (forced-colors: active) {
+  .crystal-gradient-text,
+  .text-crystal {
+    background: none;
+    color: CanvasText;
+  }
+}
+
+/* ============================================================================
+ * Print Surface Isolation (Stage 4 ATS CV Print-to-PDF)
+ * ============================================================================ */
+
+.print-surface {
+  background: #ffffff;
+  color: #111827;
+  min-height: 100vh;
+}
+
+/* ============================================================================
+ * Accessibility: Respect Reduced Motion
+ * ============================================================================ */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ============================================================================
+ * Custom Crystal Holographic Cursor (opt-in on fine-pointer desktop devices)
+ * ============================================================================ */
+
+html.tara-custom-cursor,
+html.tara-custom-cursor * {
+  cursor: none !important;
+}
+
+@media print {
+  html.tara-custom-cursor,
+  html.tara-custom-cursor * {
+    cursor: auto !important;
+  }
+}

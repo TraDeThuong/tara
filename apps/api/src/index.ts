@@ -1,6 +1,10 @@
 import { env } from './shared/config/env.js';
 import { createApp } from './app.js';
 import { disconnectPrisma } from './shared/db/prisma.js';
+import {
+  startMaintenanceScheduler,
+  stopMaintenanceScheduler,
+} from './shared/jobs/maintenance.js';
 import { logger } from './shared/logging/logger.js';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
@@ -9,9 +13,15 @@ const app = createApp();
 const server = app.listen(env.PORT, () => {
   const apiUrl = `http://localhost:${env.PORT}`;
   logger.info(
-    { port: env.PORT, env: env.NODE_ENV, webOrigin: env.WEB_ORIGIN },
+    {
+      port: env.PORT,
+      env: env.NODE_ENV,
+      webOrigin: env.WEB_ORIGIN,
+      trustProxy: env.TRUST_PROXY,
+    },
     'TARA API server started',
   );
+  startMaintenanceScheduler();
   if (env.NODE_ENV === 'development') {
     console.info(
       [
@@ -31,6 +41,7 @@ async function shutdown(signal: string): Promise<void> {
     return;
   }
   isShuttingDown = true;
+  stopMaintenanceScheduler();
   logger.info({ signal }, 'Graceful shutdown initiated');
 
   const forceExitTimer = setTimeout(() => {

@@ -1,6 +1,6 @@
 # TARA — Data Model Specification (V1)
 
-> **Status:** Updated Data Model Specification (`Step 1.6` Audit Revision). **No `schema.prisma` code or migrations are created in Stage 1** — Prisma schema implementation and initial migrations begin in **Stage 2**.
+> **Status:** Active Data Model Specification (Implemented in `apps/api/prisma/schema.prisma`, including Stage 2 initial migration and Stage 3.0 audit refinements `DEC-041`–`DEC-042`).
 
 ---
 
@@ -59,7 +59,7 @@
 | `ipAddress` | `String?` | Optional session metadata |
 | `createdAt` | `DateTime` | Creation timestamp |
 
-- **Indexes:** `UNIQUE(tokenHash)`, `(userId, expiresAt)`.
+- **Indexes:** `UNIQUE(tokenHash)`, `(userId, expiresAt)`, `(expiresAt)`.
 
 ---
 
@@ -202,7 +202,10 @@
 | `createdAt`, `updatedAt` | `DateTime` | Audit timestamps |
 
 - **Indexes:** `UNIQUE(storageKey)`, `(ownerId, status, createdAt)`.
-- **Deletion Rule:** Service layer deletes DB references inside a transaction first and then calls `StorageProvider.deleteObject(storageKey)` so R2 never accumulates hidden orphan objects.
+- **Verification & Deletion Rules (`DEC-041`):**
+  1. Before transitioning `PENDING` → `ATTACHED`, backend verifies object existence and `ContentLength <= 5MB` on R2 via `HeadObjectCommand` (outside any DB transaction).
+  2. When an entity update replaces or removes an existing `MediaAsset` (`avatarId`, `thumbnailId`, `videoThumbnailId`, or `ProjectMedia` gallery item) or deletes the asset explicitly, backend removes DB rows inside `prisma.$transaction` first and calls `StorageProvider.deleteObject(storageKey)` post-commit so R2 never accumulates hidden orphan binaries.
+  3. Stale `PENDING` assets (`>24h`) are purged periodically by `shared/jobs/maintenance.ts`.
 
 #### `PortfolioRevision` *(Append-Only Change Timeline — `DEC-030`)*
 | Field | Type & Constraints | Notes |
@@ -263,6 +266,13 @@
 | `extractionErrorMessage` | `String?` | Safe user-facing guidance |
 | `structuredRequirementsJson` | `JSONB?` | Cached Zod-validated `StructuredJd` requirements extracted from `normalizedText` |
 | `requirementsSchemaVersion` | `String?` | Schema version of `structuredRequirementsJson` |
+| `structuringProvider` | `String?` | LLM adapter used for cached JD structuring (`DEC-042`) |
+| `structuringModel` | `String?` | Model identifier used for JD structuring |
+| `structuringPromptVersion` | `String?` | Prompt version used for JD structuring |
+| `structuringInputTokens` | `Int?` | Input tokens consumed during JD structuring |
+| `structuringOutputTokens` | `Int?` | Output tokens consumed during JD structuring |
+| `structuringLatencyMs` | `Int?` | Structuring duration (ms) |
+| `structuringCostUsd` | `Decimal(10,6)?` | Point-in-time estimated USD cost of JD structuring |
 | `createdAt`, `updatedAt` | `DateTime` | Audit timestamps |
 
 - **Indexes:** `(ownerId, createdAt)`, `(ownerId, processingStatus, createdAt)`, `(ownerId, contentHash)`.
@@ -288,6 +298,7 @@
 | `inputTokens` | `Int` | Prompt tokens |
 | `outputTokens` | `Int` | Completion tokens |
 | `latencyMs` | `Int` | Total LLM + scoring duration (ms) |
+| `estimatedCostUsd` | `Decimal(10,6)?` | Point-in-time estimated USD cost (`DEC-042`) |
 | `createdAt` | `DateTime` | Generation timestamp |
 
 - **Indexes:** `(ownerId, jobDescriptionId, createdAt)`, `UNIQUE(ownerId, idempotencyKey)` (nullable unique), `(ownerId, jdContentHash, profileSnapshotHash)`.
@@ -312,6 +323,7 @@
 | `inputTokens` | `Int?` | Prompt tokens |
 | `outputTokens` | `Int?` | Completion tokens |
 | `latencyMs` | `Int?` | Generation duration (ms) |
+| `estimatedCostUsd` | `Decimal(10,6)?` | Point-in-time estimated USD cost (`DEC-042`) |
 | `createdAt`, `updatedAt` | `DateTime` | Audit timestamps |
 
 - **Indexes:** `UNIQUE(jobDescriptionId, versionNumber)`, `UNIQUE(ownerId, idempotencyKey)`, `(ownerId, jobDescriptionId, createdAt)`.
@@ -331,10 +343,12 @@
 
 ## 5. Transaction Boundaries & Concurrency Safety
 
-1. **Entity Save + Revision + Media Attachment (`prisma.$transaction`):** Saving `Profile`, `Skill`, `WorkExperience`, `Project`, `Education`, or `Certification` atomically writes the entity change, appends a `PortfolioRevision` record (`DEC-030`), verifies ownership of referenced `MediaAsset` IDs (`ownerId === req.auth.userId`), updates `MediaAsset.status` from `PENDING` → `ATTACHED`, and updates `ProjectMedia` ordering.
-2. **JD Edit Invalidation (`prisma.$transaction`):** When a user edits `JobDescription.normalizedText`, backend recomputes `contentHash` and clears stale `structuredRequirementsJson` if the hash changed.
-3. **CV Version Allocation (`prisma.$transaction`):** Regenerating a tailored CV computes `MAX(versionNumber) + 1` for `jobDescriptionId` inside a transaction (with conflict retry on `P2002` / `UNIQUE(jobDescriptionId, versionNumber)`) so concurrent requests never collide.
-4. **Media Deletion Consistency:** Remove DB references inside a transaction first, then invoke `StorageProvider.deleteObject(storageKey)` so the UI never references a broken R2 object.
+> **Hard Rule (`DEC-042`):** **Never execute external network I/O (LLM API calls, R2 `HeadObject` / `DeleteObject`, or URL fetches) inside `prisma.$transaction`.** Always run slow or external network operations outside the transaction so PostgreSQL connections in `pg.Pool` are held for `<50ms` and never hit Prisma's interactive transaction timeout.
+
+1. **Entity Save + Revision + Media Attachment (`prisma.$transaction`):** First run `HeadObjectCommand` outside the transaction for any newly referenced `PENDING` `MediaAsset`. Then inside `prisma.$transaction`, atomically write the entity change, append a `PortfolioRevision` record (`DEC-030`), verify `ownerId === req.auth.userId`, transition newly attached `MediaAsset.status` (`PENDING` → `ATTACHED`), update `ProjectMedia` ordering, and delete any replaced/unreferenced `MediaAsset` DB rows. After commit, call `StorageProvider.deleteObject(storageKey)` for deleted assets and invalidate the public portfolio `MemoryCache`.
+2. **JD Edit Invalidation (`prisma.$transaction`):** When a user edits `JobDescription.normalizedText`, backend recomputes `contentHash` and clears stale `structuredRequirementsJson` (and structuring usage fields) if the hash changed.
+3. **CV Version Allocation (`prisma.$transaction`):** Generate and validate `CvContent` via `LLMProvider` **outside** the transaction first; then open a short `prisma.$transaction` solely to compute `MAX(versionNumber) + 1` for `jobDescriptionId` and insert `TailoredCvVersion` (with conflict retry on `P2002` / `UNIQUE(jobDescriptionId, versionNumber)`).
+4. **Media Deletion Consistency:** Remove DB references and `MediaAsset` row inside a transaction first, then invoke `StorageProvider.deleteObject(storageKey)` post-commit so the UI never references a broken R2 object.
 
 ---
 

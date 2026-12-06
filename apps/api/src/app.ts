@@ -1,3 +1,4 @@
+import './shared/openapi/extend-zod.js';
 import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
@@ -18,6 +19,7 @@ export function createApp(): Express {
   const swaggerEnabled = env.NODE_ENV !== 'production';
 
   app.disable('x-powered-by');
+  app.set('trust proxy', env.TRUST_PROXY);
   app.use((req, res, next) => {
     if (swaggerEnabled && req.path.startsWith('/api-docs')) {
       next();
@@ -32,7 +34,7 @@ export function createApp(): Express {
     }),
   );
   app.use(httpLogger);
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '256kb' }));
 
   if (swaggerEnabled) {
     const openApiDocument = generateOpenApiDocument();

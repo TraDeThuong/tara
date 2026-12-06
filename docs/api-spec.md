@@ -27,7 +27,7 @@
 
 | Method | Endpoint | Request / Validation | Response | Error Cases |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/public/portfolio` | None | `{ data: { profile, skills[], experiences[], projects[], education[], certifications[] } }` (all `PUBLISHED`, ordered by `sortOrder`) | `404 PROFILE_NOT_FOUND` |
+| `GET` | `/api/v1/public/portfolio` | None | `{ data: { profile, skills[], experiences[], projects[], education[], certifications[] } }` (all `PUBLISHED`, ordered by `sortOrder`; served via `MemoryCache` with instant invalidation on Admin writes per `DEC-041`) | `404 PROFILE_NOT_FOUND` |
 | `GET` | `/api/v1/public/projects/:slug` | `params.slug` (Zod string) | `{ data: { project (incl. gallery & optional videoUrl/videoThumbnail) } }` | `404 PROJECT_NOT_FOUND` (if missing or `DRAFT`) |
 | `POST` | `/api/v1/public/contact` | Body `{ senderName, senderEmail, subject, message }` (Zod length/email limits + rate limit) | `201 { data: { id, createdAt } }` | `400 VALIDATION_ERROR`, `429 RATE_LIMITED` |
 
@@ -73,13 +73,14 @@
 | `POST` | `/api/v1/admin/career-ai/jds/fetch-url` | `{ url, title?, company?, location?, employmentType? }` | `201 { data: jobDescription }` (normalized text + `extractionMetaJson`) | `400 INVALID_URL`, `403 SSRF_BLOCKED`, `422 URL_BLOCKED` / `URL_JS_REQUIRED`, `504 URL_TIMEOUT` |
 | `GET` | `/api/v1/admin/career-ai/jds` | Query `?page&limit&status` | `{ data: jds[], meta }` | `401 UNAUTHORIZED` |
 | `GET` | `/api/v1/admin/career-ai/jds/:id` | `params.id` (UUID) | `{ data: { jd, latestAnalysis?, cvVersionsCount } }` | `404 JD_NOT_FOUND` |
-| `PATCH` | `/api/v1/admin/career-ai/jds/:id` | `{ title?, company?, location?, employmentType?, normalizedText?, confirmReady?: boolean }` | `{ data: jd }` (recomputes `contentHash`; invalidates stale `structuredRequirementsJson` if text changed) | `400 VALIDATION_ERROR`, `404 JD_NOT_FOUND` |
+| `PATCH` | `/api/v1/admin/career-ai/jds/:id` | `{ title?, company?, location?, employmentType?, normalizedText?, confirmReady?: boolean }` | `{ data: jd }` (recomputes `contentHash`; invalidates stale `structuredRequirementsJson` if text changed; when `confirmReady: true`, transitions to `READY` and eagerly structures/caches `structuredRequirementsJson` per `DEC-042`) | `400 VALIDATION_ERROR`, `404 JD_NOT_FOUND`, `502 LLM_PROVIDER_ERROR` |
+| `POST` | `/api/v1/admin/career-ai/jds/:id/structure` | Optional `{ forceRestructure?: boolean }` | `{ data: jd }` (explicitly populates/refreshes cached `structuredRequirementsJson` + structuring token/cost telemetry) | `404 JD_NOT_FOUND`, `422 LLM_SCHEMA_INVALID`, `502 LLM_PROVIDER_ERROR` |
 | `DELETE` | `/api/v1/admin/career-ai/jds/:id` | `params.id` (UUID) | `204` (cascades analyses & CV versions) | `404 JD_NOT_FOUND` |
 
 ### 4.2 Compatibility Analysis
 | Method | Endpoint | Request | Response | Validation / Errors |
 | :--- | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/admin/career-ai/jds/:id/analyze` | Header `Idempotency-Key?` + optional `{ forceReanalyze?: boolean }` | `201 { data: analysis }` (includes `overallScore`, `categoryScoresJson`, `reportJson`, `profileSnapshotJson`, token/latency meta) | `404 JD_NOT_FOUND`, `409 JD_NOT_READY`, `422 LLM_SCHEMA_INVALID`, `429 RATE_LIMITED`, `502 LLM_PROVIDER_ERROR`, `504 LLM_TIMEOUT` |
+| `POST` | `/api/v1/admin/career-ai/jds/:id/analyze` | Header `Idempotency-Key?`, optional `Accept: text/event-stream` (SSE progress events), body `{ forceReanalyze?: boolean }` | `201 { data: analysis }` (or SSE progress stream ending with `done` payload; includes `overallScore`, `categoryScoresJson`, full derived 18-section `reportJson`, `profileSnapshotJson`, token/latency/`estimatedCostUsd` meta) | `404 JD_NOT_FOUND`, `409 JD_NOT_READY`, `422 LLM_SCHEMA_INVALID`, `429 RATE_LIMITED`, `502 LLM_PROVIDER_ERROR`, `504 LLM_TIMEOUT` |
 | `GET` | `/api/v1/admin/career-ai/jds/:id/analyses` | `params.id` (UUID) | `{ data: analysesSummary[] }` (sorted newest first) | `404 JD_NOT_FOUND` |
 | `GET` | `/api/v1/admin/career-ai/analyses/:analysisId` | `params.analysisId` (UUID) | `{ data: analysis }` (full 18-section report + immutable snapshot) | `404 ANALYSIS_NOT_FOUND` |
 

@@ -13,10 +13,12 @@ TARA is a **Personal Portfolio & AI Career Platform** operated in V1 for a singl
 ## 2. Confirmed Tech Stack & Structure
 
 - **Package Manager:** `pnpm` workspaces (`apps/*`, `packages/*`)
-- **Frontend (`apps/web`):** Vue 3, Nuxt 4 (`^4.7.1`), TypeScript, Tailwind CSS v4 (`@tailwindcss/vite`)
-- **Backend (`apps/api`):** Node.js, Express (`^5.3.0`), TypeScript (`^7.0.2`), CommonJS (`"type": "commonjs"`), `tsx`
-- **Planned (to be designed & confirmed):** PostgreSQL, Prisma, Cloudflare R2 (via `StorageProvider`), LLM API (via `LLMProvider`)
-- **Architecture:** Modular Monolith initially, structured for future extraction/extension to a Python AI Service, Machine Learning, and Custom Models.
+- **Shared Contracts (`packages/contracts`):** `@tara/contracts` — dual ESM/CJS TypeScript + Zod v4 schemas, domain enums, and API DTO types shared across `apps/api` and `apps/web` (`DEC-038`)
+- **Frontend (`apps/web`):** Vue 3, Nuxt 4 (`^4.7.1`), TypeScript (`~5.9.3` + `vue-tsc`), pure Tailwind CSS v4 for Public/Print + `@nuxt/ui` v4 (`<UApp>` scoped to `layouts/admin.vue`) for Admin CMS & Career AI (`DEC-035`, `DEC-039`)
+- **Backend (`apps/api`):** Node.js, Express (`^5.3.0`), TypeScript (`^7.0.2`), CommonJS (`"type": "commonjs"`), `tsx`, `pino` + `pino-http`, `express-rate-limit`, Zod + OpenAPI 3.0 (`@asteasolutions/zod-to-openapi`)
+- **Database & Storage:** PostgreSQL 16 (Docker in dev), Prisma 7 (`7.10.x` + `@prisma/adapter-pg`), Cloudflare R2 via `@aws-sdk/client-s3` + Presigned URLs (`StorageProvider`)
+- **Planned (Stage 4+):** LLM API behind `LLMProvider` (provisional OpenAI adapter pending benchmark)
+- **Architecture:** Modular Monolith behind a Same-Origin Nginx Reverse Proxy in production (`DEC-040`), structured for future Stage 8 extraction/extension to a Python AI Service, Machine Learning, and Custom Models.
 
 ## 3. Core Working Principles
 
@@ -29,11 +31,11 @@ TARA is a **Personal Portfolio & AI Career Platform** operated in V1 for a singl
 ## 4. Workspace Commands
 
 Run from repository root:
-- `pnpm dev` — Run `web` and `api` in parallel
-- `pnpm dev:web` — Run Nuxt dev server (`apps/web`)
-- `pnpm dev:api` — Run Express dev server (`apps/api`)
-- `pnpm typecheck` — Type-check `apps/api` (`tsc --noEmit`)
-- `pnpm build` — Build all workspace apps (`api` and `web`)
+- `pnpm dev` — Build `@tara/contracts` and run `web` + `api` in parallel
+- `pnpm dev:web` — Build `@tara/contracts` and run Nuxt dev server (`apps/web`)
+- `pnpm dev:api` — Build `@tara/contracts` and run Express dev server (`apps/api`)
+- `pnpm typecheck` — Type-check `@tara/contracts`, `apps/api` (`tsc`), and `apps/web` (`nuxt typecheck` / `vue-tsc`)
+- `pnpm build` — Build `@tara/contracts`, `apps/api`, and `apps/web`
 
 ## 5. Multi-Model Session & Handoff Protocol
 

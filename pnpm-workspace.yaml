@@ -7,3 +7,4 @@ allowBuilds:
   '@scarf/scarf': false
   esbuild: false
   prisma: true
+  vue-demi: true

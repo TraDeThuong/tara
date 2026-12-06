@@ -1,30 +1,14 @@
-export interface ApiMeta {
-  total?: number;
-  page?: number;
-  limit?: number;
-  [key: string]: unknown;
-}
-
-export interface ApiSuccessResponse<T> {
-  data: T;
-  meta?: ApiMeta;
-}
-
-export interface ApiErrorBody {
-  code: string;
-  message: string;
-  details?: unknown;
-}
-
-export interface ApiErrorResponse {
-  error: ApiErrorBody;
-}
-
-export interface HealthCheckResponse {
-  status: 'ok' | 'error';
-  service: string;
-  database: 'connected' | 'disconnected';
-}
+export type {
+  ApiErrorBody,
+  ApiErrorResponse,
+  ApiMeta,
+  ApiSuccessResponse,
+  AuthSessionData,
+  AuthUser,
+  HealthCheckResponse,
+  LoginPayload,
+  PaginationQuery,
+} from '@tara/contracts';
 
 export class ApiClientError extends Error {
   public readonly statusCode: number;

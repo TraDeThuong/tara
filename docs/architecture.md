@@ -1,6 +1,6 @@
 # TARA — Architecture Overview
 
-> **Related Specifications:** [Product Spec](product-spec.md) · [Data Model](data-model.md) · [API Spec](api-spec.md) · [AI & LLM Design](ai-design.md) · [Test Strategy](test-strategy.md) · [Decisions Log](decisions.md)
+> **Related Specifications:** [Product Spec](product-spec.md) · [Design System](design-system.md) · [Data Model](data-model.md) · [API Spec](api-spec.md) · [AI & LLM Design](ai-design.md) · [Test Strategy](test-strategy.md) · [Decisions Log](decisions.md)
 
 ## 1. Repository Layout
 
@@ -13,10 +13,11 @@ tara/
 ├── .agents/                   # Portable agent skills
 ├── _ai/                       # Multi-model session handoff and task tracking
 ├── docs/                      # Product, architecture, data model, API, AI, test & decision records
-├── packages/                  # Reserved for shared packages if needed later
+├── packages/
+│   └── contracts/             # @tara/contracts: dual ESM/CJS Zod schemas, enums & DTO types (DEC-038)
 └── apps/
-    ├── web/                   # Nuxt 4 + Vue 3 + TypeScript + Tailwind CSS v4
-    └── api/                   # Node.js + Express 5 + TypeScript (CommonJS)
+    ├── web/                   # Nuxt 4 + Vue 3 + TypeScript + Tailwind CSS v4 + @nuxt/ui v4 (Admin)
+    └── api/                   # Node.js + Express 5 + TypeScript 7 (CommonJS) + Prisma 7
 ```
 
 ## 2. Architectural Direction
@@ -41,13 +42,16 @@ apps/api/src/
 ├── routes/
 │   └── v1.ts                # /api/v1 router mount point
 ├── shared/
-│   ├── config/env.ts        # Fail-fast Zod-validated environment configuration
-│   ├── db/prisma.ts         # PrismaClient + pg.Pool singleton
+│   ├── cache/memory-cache.ts # In-memory TTL cache with instant invalidation for public portfolio reads
+│   ├── config/env.ts        # Fail-fast Zod-validated environment configuration (incl. TRUST_PROXY & R2)
+│   ├── db/prisma.ts         # PrismaClient + pg.Pool singleton (@prisma/adapter-pg)
 │   ├── errors/              # AppError hierarchy & global error handler (Express 5 native async)
+│   ├── jobs/maintenance.ts  # In-process periodic hygiene (expired Sessions & stale PENDING media)
 │   ├── logging/logger.ts    # pino + pino-http structured logging with secret redaction
-│   ├── middleware/          # requireAuth, validateRequest, rateLimiters
+│   ├── middleware/          # requireAuth, validateRequest, csrfOriginCheck, rateLimiters
 │   ├── openapi/registry.ts  # Zod-first OpenAPI 3.0 registry (cookieAuth & shared schemas)
-│   └── types/               # Common ApiResponse, pagination, RequestContext (ownerId)
+│   ├── types/               # Re-exports from @tara/contracts + Express RequestContext/sendSuccess
+│   └── utils/cookie.ts      # Minimal HTTP Cookie header parser
 └── modules/
     ├── auth/                # Login, logout, current user, DB-backed Session guard
     ├── portfolio/           # Public (PUBLISHED only) + Admin CRUD (Profile, Skill, Exp, Project, Edu, Cert)
@@ -64,25 +68,27 @@ apps/api/src/
 
 ## 4. Key Domain Flows & Security Summary
 
-### 4.1 Media Storage Lifecycle & Revision Timeline (`PENDING` → `ATTACHED`, `DEC-030`)
-- **Upload-on-Save (`PENDING` → `ATTACHED`):** Admin previews images locally (`URL.createObjectURL`), requests a Presigned URL on Save, uploads directly to R2, and saves the parent entity atomically in `prisma.$transaction`. Public URLs resolve via `R2_PUBLIC_BASE_URL` (`r2.dev` in dev, Custom Domain in prod).
+### 4.1 Media Storage Lifecycle, Public Read Cache & Revision Timeline (`DEC-018`, `DEC-030`, `DEC-041`)
+- **Upload-on-Save (`PENDING` → `ATTACHED`):** Admin previews images locally (`URL.createObjectURL`), requests a Presigned URL on Save, uploads directly to R2, and saves the parent entity atomically in `prisma.$transaction` **after** backend verifies R2 object existence/size via `HeadObjectCommand`. Replaced or unreferenced `MediaAsset` rows are deleted inside the DB transaction and removed from R2 post-commit so orphan binaries never accumulate. Stale `PENDING` uploads (`>24h`) and expired `Session` rows are cleaned periodically by `shared/jobs/maintenance.ts`. Public URLs resolve via `R2_PUBLIC_BASE_URL` (`r2.dev` in dev, Custom Domain in prod).
+- **Public Portfolio In-Memory Cache (`DEC-041`):** `GET /api/v1/public/portfolio` caches its serialized `PUBLISHED` response in `MemoryCache` (5m TTL) and invalidates synchronously on any Admin Portfolio mutation, serving recruiter SSR requests in `<1ms` without premature Redis infrastructure.
 - **Append-Only `PortfolioRevision` (`DEC-030`):** Every Admin CMS portfolio write appends a `PortfolioRevision` (`beforeJson`/`afterJson`, `action`, `summary`) inside the same `prisma.$transaction`, preserving historical text data from V1 for future v1.1 LLM Learning & Growth Review without altering V1 `career-ai` scope.
 
 ### 4.2 Pragmatic i18n Readiness
 - English-first columns + `defaultLocale = 'en'` on `Profile`; translation tables or locale maps deferred to v2.
 
-### 4.3 Authentication, Security & Privacy Boundaries (`Confirmed`)
+### 4.3 Authentication, Production Proxy Topology & Security Boundaries (`Confirmed`)
 - **Auth (`DEC-020`):** DB-backed opaque `HttpOnly` cookie session (storing SHA-256 `tokenHash` in PostgreSQL `Session`) + `crypto.scrypt` password hashing + `timingSafeEqual` + Nuxt SSR cookie forwarding.
+- **Same-Origin Production Proxy & `TRUST_PROXY` (`DEC-040`):** In production (Stage 6), Nginx routes `/` → `web:3000` and `/api/*` → `api:4000` under a single origin (while Nuxt SSR calls `NUXT_API_BASE=http://api:4000` over the internal Docker network), preserving `SameSite=Lax` cookie behavior across all browsers with zero CORS preflight overhead. `TRUST_PROXY` (`false` in direct local dev, `1` behind Nginx in prod) ensures `express-rate-limit` and session logs read real client IPs rather than proxy container IPs.
 - **Tenant & Perimeter Defense (`DEC-021`):** `ownerId` derived strictly from validated `Session`; strict `WEB_ORIGIN` CORS (`credentials: true`); `SameSite=Lax` + `Origin` header CSRF checks; zone-based rate limits (`/auth/login`, `/public/contact`, `/admin/career-ai/*`).
-- **JD Ingestion & Prompt Injection Defense (`DEC-012`, `DEC-027`, `DEC-029`):**
+- **JD Ingestion & Prompt Injection Defense (`DEC-012`, `DEC-027`, `DEC-029`, `DEC-042`):**
   - PDF uploads validated by MIME + `%PDF-` magic bytes + 5MB cap, extracted transiently in memory (never placed in public `MediaAsset`).
-  - URL fetches guarded by SSRF IP/DNS/redirect/timeout/size controls with HTML sanitization and zero JS execution.
+  - URL fetches guarded against SSRF and DNS rebinding (TOCTOU) by validating IPv4/IPv6 ranges inside a custom `undici.Agent` `lookup` hook on every hop, with timeout/size caps, HTML sanitization, and zero JS execution.
   - JDs treated as **untrusted data** inside explicit prompt delimiters; zero tool-calling on analysis prompts; sensitive PII/API keys masked from structured logs.
 
 ### 4.4 AI Career Assistant Architecture (See [docs/ai-design.md](ai-design.md))
-- **Pipeline:** `Input → Validation → Extraction → Normalization → Quality Check → Persistence (NEEDS_REVIEW/READY) → User Review/Edit → JD Structuring (cached by contentHash) → Compatibility Analysis / Tailored CV`.
-- **Scoring & Grounding:** Hybrid deterministic scoring (`35/25/20/10/10` starter weights with `NOT_APPLICABLE` re-normalization, separating `NOT_EVIDENCED` from `NOT_MET`), strict 18-section `CompatibilityReportSchema`, backend `sourceId` verification, and immutable `profileSnapshotJson` on `CompatibilityAnalysis`.
-- **Structured CV & Export (`DEC-014`):** `CvContent` JSON separated from 2 curated ATS Vue templates, form editing + live preview, monotonic `TailoredCvVersion` history, Browser Print-to-PDF (`@media print`) + Copy Markdown in V1 (DOCX deferred to v1.1).
+- **Pipeline (`DEC-026`, `DEC-042`):** `Input → Validation → Extraction → Normalization → Quality Check → Persistence (NEEDS_REVIEW/READY) → User Review/Edit → Eager JD Structuring (cached by contentHash) → Compatibility Analysis (single LLM pass + optional SSE progress) / Tailored CV`.
+- **Scoring, Derivation & Grounding (`DEC-023`, `DEC-042`):** LLM emits each requirement evaluation once (`requirementEvaluations[]`), while TypeScript deterministically derives `matchedRequirements`, `partialMatches`, `missingRequirements`, category sub-scores (`35/25/20/10/10` with `NOT_APPLICABLE` re-normalization, separating `NOT_EVIDENCED` from `NOT_MET`), and `overallScore`—cutting output tokens by ~35–40%, enforcing mathematical consistency, and verifying all `sourceId`s against immutable `profileSnapshotJson`.
+- **Structured CV & Export (`DEC-014`):** `CvContent` JSON separated from 2 curated ATS Vue templates, form editing + live preview, monotonic `TailoredCvVersion` history, Browser Print-to-PDF (`@media print` via bare `layouts/print.vue`) + Copy Markdown in V1 (DOCX deferred to v1.1).
 
 ## 5. High-Level Career AI Implementation Phases (Stage 4 Preview)
 
@@ -94,12 +100,14 @@ apps/api/src/
 4. **Phase 4D — Tailored CV Builder & Export:** Grounded CV generator, monotonic versioning (`prisma.$transaction`), split Form Editor + 2 ATS Live Preview templates, Print-to-PDF `@media print` view + Copy Markdown.
 5. **Phase 4E — AI Evaluation & Hardening (Leads into Stage 5):** Automated tests for SSRF, prompt injection, grounding, concurrency, and acceptance gates.
 
-## 6. Current Technical Baseline
+## 6. Current Technical Baseline (Stage 3.0 Completed)
 
-- **Frontend (`apps/web`):** Nuxt `^4.7.1`, Vue `^3.5.46`, Vue Router `^5.5.3`, Tailwind CSS `^4.3.5` (`@tailwindcss/vite`)
-- **Backend (`apps/api`):** Express `^5.3.0`, `cors`, `helmet`, `morgan`, `dotenv`, TypeScript `^7.0.2` (`"type": "commonjs"`, `"module": "nodenext"`, `"moduleResolution": "nodenext"`)
-- **Planned Infrastructure & Services (Not Yet Installed/Configured):** PostgreSQL + Prisma ORM, Cloudflare R2, LLM API (`LLMProvider` with OpenAI provisional candidate pending benchmark)
+- **Shared Workspace (`packages/contracts`):** `@tara/contracts` (`zod ^4.6.7`, dual `dist/esm` + `dist/cjs` builds)
+- **Frontend (`apps/web`):** Nuxt `^4.7.1`, Vue `^3.5.46`, TypeScript `~5.9.3` + `vue-tsc ^3.2.5`, Tailwind CSS `^4.3.5`, `@nuxt/ui ^4.13.1` (`<UApp>` scoped to `layouts/admin.vue`; unified `@nuxtjs/color-mode`), `marked`, `sanitize-html`
+- **Backend (`apps/api`):** Express `^5.3.0`, TypeScript `^7.0.2` (`"type": "commonjs"`, `"module": "nodenext"`), Prisma `7.10.1` (`@prisma/adapter-pg` + `pg`), `pino` + `pino-http`, `cors`, `helmet`, `express-rate-limit`, `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`, `@asteasolutions/zod-to-openapi` + `swagger-ui-express` (dev-only)
+- **Local Infrastructure:** Docker Compose PostgreSQL 16 (`127.0.0.1:5434`) with verified migrations and idempotent seed script
+- **Planned (Stage 4+):** LLM API adapter behind `LLMProvider` (provisional OpenAI candidate pending Evaluation Dataset benchmark)
 
-## 7. Stage 1 Architecture Sign-Off
+## 7. Architecture Status
 
-All Stage 1 architectural, security, AI, API, and data modeling decisions (`DEC-007`–`DEC-030`) are **confirmed** and ready for **Stage 2 (Local Infrastructure & Core Boilerplate)** implementation.
+Stages 0, 1, 2, and 3.0 (Foundation & Architectural Audit Refinements `DEC-001`–`DEC-042`) are **complete and verified**; active implementation continues with **Stage 3 Vertical Slices (`3.1`–`3.7`)** in [_ai/tasks/stage-3.md](../_ai/tasks/stage-3.md).

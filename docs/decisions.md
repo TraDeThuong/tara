@@ -171,3 +171,51 @@ Only decisions explicitly confirmed by the project owner are recorded here.
 - **Date:** 2026-12-06
 - **Context:** Providing interactive API documentation (`Swagger UI`) in local development without maintaining separate YAML/JSDoc specs that drift from Zod request/response schemas, and without exposing Admin API maps in production.
 - **Decision:** Use `@asteasolutions/zod-to-openapi` (Zod v4 compatible) with a central `openApiRegistry` (`shared/openapi/registry.ts`) as the single source of truth for OpenAPI `3.0.3` generation, and mount `/api-docs` + `/api-docs.json` via `swagger-ui-express` (`withCredentials: true`) strictly when `NODE_ENV !== 'production'`.
+
+## DEC-035: Hybrid Frontend UI Stack (Pure Tailwind CSS v4 for Public & Print; `@nuxt/ui` v4 for Admin CMS & Career AI)
+- **Date:** 2026-12-06
+- **Context:** Selecting a frontend UI stack for `apps/web` (`Nuxt 4`, `Vue 3`, `Tailwind CSS v4`) that balances bespoke, recruiter-facing design craftsmanship on the Public Portfolio (and strict `@media print` control for Stage 4 ATS CVs) with high development velocity and accessible CRUD components in the Admin CMS and Career AI Workspace.
+- **Decision:** Adopt a **hybrid UI stack**: keep **pure Tailwind CSS v4** for Public Portfolio pages (`/`, `/projects/[slug]`) and future `@media print` CV templates, while installing **`@nuxt/ui` v4** (built on Reka UI + Tailwind CSS v4 + Zod form integration) for `/admin/*` CMS and Career AI Workspace screens. Public visual identity tokens (color palette, typography pairing, layout, and Dark-first + Dark/Light toggle direction) are reviewed and locked explicitly before implementing Public Portfolio UI (`_ai/tasks/stage-3.md` Step `3.2`).
+
+## DEC-036: Frontend State Management (`useState` + `useAsyncData` + Composables in Stage 3; Pinia Deferred)
+- **Date:** 2026-12-06
+- **Context:** Choosing how `apps/web` manages SSR-safe shared client state (e.g., Admin auth session) and API server state without introducing unnecessary Redux/store boilerplate in Stage 3.
+- **Decision:** Use Nuxt's built-in SSR-safe **`useState()`**, **`useAsyncData()`**, and domain composables (`useAuth`, `usePortfolio`, `useMediaUpload`, `useContact` layered over `useApi`) throughout Stage 3. Defer installing `@pinia/nuxt` until Stage 4 if the multi-panel Tailored CV Live Editor requires a dedicated store.
+
+## DEC-037: Stage 3 Supporting Libraries & Vertical Slice Delivery Order
+- **Date:** 2026-12-06
+- **Context:** Confirming backend/frontend supporting packages and feature implementation order for Stage 3 (`Portfolio`, `Admin CMS`, `Media`, `Contact`).
+- **Decision:** Implement Stage 3 via **Vertical Slices** (`Auth & Route Guard` → `Design Sign-Off` → `Public & Admin Portfolio CRUD + PortfolioRevision` → `Cloudflare R2 Media` → `Public Contact & Admin Inbox`). Use **`@aws-sdk/client-s3`** + **`@aws-sdk/s3-request-presigner`** behind `StorageProvider` for Cloudflare R2, **`express-rate-limit`** (in-memory V1 store) for login and public contact rate limiting, and **`marked` + `sanitize-html`** for XSS-safe Markdown rendering on `Profile.bioLong` and `Project.description`.
+
+## DEC-038: Shared `@tara/contracts` Package (Dual ESM/CJS) & Full-Workspace Type Checking (`vue-tsc`)
+- **Date:** 2026-12-06
+- **Context:** Preventing schema/DTO drift between `apps/api` (CommonJS, TypeScript 7) and `apps/web` (ESM, Nuxt 4 + `@nuxt/ui` `UForm` Zod validation), while closing the gap where `nuxt build` did not fail on `.vue` TypeScript errors.
+- **Decision:** Create `packages/contracts` (`@tara/contracts`) compiled to dual ESM (`dist/esm`) and CommonJS (`dist/cjs`) targets as the single source of truth for shared Zod schemas, domain enums, and API DTO types across `apps/api` and `apps/web`. Install `vue-tsc` + `typescript` (`~5.9.3` matching Volar peer constraints) in `apps/web` and configure root `pnpm typecheck` to validate `@tara/contracts`, `apps/api`, and `apps/web`.
+
+## DEC-039: Layout-Scoped `<UApp>` Shell & Unified `@nuxtjs/color-mode` Theme State
+- **Date:** 2026-12-06
+- **Context:** Global `<UApp>` wrapping in `app.vue` pulled Reka UI toast/modal/tooltip portals into the Public Portfolio bundle and risked extra blank pages in Stage 4 `@media print` CV views, while writing a custom cookie `useTheme` composable alongside `@nuxt/ui`'s bundled `@nuxtjs/color-mode` risked SSR hydration mismatches.
+- **Decision:** Scope `<UApp>` strictly inside `apps/web/app/layouts/admin.vue` (`/admin/**`), keeping `layouts/default.vue` (Public Portfolio) and `layouts/print.vue` (CV Print-to-PDF) pure HTML + Tailwind CSS v4 with zero portal overhead. Standardize theme switching across both Public and Admin views on `@nuxt/ui`'s built-in `useColorMode()` (`preference: 'dark'`, `fallback: 'dark'`).
+
+## DEC-040: Production Same-Origin Nginx Reverse Proxy Topology & Configurable `TRUST_PROXY`
+- **Date:** 2026-12-06
+- **Context:** Behind a reverse proxy, missing `trust proxy` causes `express-rate-limit` to bucket all public users under a single proxy IP, while deploying `web` and `api` on separate sites blocks `SameSite=Lax` session cookies on client `fetch` requests.
+- **Decision:** Add validated `TRUST_PROXY` configuration (`false` in direct local dev, `1` behind a single Nginx hop in production) applied via `app.set('trust proxy', env.TRUST_PROXY)`. Standardize production routing on a **Same-Origin Nginx Reverse Proxy** (`/` → `web:3000`, `/api/*` → `api:4000`, with Nuxt SSR calling `NUXT_API_BASE=http://api:4000` internally) so `SameSite=Lax` `HttpOnly` cookies work across all browsers without CORS preflight overhead.
+
+## DEC-041: R2 `HeadObject` Verification, Replaced-Asset Cleanup, Periodic Hygiene & Public Portfolio `MemoryCache`
+- **Date:** 2026-12-06
+- **Context:** Closing orphan storage leaks when Admin replaces existing `ATTACHED` images, verifying direct-to-R2 client uploads before attachment, cleaning expired DB sessions without an external worker container, and avoiding 6–7 PostgreSQL queries on every Public Portfolio SSR page view.
+- **Decision:** Verify R2 upload existence and byte size via `HeadObjectCommand` before transitioning `MediaAsset` `PENDING` → `ATTACHED`; delete replaced/unreferenced `MediaAsset` DB rows inside the entity transaction and remove their R2 objects post-commit; run an in-process periodic maintenance scheduler (`shared/jobs/maintenance.ts`) cleaning expired `Session` rows (`@@index([expiresAt])`) and stale `PENDING` media (`>24h`); and serve `GET /api/v1/public/portfolio` through an in-memory TTL cache (`shared/cache/memory-cache.ts`) invalidated synchronously on any Admin Portfolio mutation.
+
+## DEC-042: De-Duplicated LLM Output Derivation, Eager JD Structuring / SSE Progress, Non-Blocking DB Transactions & Lookup-Level SSRF Guard
+- **Date:** 2026-12-06
+- **Context:** Ensuring Stage 4 Compatibility Analysis meets the `<= 25s` P95 latency gate without `504` proxy timeouts, excessive output token billing, `pg.Pool` starvation inside `prisma.$transaction`, or DNS-rebinding SSRF bypasses.
+- **Decision:** Trigger/cache JD structuring upon JD `READY` confirmation so `/analyze` executes a single primary LLM call (with optional `text/event-stream` SSE progress heartbeats); emit each requirement evaluation once from the LLM (`requirementEvaluations[]`) and derive `matchedRequirements`, `partialMatches`, `missingRequirements`, `categoryScores`, and `overallScore` deterministically in TypeScript; record `estimatedCostUsd` and JD structuring token telemetry in PostgreSQL; forbid external network I/O (LLM/R2/URL fetch) inside `prisma.$transaction`; and enforce private/metadata IPv4+IPv6 filtering directly inside a custom `undici.Agent` `lookup` hook in `url-fetcher.ts` to eliminate DNS-rebinding TOCTOU gaps.
+
+## DEC-043: Crystal Light Default Theme, Futuristic Holographic Glassmorphism Design System, Three.js 3D & GSAP Motion
+- **Date:** 2026-12-06
+- **Context:** Locking the unified visual identity, 3D/animation stack, and iterative UI customization workflow across the entire TARA web app (both Public Portfolio and Admin CMS) before building UI screens.
+- **Decision:** Adopt the **Futuristic Holographic Glassmorphism × Cosmic 3D Interface** design system documented in `docs/design-system.md`:
+  - **Theme Polarity (Updates `DEC-039` default):** Default to **Crystal Light (`light`)** with a seamless toggle to **Cosmic Ice (`dark`)** via `@nuxt/ui`'s `@nuxtjs/color-mode` (`preference: 'light'`, `fallback: 'light'`), keeping `<UApp>` scoped strictly inside `layouts/admin.vue` and keeping `layouts/print.vue` pure monochrome ATS HTML/CSS.
+  - **3D & Motion Stack:** Install `three` (`@types/three`) for `<ClientOnly>` dynamic-imported 3D focal scenes (`CosmicCanvas` / `CrystalOrbScene` with GPU disposal and `prefers-reduced-motion` fallback) and `gsap` (`ScrollTrigger` via `useGsap` with `gsap.context()` cleanup) for orchestrated animations.
+  - **Two-Phase UI Delivery:** Build a clean, unified baseline across both Public Portfolio and Admin CMS on shared semantic tokens and `components/ui/*` primitives first, then iteratively redesign individual Public sections and Admin CMS screens to match the owner's detailed layout briefs without touching backend APIs or composables.

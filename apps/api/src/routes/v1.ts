@@ -1,5 +1,6 @@
 import { Router } from 'express';
+import { authRouter } from '../modules/auth/index.js';
 
 export const v1Router = Router();
 
-// Public (/api/v1/public/*) and Admin (/api/v1/admin/*) module routers are mounted in Stages 3-4.
+v1Router.use('/admin/auth', authRouter);

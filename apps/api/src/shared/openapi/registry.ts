@@ -1,19 +1,15 @@
-import {
-  OpenAPIRegistry,
-  OpenApiGeneratorV3,
-  extendZodWithOpenApi,
-} from '@asteasolutions/zod-to-openapi';
+import './extend-zod.js';
+import { OpenAPIRegistry, OpenApiGeneratorV3 } from '@asteasolutions/zod-to-openapi';
+import { HealthCheckResponseSchema } from '@tara/contracts';
 import { z } from 'zod';
 import { env } from '../config/env.js';
-
-extendZodWithOpenApi(z);
 
 export const openApiRegistry = new OpenAPIRegistry();
 
 openApiRegistry.registerComponent('securitySchemes', 'cookieAuth', {
   type: 'apiKey',
   in: 'cookie',
-  name: 'tara_session',
+  name: env.SESSION_COOKIE_NAME,
   description: 'HttpOnly session cookie set by POST /api/v1/admin/auth/login (Stage 3).',
 });
 
@@ -30,10 +26,12 @@ export const ApiErrorSchema = openApiRegistry.register(
 
 export const HealthCheckSchema = openApiRegistry.register(
   'HealthCheck',
-  z.object({
-    status: z.enum(['ok', 'error']).openapi({ example: 'ok' }),
-    service: z.string().openapi({ example: 'tara-api' }),
-    database: z.enum(['connected', 'disconnected']).openapi({ example: 'connected' }),
+  HealthCheckResponseSchema.openapi({
+    example: {
+      status: 'ok',
+      service: 'tara-api',
+      database: 'connected',
+    },
   }),
 );
 

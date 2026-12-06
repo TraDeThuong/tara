@@ -1,30 +1,32 @@
 import type { Response } from 'express';
+import {
+  PaginationQuerySchema,
+  type ApiErrorBody,
+  type ApiErrorResponse,
+  type ApiMeta,
+  type ApiSuccessResponse,
+  type AuthUser,
+  type PaginationQuery,
+  type UserRole,
+} from '@tara/contracts';
 
-export interface ApiMeta {
-  total?: number;
-  page?: number;
-  limit?: number;
-  [key: string]: unknown;
-}
-
-export interface ApiSuccessResponse<T> {
-  data: T;
-  meta?: ApiMeta;
-}
-
-export interface ApiErrorBody {
-  code: string;
-  message: string;
-  details?: unknown;
-}
-
-export interface ApiErrorResponse {
-  error: ApiErrorBody;
-}
+export {
+  PaginationQuerySchema,
+  type ApiErrorBody,
+  type ApiErrorResponse,
+  type ApiMeta,
+  type ApiSuccessResponse,
+  type AuthUser,
+  type PaginationQuery,
+  type UserRole,
+};
 
 export interface RequestContext {
+  userId: string;
   ownerId: string;
-  userRole: 'OWNER' | 'USER';
+  sessionId: string;
+  role: UserRole;
+  user: AuthUser;
 }
 
 /**

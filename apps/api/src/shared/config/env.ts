@@ -1,27 +1,94 @@
 import 'dotenv/config';
 import { z } from 'zod';
 
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-  LOG_LEVEL: z
-    .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
-    .default('info'),
-  WEB_ORIGIN: z
+const optionalNonEmptyString = z.preprocess(
+  (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+  z.string().min(1).optional(),
+);
+
+const optionalHttpUrl = z.preprocess(
+  (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+  z
     .url()
     .refine(
       (value) => value.startsWith('http://') || value.startsWith('https://'),
-      'WEB_ORIGIN must use http:// or https://',
+      'Must use http:// or https://',
     )
-    .transform((value) => value.replace(/\/+$/, '')),
-  DATABASE_URL: z
-    .string()
-    .min(1, 'DATABASE_URL is required')
-    .refine(
-      (value) => value.startsWith('postgresql://') || value.startsWith('postgres://'),
-      'DATABASE_URL must be a PostgreSQL connection string',
-    ),
-});
+    .transform((value) => value.replace(/\/+$/, ''))
+    .optional(),
+);
+
+const trustProxySchema = z
+  .string()
+  .optional()
+  .default('false')
+  .transform((raw): boolean | number | string => {
+    const trimmed = raw.trim();
+    if (trimmed === '' || trimmed.toLowerCase() === 'false' || trimmed === '0') {
+      return false;
+    }
+    if (trimmed.toLowerCase() === 'true') {
+      return true;
+    }
+    if (/^\d+$/.test(trimmed)) {
+      return Number.parseInt(trimmed, 10);
+    }
+    return trimmed;
+  });
+
+const R2_ENV_KEYS = [
+  'R2_ACCOUNT_ID',
+  'R2_ACCESS_KEY_ID',
+  'R2_SECRET_ACCESS_KEY',
+  'R2_BUCKET_NAME',
+  'R2_PUBLIC_BASE_URL',
+] as const;
+
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    TRUST_PROXY: trustProxySchema,
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
+    WEB_ORIGIN: z
+      .url()
+      .refine(
+        (value) => value.startsWith('http://') || value.startsWith('https://'),
+        'WEB_ORIGIN must use http:// or https://',
+      )
+      .transform((value) => value.replace(/\/+$/, '')),
+    DATABASE_URL: z
+      .string()
+      .min(1, 'DATABASE_URL is required')
+      .refine(
+        (value) => value.startsWith('postgresql://') || value.startsWith('postgres://'),
+        'DATABASE_URL must be a PostgreSQL connection string',
+      ),
+    SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(7),
+    SESSION_COOKIE_NAME: z.string().min(1).default('tara_session'),
+    MAINTENANCE_INTERVAL_MINUTES: z.coerce.number().int().min(0).max(1440).default(360),
+    R2_ACCOUNT_ID: optionalNonEmptyString,
+    R2_ACCESS_KEY_ID: optionalNonEmptyString,
+    R2_SECRET_ACCESS_KEY: optionalNonEmptyString,
+    R2_BUCKET_NAME: optionalNonEmptyString,
+    R2_PUBLIC_BASE_URL: optionalHttpUrl,
+  })
+  .superRefine((data, ctx) => {
+    const providedCount = R2_ENV_KEYS.filter((key) => Boolean(data[key])).length;
+    if (providedCount > 0 && providedCount < R2_ENV_KEYS.length) {
+      for (const key of R2_ENV_KEYS) {
+        if (!data[key]) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: `${key} is required when Cloudflare R2 is partially configured (all 5 R2_* variables must be set together).`,
+          });
+        }
+      }
+    }
+  });
 
 function loadEnv() {
   const parsed = envSchema.safeParse(process.env);
@@ -38,3 +105,13 @@ function loadEnv() {
 
 export type AppEnv = z.infer<typeof envSchema>;
 export const env: Readonly<AppEnv> = loadEnv();
+
+export function isR2Configured(config: Readonly<AppEnv> = env): boolean {
+  return Boolean(
+    config.R2_ACCOUNT_ID &&
+      config.R2_ACCESS_KEY_ID &&
+      config.R2_SECRET_ACCESS_KEY &&
+      config.R2_BUCKET_NAME &&
+      config.R2_PUBLIC_BASE_URL,
+  );
+}

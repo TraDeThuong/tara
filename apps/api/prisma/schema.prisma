@@ -119,6 +119,7 @@ model Session {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, expiresAt])
+  @@index([expiresAt])
 }
 
 model Profile {
@@ -337,6 +338,13 @@ model JobDescription {
   extractionErrorMessage    String?
   structuredRequirementsJson Json?             @db.JsonB
   requirementsSchemaVersion String?
+  structuringProvider       String?
+  structuringModel          String?
+  structuringPromptVersion  String?
+  structuringInputTokens    Int?
+  structuringOutputTokens   Int?
+  structuringLatencyMs      Int?
+  structuringCostUsd        Decimal?           @db.Decimal(10, 6)
   createdAt                 DateTime           @default(now())
   updatedAt                 DateTime           @updatedAt
 
@@ -368,6 +376,7 @@ model CompatibilityAnalysis {
   inputTokens         Int
   outputTokens        Int
   latencyMs           Int
+  estimatedCostUsd    Decimal?           @db.Decimal(10, 6)
   createdAt           DateTime           @default(now())
 
   owner              User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
@@ -397,6 +406,7 @@ model TailoredCvVersion {
   inputTokens             Int?
   outputTokens            Int?
   latencyMs               Int?
+  estimatedCostUsd        Decimal?  @db.Decimal(10, 6)
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
 

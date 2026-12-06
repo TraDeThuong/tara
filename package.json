@@ -4,10 +4,10 @@
   "private": true,
   "packageManager": "pnpm@11.10.0",
   "scripts": {
-    "dev": "pnpm -r --parallel dev",
-    "dev:web": "pnpm --filter web dev",
-    "dev:api": "pnpm --filter api dev",
-    "build": "pnpm -r build",
-    "typecheck": "pnpm --filter api typecheck"
+    "dev": "pnpm --filter @tara/contracts build && pnpm --filter api --filter web --parallel dev",
+    "dev:web": "pnpm --filter @tara/contracts build && pnpm --filter web dev",
+    "dev:api": "pnpm --filter @tara/contracts build && pnpm --filter api dev",
+    "build": "pnpm --filter @tara/contracts build && pnpm --filter api build && pnpm --filter web build",
+    "typecheck": "pnpm --filter @tara/contracts build && pnpm -r typecheck"
   }
 }

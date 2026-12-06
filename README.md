@@ -4,8 +4,8 @@
 
 ## Project Status
 
-- **Current Stage:** Stage 1 completed (`Done` — Product Spec, Modular Monolith Architecture, API/AI/Test Specs & 15-Entity Data Model) → Moving into **Stage 2** (`Local Infrastructure & Core Boilerplate`).
-- **Roadmap:** See [`_ai/journey.md`](_ai/journey.md) for the end-to-end development journey from foundation to production deployment and future AI expansion.
+- **Current Stage:** Stage 2 (`Done`) → **Stage 3 (`In Progress`: Steps `3.0`, `3.1`, `3.2` `Done`) — Core Product MVP: Personal Portfolio & Admin CMS**
+- **Roadmap:** See [`_ai/journey.md`](_ai/journey.md) for the end-to-end development journey and [`_ai/tasks/stage-3.md`](_ai/tasks/stage-3.md) for active Stage 3 tasks.
 
 ---
 
@@ -21,16 +21,17 @@
 
 ## Tech Stack
 
-### Current Baseline
-- **Monorepo & Package Manager:** `pnpm` workspaces
-- **Frontend (`apps/web`):** Vue 3, Nuxt 4, TypeScript, Tailwind CSS v4 (`@tailwindcss/vite`)
-- **Backend (`apps/api`):** Node.js, Express 5, TypeScript, `tsx`
+### Implemented Baseline
+- **Monorepo & Package Manager:** `pnpm` workspaces (`apps/*`, `packages/*`)
+- **Shared Contracts (`packages/contracts`):** `@tara/contracts` — dual ESM/CJS TypeScript + Zod v4 schemas & DTO types
+- **Frontend (`apps/web`):** Vue 3, Nuxt 4, TypeScript (`vue-tsc`), Tailwind CSS v4 (`@tailwindcss/vite`), `@nuxt/ui` v4 (`/admin/**` scoped), Three.js, GSAP
+- **Backend (`apps/api`):** Node.js, Express 5, TypeScript (CommonJS), `tsx`, `pino`, `express-rate-limit`, Zod + OpenAPI 3.0 (`/api-docs` in dev)
+- **Database & ORM:** PostgreSQL 16 (Docker Compose in dev), Prisma 7 (`@prisma/adapter-pg`), opaque `HttpOnly` cookie sessions (`scrypt` + SHA-256)
 
-### Planned (Designed in Stage 1, Implementing from Stage 2+)
-- **Database & ORM:** PostgreSQL, Prisma ORM (15 entities, `ownerId` multi-user readiness)
-- **Media Storage:** Cloudflare R2 via `StorageProvider` abstraction (Presigned URLs)
-- **AI Integration:** Single primary LLM provider behind `LLMProvider` (OpenAI provisional candidate, benchmarked in Stage 4)
-- **Infrastructure & Deployment:** Docker, Docker Compose, Nginx, CI/CD
+### Planned (Stage 3.5+ & Stage 4+)
+- **Media Storage:** Cloudflare R2 via `StorageProvider` abstraction (`@aws-sdk/client-s3` Presigned URLs)
+- **AI Integration:** Single primary LLM provider behind `LLMProvider` (benchmarked in Stage 4)
+- **Infrastructure & Deployment:** Production Dockerfiles, Nginx reverse proxy, CI/CD
 - **Future v2 Expansion:** Python + FastAPI AI service, RAG / Embeddings, and custom ML/DL workflows
 
 ---
@@ -46,12 +47,14 @@ TARA starts as a **Modular Monolith** inside `apps/api`, keeping domain boundari
 ```text
 tara/
 ├── apps/
-│   ├── web/               # Nuxt 4 + Vue 3 + Tailwind CSS v4 frontend
-│   └── api/               # Express 5 + TypeScript backend
-├── packages/              # Reserved for shared workspace packages
-├── docs/                  # Product spec, architecture, and decision records
+│   ├── web/               # Nuxt 4 + Vue 3 + Tailwind CSS v4 + @nuxt/ui + Three.js frontend
+│   └── api/               # Express 5 + TypeScript + Prisma 7 backend
+├── packages/
+│   └── contracts/         # @tara/contracts shared Zod v4 schemas, enums & DTO types
+├── docs/                  # Product spec, architecture, design system & decision records
 ├── _ai/                   # Multi-model project vision, journey, tasks, and handoff
 ├── AGENTS.md              # Root engineering and AI collaboration guidelines
+├── docker-compose.yml     # Local PostgreSQL 16 service
 ├── pnpm-workspace.yaml
 └── package.json
 ```
@@ -70,12 +73,15 @@ tara/
 pnpm install
 ```
 
-### Environment Setup
+### Environment & Database Setup
 
-Copy the API example environment file before running the backend:
+Start local PostgreSQL via Docker Compose, configure environment files, and run migrations/seed:
 
 ```bash
 cp apps/api/.env.example apps/api/.env
+docker compose up -d
+pnpm --dir apps/api db:migrate
+pnpm --dir apps/api db:seed
 ```
 
 ### Workspace Commands
@@ -83,19 +89,19 @@ cp apps/api/.env.example apps/api/.env
 Run from the repository root:
 
 ```bash
-# Run frontend and backend in parallel
+# Build @tara/contracts and run frontend + backend in parallel
 pnpm dev
 
 # Run only the Nuxt frontend (apps/web)
 pnpm dev:web
 
-# Run only the Express API (apps/api) — exposes GET /health
+# Run only the Express API (apps/api) — exposes GET /health & /api-docs (dev)
 pnpm dev:api
 
-# Type-check the API workspace
+# Type-check @tara/contracts, apps/api (tsc), and apps/web (vue-tsc)
 pnpm typecheck
 
-# Build all apps (api and web)
+# Build @tara/contracts, apps/api, and apps/web
 pnpm build
 ```
 
@@ -105,6 +111,7 @@ pnpm build
 
 - [Product Specification](docs/product-spec.md)
 - [Architecture Overview](docs/architecture.md)
+- [Design System Specification](docs/design-system.md)
 - [Data Model Specification](docs/data-model.md)
 - [API Specification](docs/api-spec.md)
 - [AI & LLM Design](docs/ai-design.md)
