@@ -13,6 +13,9 @@ dist
 logs
 *.log
 
+# Generated Prisma Client (re-created via `prisma generate`)
+apps/api/src/generated/
+
 # OS & editor
 .DS_Store
 .fleet

@@ -20,14 +20,14 @@ This document tracks the macro stages of **TARA** from initial setup to producti
 - **Exit Criteria:** Confirmed specs and schema design documented in `docs/`.
 
 ## Stage 2 — Local Infrastructure & Core Boilerplate (Dockerized Dev)
-- **Status:** `Next`
+- **Status:** `Done`
 - **Goal:** Set up a reproducible local development environment close to production parity.
 - **Scope:** Docker & Docker Compose for PostgreSQL (volumes, healthchecks, env separation), Prisma setup + initial migrations + seed script, core API foundation (config, structured logging, error handler, validation) and frontend API client setup.
 - **Learning Focus:** Docker & Docker Compose, PostgreSQL + Prisma internals/migrations, Express middleware pipeline.
 - **Exit Criteria:** Local Web → API → PostgreSQL stack boots reliably with clean migrations.
 
 ## Stage 3 — Core Product MVP: Personal Portfolio & Admin CMS
-- **Status:** `Pending`
+- **Status:** `Next`
 - **Goal:** Deliver the complete Portfolio website and Admin CMS backed by PostgreSQL.
 - **Scope:** Public Portfolio (Profile, Skills with proficiency, Experience, Projects with optional YouTube/Vimeo video demo, Education, Certifications, Contact Form) oriented toward international tech recruiters; Admin authentication, `DRAFT`/`PUBLISHED` & CRUD management with `ownerId` scoping + append-only `PortfolioRevision` history recording (`DEC-030`), Contact Inbox, and Cloudflare R2 media uploads via Presigned URLs.
 - **Learning Focus:** Vue 3 & Nuxt 4 (SSR/CSR, data fetching, routing, state compared to React/Next.js), Auth/Security, PostgreSQL query optimization.

@@ -6,6 +6,14 @@ export default defineNuxtConfig({
   devtools: { enabled: true },
   css: ['~/assets/css/main.css'],
   vite: {
-    plugins: [tailwindcss()]
-  }
+    plugins: [tailwindcss()],
+  },
+  runtimeConfig: {
+    // Optional internal SSR URL (overridden by NUXT_API_BASE at runtime)
+    apiBase: '',
+    public: {
+      // Browser & default SSR base URL (overridden by NUXT_PUBLIC_API_BASE)
+      apiBase: 'http://localhost:4000',
+    },
+  },
 });

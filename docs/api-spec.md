@@ -13,7 +13,8 @@
 
 | Method | Endpoint | Auth | Purpose & Contract |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/health` | Public | Liveness check (`{ status: "ok", service: "tara-api" }`) |
+| `GET` | `/health` | Public | Liveness & DB check (`200 { status: "ok", service: "tara-api", database: "connected" }`, `503` if DB unreachable) |
+| `GET` | `/api-docs`, `/api-docs.json` | Dev-only (`NODE_ENV !== 'production'`) | Zod-generated OpenAPI `3.0.3` JSON & Swagger UI (`DEC-034`; disabled in production) |
 | `POST` | `/api/v1/admin/auth/login` | Public (Rate-limited) | Body `{ email, password }`. Verifies `scrypt` hash, creates `Session`, sets `HttpOnly` cookie, returns `{ data: { user } }`. Errors: `401 INVALID_CREDENTIALS`, `429 RATE_LIMITED`. |
 | `POST` | `/api/v1/admin/auth/logout` | `requireAuth` | Deletes active `Session` row, clears cookie, returns `204`. |
 | `GET` | `/api/v1/admin/auth/me` | `requireAuth` | Returns `{ data: { user } }`. Error: `401 UNAUTHORIZED`. |

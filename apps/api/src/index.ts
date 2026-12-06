@@ -1,21 +1,76 @@
-import 'dotenv/config';
-import express from 'express';
-import cors from 'cors';
-import helmet from 'helmet';
-import morgan from 'morgan';
+import { env } from './shared/config/env.js';
+import { createApp } from './app.js';
+import { disconnectPrisma } from './shared/db/prisma.js';
+import { logger } from './shared/logging/logger.js';
 
-const app = express();
-const port = Number(process.env.PORT) || 4000;
+const SHUTDOWN_TIMEOUT_MS = 10_000;
 
-app.use(helmet());
-app.use(cors());
-app.use(morgan('dev'));
-app.use(express.json());
-
-app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', service: 'tara-api' });
+const app = createApp();
+const server = app.listen(env.PORT, () => {
+  const apiUrl = `http://localhost:${env.PORT}`;
+  logger.info(
+    { port: env.PORT, env: env.NODE_ENV, webOrigin: env.WEB_ORIGIN },
+    'TARA API server started',
+  );
+  if (env.NODE_ENV === 'development') {
+    console.info(
+      [
+        `  ➜ API:      ${apiUrl}`,
+        `  ➜ Health:   ${apiUrl}/health`,
+        `  ➜ Swagger:  ${apiUrl}/api-docs`,
+        `  ➜ Web:      ${env.WEB_ORIGIN}`,
+      ].join('\n'),
+    );
+  }
 });
 
-app.listen(port, () => {
-  console.log(`TARA API listening on http://localhost:${port}`);
+let isShuttingDown = false;
+
+async function shutdown(signal: string): Promise<void> {
+  if (isShuttingDown) {
+    return;
+  }
+  isShuttingDown = true;
+  logger.info({ signal }, 'Graceful shutdown initiated');
+
+  const forceExitTimer = setTimeout(() => {
+    logger.error('Graceful shutdown timed out; forcing exit');
+    process.exit(1);
+  }, SHUTDOWN_TIMEOUT_MS);
+  forceExitTimer.unref();
+
+  server.close(async (closeError) => {
+    if (closeError) {
+      logger.error({ err: closeError }, 'Error closing HTTP server');
+      process.exitCode = 1;
+    }
+
+    try {
+      await disconnectPrisma();
+      logger.info('Database pool closed cleanly');
+    } catch (dbError) {
+      logger.error({ err: dbError }, 'Error disconnecting Prisma pool');
+      process.exitCode = 1;
+    } finally {
+      clearTimeout(forceExitTimer);
+      process.exit();
+    }
+  });
+}
+
+process.on('SIGINT', () => {
+  void shutdown('SIGINT');
+});
+
+process.on('SIGTERM', () => {
+  void shutdown('SIGTERM');
+});
+
+process.on('unhandledRejection', (reason) => {
+  logger.error({ err: reason }, 'Unhandled promise rejection');
+});
+
+process.on('uncaughtException', (error) => {
+  logger.fatal({ err: error }, 'Uncaught exception; shutting down');
+  void shutdown('uncaughtException');
 });

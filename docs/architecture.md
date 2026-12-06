@@ -36,13 +36,17 @@ tara/
 ### 3.1 Internal Module Structure
 ```text
 apps/api/src/
-├── index.ts                 # HTTP server bootstrap & graceful shutdown
-├── app.ts                   # Express 5 app, global middlewares, /health, route mounting
+├── index.ts                 # HTTP server bootstrap, dev URLs & graceful shutdown
+├── app.ts                   # Express 5 app, global middlewares, /health, dev /api-docs, route mounting
+├── routes/
+│   └── v1.ts                # /api/v1 router mount point
 ├── shared/
 │   ├── config/env.ts        # Fail-fast Zod-validated environment configuration
-│   ├── db/prisma.ts         # PrismaClient singleton
+│   ├── db/prisma.ts         # PrismaClient + pg.Pool singleton
 │   ├── errors/              # AppError hierarchy & global error handler (Express 5 native async)
+│   ├── logging/logger.ts    # pino + pino-http structured logging with secret redaction
 │   ├── middleware/          # requireAuth, validateRequest, rateLimiters
+│   ├── openapi/registry.ts  # Zod-first OpenAPI 3.0 registry (cookieAuth & shared schemas)
 │   └── types/               # Common ApiResponse, pagination, RequestContext (ownerId)
 └── modules/
     ├── auth/                # Login, logout, current user, DB-backed Session guard

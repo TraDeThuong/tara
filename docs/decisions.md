@@ -151,3 +151,23 @@ Only decisions explicitly confirmed by the project owner are recorded here.
 - **Date:** 2026-12-06
 - **Context:** The owner wants to track portfolio changes over time (e.g., new skills added, proficiency upgrades, new projects) to enable future LLM-powered learning progress feedback without losing historical data or expanding V1 AI scope prematurely.
 - **Decision:** Add a single append-only `PortfolioRevision` table (`ownerId`, `entityType`, `entityId`, `action`, `summary`, `beforeJson`, `afterJson`, `createdAt`) recorded atomically inside `prisma.$transaction` on Admin CMS writes starting in V1 (enabling both historical text lookup and future timeline data accumulation). Defer the LLM-powered **AI Learning & Growth Review** analysis and UI to **v1.1**.
+
+## DEC-031: Prisma 7 (`7.10.x`) with `prisma-client`, `moduleFormat = "cjs"`, and `@prisma/adapter-pg`
+- **Date:** 2026-12-06
+- **Context:** Selecting a PostgreSQL ORM version for `apps/api` (`typescript: ^7.0.2`, `"type": "commonjs"`, `"module": "nodenext"`, `"moduleResolution": "nodenext"` per `DEC-002`) given Prisma 6 has reached EOL and Prisma 8 is still in RC.
+- **Decision:** Adopt **Prisma 7 (`7.10.x` stable)** using `provider = "prisma-client"`, `output = "../src/generated/prisma"`, `moduleFormat = "cjs"`, `prisma.config.ts`, and the PostgreSQL driver adapter (`@prisma/adapter-pg` + `pg`) so `apps/api` stays on CommonJS (`DEC-002`) without relying on EOL packages or RC releases.
+
+## DEC-032: Structured Logging via `pino` and `pino-http`
+- **Date:** 2026-12-06
+- **Context:** Choosing a structured logging solution for `apps/api` that supports JSON logs in production, readable dev output, per-request correlation, and secret/PII redaction (`docs/test-strategy.md`).
+- **Decision:** Use **`pino`** and **`pino-http`** (with `pino-pretty` as a dev-only transport) configured with strict `redact` rules for authorization headers, cookies, passwords, tokens, and API keys.
+
+## DEC-033: Minimal Idempotent Stage 2 Seed Data (`OWNER` + Representative `PUBLISHED`/`DRAFT` Portfolio Baseline)
+- **Date:** 2026-12-06
+- **Context:** Deciding what initial database records `prisma/seed.ts` should populate in Stage 2 so the stack is immediately testable without polluting the database with mock R2 URLs or AI artifacts.
+- **Decision:** Implement an idempotent seed script (`upsert` / safe checks) creating the single V1 `OWNER` `User` (password hashed via `crypto.scrypt` per `DEC-020`), a baseline `Profile` (`defaultLocale: 'en'`), and minimal representative records across `Skill` (4 items covering `CORE`/`PROFICIENT`/`EXPLORING`), `WorkExperience` (2), `Project` (2), `Education` (1), and `Certification` (1) with a mix of `PUBLISHED` and `DRAFT` statuses. Exclude `MediaAsset`, `ContactMessage`, and `career-ai` records from Stage 2 seeding.
+
+## DEC-034: Zod-First OpenAPI 3.0 Documentation & Dev-Only Swagger UI
+- **Date:** 2026-12-06
+- **Context:** Providing interactive API documentation (`Swagger UI`) in local development without maintaining separate YAML/JSDoc specs that drift from Zod request/response schemas, and without exposing Admin API maps in production.
+- **Decision:** Use `@asteasolutions/zod-to-openapi` (Zod v4 compatible) with a central `openApiRegistry` (`shared/openapi/registry.ts`) as the single source of truth for OpenAPI `3.0.3` generation, and mount `/api-docs` + `/api-docs.json` via `swagger-ui-express` (`withCredentials: true`) strictly when `NODE_ENV !== 'production'`.
