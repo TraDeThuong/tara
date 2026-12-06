@@ -1,21 +1,21 @@
 # TARA — AI Working Guidelines
 
-TARA is a **Personal Portfolio & AI Career Platform** built initially for a single personal user.
+TARA is a **Personal Portfolio & AI Career Platform** operated in V1 for a single personal user while designed with `ownerId` ownership boundaries for future multi-user SaaS expansion.
 
 ## 1. Project Scope
 
 1. **Personal Portfolio & Admin CMS**
-   - Public portfolio showcasing personal profile, skills, experience, and projects.
-   - Admin interface to manage all content without editing source code.
+   - Public portfolio showcasing personal profile, skills, work experience, projects (with optional YouTube/Vimeo video demo), education, certifications, and a contact form.
+   - Admin interface to manage all content (`DRAFT`/`PUBLISHED` workflow, contact inbox, Cloudflare R2 media uploads via Presigned URLs) without editing source code.
 2. **AI Career Assistant**
-   - LLM integration (OpenAI, Gemini, etc.) to analyze Job Descriptions (JDs), match against the personal profile, evaluate compatibility, explain strengths/weaknesses, recommend skill growth, and generate tailored CVs per role.
+   - Single primary LLM provider in V1 behind an `LLMProvider` abstraction to ingest Job Descriptions (paste, PDF upload, URL fetch), run deep evidence-mapped compatibility analysis, recommend skill growth, and generate/manage multi-version tailored CVs (form edit, live ATS preview, Print-to-PDF & Markdown export) without mutating the base profile.
 
 ## 2. Confirmed Tech Stack & Structure
 
 - **Package Manager:** `pnpm` workspaces (`apps/*`, `packages/*`)
 - **Frontend (`apps/web`):** Vue 3, Nuxt 4 (`^4.7.1`), TypeScript, Tailwind CSS v4 (`@tailwindcss/vite`)
 - **Backend (`apps/api`):** Node.js, Express (`^5.3.0`), TypeScript (`^7.0.2`), CommonJS (`"type": "commonjs"`), `tsx`
-- **Planned (to be designed & confirmed):** PostgreSQL, Prisma, LLM APIs
+- **Planned (to be designed & confirmed):** PostgreSQL, Prisma, Cloudflare R2 (via `StorageProvider`), LLM API (via `LLMProvider`)
 - **Architecture:** Modular Monolith initially, structured for future extraction/extension to a Python AI Service, Machine Learning, and Custom Models.
 
 ## 3. Core Working Principles

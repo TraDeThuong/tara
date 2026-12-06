@@ -1,41 +1,40 @@
 # Session Handoff
 
-- **Last Updated:** 2026-12-05
-- **Current Journey Position:** Stage 0 (`Done`) → Next: **Stage 1 — Product Spec, System Architecture & Data Modeling** (not started yet; see `_ai/journey.md` and `_ai/tasks/stage-1.md`)
-- **Key Context Files:** Read `_ai/vision.md`, `_ai/learning-profile.md`, `_ai/journey.md`, `_ai/tasks/stage-1.md`, `docs/product-spec.md`, `docs/architecture.md`, and `docs/decisions.md`.
+- **Last Updated:** 2026-12-06
+- **Current Journey Position:** Stage 1 (`Done`) → Next: **Stage 2 — Local Infrastructure & Core Boilerplate (Dockerized Dev)** (not started yet; expand `_ai/tasks/stage-2.md` when starting Stage 2)
+- **Key Context Files:** Read `AGENTS.md`, `_ai/vision.md`, `_ai/learning-profile.md`, `_ai/journey.md`, `_ai/tasks/stage-1.md`, `docs/product-spec.md`, `docs/architecture.md`, `docs/data-model.md`, `docs/api-spec.md`, `docs/ai-design.md`, `docs/test-strategy.md`, and `docs/decisions.md`.
 
 ## 1. Completed in This Session
 
-1. **Monorepo, Git & Documentation:**
-   - Unified the workspace under `pnpm` (`pnpm-workspace.yaml`, single root `pnpm-lock.yaml`, root `package.json` scripts).
-   - Removed nested `.git` and duplicate lock/workspace files from `apps/web`, and initialized a single Git repository at `/Users/thanhtra/tara` with root `.gitignore`.
-   - Moved backend dependencies and TypeScript configuration into `apps/api` (`package.json`, `tsconfig.json`, `.env.example`) and added a minimal Express server entrypoint at `apps/api/src/index.ts` (`GET /health`).
-   - Installed Tailwind CSS v4 (`tailwindcss` and `@tailwindcss/vite`) in `apps/web` and wired `apps/web/app/assets/css/main.css` in `apps/web/nuxt.config.ts`.
-   - Created English GitHub `README.md` at repository root.
-2. **Multi-Model AI Workspace & Learning System:**
-   - Created `AGENTS.md` (single source of truth), `CLAUDE.md` (thin pointer to `AGENTS.md`), and `.agents/skills/session-handoff/SKILL.md`.
-   - Populated `docs/product-spec.md`, `docs/architecture.md`, and `docs/decisions.md` (`DEC-001` through `DEC-006`) with all confirmed scope and technical decisions.
-   - Created `_ai/vision.md`, `_ai/learning-profile.md`, `_ai/journey.md`, `_ai/handoff.md`, and per-stage `_ai/tasks/` (`stage-0.md`, `stage-1.md`) for multi-model continuity (9-stage Journey following v1 Modular Monolith + LLM to production first, v2 Python AI Service & ML/DL afterward).
-   - Created local Vietnamese study & daily log workspace (gitignored): `_learning/README.md` (using per-stage folders `_learning/stage-<N>/NN-<topic>.md`), `_daily/README.md` (`_daily/2026-12-04.md` logged), and `tra.md` quick-reference handbook.
+1. **Stage 1 Completed (`DEC-007`–`DEC-030`):**
+   - **Portfolio & Admin CMS (`DEC-007`–`DEC-011`, `DEC-018`–`DEC-021`, `DEC-030`):** Profile/Bio, Skills (`CORE`/`PROFICIENT`/`EXPLORING`), Work Experience, Projects (optional YouTube/Vimeo video demo + custom thumbnail), Education, Certifications, Contact Form + Admin Inbox, `DRAFT`/`PUBLISHED` backend enforcement, append-only `PortfolioRevision` timeline (`beforeJson`/`afterJson` + `summary` recorded on Admin CMS writes for history + v1.1 AI Learning & Growth Review), Cloudflare R2 Presigned URLs (`PENDING` → `ATTACHED`), DB-backed Opaque `HttpOnly` Cookie Session (`scrypt`), and `ownerId` multi-user readiness.
+   - **Modular Monolith & API Contracts (`DEC-016`–`DEC-017`):** Domain modules (`auth`, `portfolio`, `media`, `contact`, `career-ai`, `shared`), strict `/api/v1/public/*` vs. `/api/v1/admin/*` split, Zod validation, and standardized `{ data }` / `{ error }` envelope documented in `docs/api-spec.md`.
+   - **AI Career Assistant (`DEC-012`–`DEC-015`, `DEC-022`–`DEC-029`):**
+     - Unified JD Ingestion Pipeline (Paste, transient in-memory PDF extraction separate from `MediaAsset`, SSRF-safe URL fetch + `NEEDS_REVIEW`/`READY` user review & edit, cached `structuredRequirementsJson`).
+     - Deterministic Hybrid Scoring (`35/25/20/10/10` with `NOT_APPLICABLE` re-normalization, separating `NOT_EVIDENCED` from `NOT_MET`, never elevating `INFERRED` to `MANDATORY`) + 18-section `CompatibilityReportSchema` + `sourceId` verification + immutable `profileSnapshotJson`.
+     - Structured Multi-Version Tailored CV (`CvContent` JSON, 2 curated ATS templates, form editing + live preview, monotonic `TailoredCvVersion` history, Browser Print-to-PDF & Copy Markdown in V1; DOCX deferred to v1.1).
+     - `LLMProvider` abstraction with OpenAI as provisional V1 candidate pending Stage 4 benchmark on the 10–12 JD Evaluation Dataset (`docs/test-strategy.md`), plus untrusted-JD prompt injection defense.
+2. **Documentation & Learning Artifacts:**
+   - Finalized `docs/product-spec.md`, `docs/architecture.md`, `docs/data-model.md` (15 entities, 11 enums — conceptual spec only, no `schema.prisma` yet), `docs/api-spec.md`, `docs/ai-design.md`, `docs/test-strategy.md`, `docs/decisions.md` (`DEC-001`–`DEC-030`), `AGENTS.md`, `_ai/journey.md`, `_ai/tasks/stage-1.md`, `_ai/handoff.md`.
+   - Created 5 Vietnamese study notes in `_learning/stage-1/` (`01` through `05`) plus `_learning/tools-and-services.md`.
 
 ## 2. Verification Status
 
-- `pnpm typecheck` (`pnpm --filter api typecheck`): **Passed** (verified after `apps/api/tsconfig.json` fix).
-- `pnpm build` (`pnpm -r build`): **Passed** (compiled `apps/api` via `tsc` and built `apps/web` via `nuxt build` with Tailwind CSS v4).
-- No database (PostgreSQL / Prisma) or LLM SDK has been installed or configured yet.
+- Stage 1 is strictly a **specification & architecture design stage** (zero application source code, `schema.prisma`, or migrations written yet).
+- Cross-document audit completed across all `docs/` and `_ai/` files with no conflicting `DEC` records.
+- `pnpm typecheck` and `pnpm build` last passed at Stage 0 completion.
 
 ## 3. Open Decisions & Next Immediate Step
 
-When starting **Stage 1** in the next session:
-1. First break down Stage 1 micro-tasks into `_ai/tasks/stage-1.md` and mark Stage 1 `In Progress` in `_ai/journey.md`.
-2. Follow the interactive Design-First learning loop (analyze requirements → present 2–3 architectural/library options with trade-offs → confirm with owner → document in `docs/` → record Vietnamese learning notes in `_learning/stage-1/NN-<topic>.md`).
-3. Key Stage 1 decisions to analyze and confirm before any Stage 2 implementation:
-   - Detailed requirements and content model for **Part 1 (Personal Portfolio & Admin CMS)**, including Admin authentication and media strategy.
-   - Detailed requirements and workflow for **Part 2 (AI Career Assistant)**, including JD input format, compatibility scoring output, CV export format, and primary LLM provider(s).
-   - Modular Monolith module structure in `apps/api`, API/validation strategy, and initial PostgreSQL + Prisma schema design.
+- **All Stage 1 decisions are confirmed.**
+- **Next Immediate Step — Start Stage 2 (`Local Infrastructure & Core Boilerplate`):**
+  1. Break down Stage 2 micro-tasks into `_ai/tasks/stage-2.md` and mark Stage 2 `In Progress` in `_ai/journey.md`.
+  2. Set up Docker & Docker Compose for PostgreSQL (volumes, healthchecks, env separation).
+  3. Initialize Prisma ORM (`schema.prisma` implementing the 15 entities from `docs/data-model.md`), run initial migration, and create a seed script for the single V1 `OWNER` account + initial portfolio sample/base records.
+  4. Implement `apps/api` core foundation (`shared/config/env.ts` with Zod, structured logging, `AppError` + Express 5 global error handler, `validateRequest` middleware) and `apps/web` typed API client setup.
 
 ## 4. Technical Notes for Next Model / Session
 
-- `apps/api` uses TypeScript `^7.0.2` with `"type": "commonjs"`, `"module": "nodenext"`, and `"moduleResolution": "nodenext"`. Do not switch back to `moduleResolution: "node"` (removed in TS 7).
-- All project code, docs, comments, and `_ai/` files must be written in **English**.
-- Follow project rules in `AGENTS.md`: do not expand scope, overengineer, or assume unconfirmed technical choices.
+- `apps/api` uses TypeScript `^7.0.2` with `"type": "commonjs"`, `"module": "nodenext"`, and `"moduleResolution": "nodenext"`. Do not switch back to `moduleResolution: "node"`.
+- V1 CV export is strictly **Browser Print-to-PDF + Copy Markdown** (`DEC-014`); **DOCX** is deferred to v1.1.
+- All project code, docs, comments, and `_ai/` files must be written in **English**; `_learning/` study notes are written in **Vietnamese**.

@@ -31,3 +31,123 @@ Only decisions explicitly confirmed by the project owner are recorded here.
 - **Date:** 2026-12-04
 - **Context:** Deciding whether to integrate a Python FastAPI AI service and advanced AI/ML features before or after the first production launch.
 - **Decision:** Follow a 9-stage Journey (`_ai/journey.md`) that ships TARA v1 (`apps/web`, `apps/api` Modular Monolith, PostgreSQL + Prisma, LLM APIs, Security Hardening, Production Docker/Nginx/CI-CD, Observability) to production first (Stages 0–7), then expands into a Python AI Service, RAG, and ML/DL/MLOps in Stage 8 (v2). Break down micro-tasks in `_ai/tasks/stage-<N>.md` one stage at a time.
+
+## DEC-007: Single-Owner V1 with Multi-User SaaS-Ready Ownership (`ownerId`)
+- **Date:** 2026-12-05
+- **Context:** V1 targets the project owner as a single user, while the owner wants the architecture and database schema ready to evolve into a multi-user SaaS platform later without major rewrites.
+- **Decision:** Keep V1 product flows single-owner (no public self-signup or billing), but include `ownerId` ownership references and backend query scoping across all user-owned entities (`Profile`, `Skill`, `WorkExperience`, `Project`, `Education`, `Certification`, `ContactMessage`, `MediaAsset`, and AI Career records).
+
+## DEC-008: V1 Portfolio Content Scope, Skill Proficiency & `DRAFT`/`PUBLISHED` Workflow
+- **Date:** 2026-12-05
+- **Context:** Finalizing public portfolio sections, content lifecycle, and localization direction for V1.
+- **Decision:** Include Profile/Bio, Skills (with proficiency levels `CORE`, `PROFICIENT`, `EXPLORING`), Work Experience, Projects, Education, and Certifications. Prioritize English presentation while designing boundaries to support multi-language (i18n) later. Use `DRAFT` / `PUBLISHED` statuses on Skills, Work Experience, Projects, Education, and Certifications, with `PUBLISHED` filtering strictly enforced at the backend for public API endpoints.
+
+## DEC-009: Contact Form Persistence in V1
+- **Date:** 2026-12-05
+- **Context:** Deciding whether public visitors can submit inquiries directly on the portfolio in V1.
+- **Decision:** Implement a Contact Form (`Name`, `Email`, `Subject`, `Message`) persisted in PostgreSQL with `ownerId`. Admin CMS provides inbox listing, detail view, mark-as-read, and delete. Exclude CRM and live chat features from V1.
+
+## DEC-010: Cloudflare R2 Media Storage via Presigned URLs & Storage Provider Abstraction
+- **Date:** 2026-12-05
+- **Context:** Choosing a media storage strategy for Avatar, Project Thumbnail, and Project Gallery images that balances V1 simplicity with production readiness and future SaaS scaling.
+- **Decision:** Use **Cloudflare R2** with **Presigned URLs** for direct client-to-object-storage uploads. Persist file metadata in PostgreSQL via a `MediaAsset` entity (`ownerId`), and wrap storage operations behind a `StorageProvider` abstraction interface.
+
+## DEC-011: Optional Project Video Demo via YouTube/Vimeo Embed URLs
+- **Date:** 2026-12-05
+- **Context:** Supporting video demos on Projects without incurring heavy video storage/transcoding complexity in V1.
+- **Decision:** Add an optional video demo URL field to `Project`, supporting YouTube/Vimeo embeds in V1 (no direct video uploads to R2), with optional custom thumbnail support. Render the video player on the Project Detail page only when present.
+
+## DEC-012: Multi-Source JD Ingestion (Paste, PDF, URL) with Explicit Fallbacks & SSRF Guard
+- **Date:** 2026-12-05
+- **Context:** Choosing how users supply Job Descriptions to the AI Career Assistant in V1.
+- **Decision:** Support direct text paste, text-based PDF upload extraction, and URL fetching on the backend. Enforce file validation/size limits and strict SSRF protections (private/metadata IP blocking, scheme/redirect/timeout limits). Return clear fallback prompts to paste text when PDFs are scanned/unreadable or websites block scraping; exclude OCR and headless browser scraping from V1.
+
+## DEC-013: Deep Evidence-Mapped Compatibility Analysis with Strict Non-Fabrication
+- **Date:** 2026-12-05
+- **Context:** Defining the depth, fairness, and reliability requirements of AI JD compatibility evaluation.
+- **Decision:** Produce structured compatibility reports with overall score (0–100), category sub-scores, matched/partial/missing skills, experience/project/education/certification/language evaluations, explicit evidence mapping to profile records, strengths/weaknesses, skill development roadmap, and application recommendations. Distinguish four match states (`FULL_MATCH`, `PARTIAL_MATCH`, `NO_EVIDENCE`, `NOT_MET`), forbid fabricating profile facts, and avoid penalizing unrequested or missing-context criteria.
+
+## DEC-014: Pragmatic Structured Tailored CV Architecture (2 ATS Templates, Form Edit, Print-to-PDF & Markdown in V1; DOCX in v1.1)
+- **Date:** 2026-12-05
+- **Context:** Balancing CV tailoring quality (ATS-friendly layouts, live editing, preview, multi-version history per JD, zero base-profile mutation) against V1 complexity and server overhead (avoiding freeform canvas builders, server-side Chromium containers, and dual HTML/DOCX template maintenance in V1).
+- **Decision:** Represent each tailored CV version as a structured `CvContent` JSON document separated from presentation templates (**2 curated ATS-friendly templates** in V1). Admin UI provides **form-based section/bullet editing + live template preview**. Every AI regeneration creates a new `TailoredCvVersion` linked to the JD without altering Portfolio Profile records. V1 exports via **Browser Print-to-PDF (`@media print` CSS)** for selectable-text, ATS-parseable PDFs and **Copy Markdown**; **DOCX export is deferred to v1.1** using the same `CvContent` JSON structure.
+
+## DEC-015: Single Primary LLM Provider in V1 Behind `LLMProvider` Abstraction
+- **Date:** 2026-12-05
+- **Context:** Deciding whether V1 needs multi-provider switching in the Admin UI or a single backend-configured provider.
+- **Decision:** Use one primary LLM provider in V1 behind an internal `LLMProvider` abstraction, configured exclusively via backend environment variables (keys never exposed to `apps/web`). Defer runtime UI provider switching to future versions. Exact primary provider (OpenAI vs. Gemini vs. Claude) remains to be confirmed based on structured output, quality, cost, and latency trade-offs.
+
+## DEC-016: `apps/api` Domain-Based Modular Monolith & `/api/v1/public` vs. `/api/v1/admin` Split
+- **Date:** 2026-12-05
+- **Context:** Structuring `apps/api` (Express 5 + TypeScript) so Portfolio/CMS and AI Career Assistant remain decoupled and ready for Stage 8 Python AI extraction without premature microservices.
+- **Decision:** Organize `apps/api/src` by domain modules (`auth`, `portfolio`, `media`, `contact`, `career-ai`) plus `shared/`, enforcing cross-module reads through explicit service interfaces. Separate HTTP routes cleanly under `/api/v1/public/*` (strictly `PUBLISHED` reads + contact submission) and `/api/v1/admin/*` (authenticated, `ownerId`-scoped). Leverage Express 5 native async error forwarding with a centralized error handler.
+
+## DEC-017: Zod Validation & Standardized API Response/Error Envelope
+- **Date:** 2026-12-05
+- **Context:** Selecting a request/config validation library and consistent API payload contract across `apps/api`, `apps/web`, and LLM structured outputs.
+- **Decision:** Use **Zod** for request (`body`/`params`/`query`) validation, startup environment validation, and LLM JSON output validation. Standardize API payloads on `{ data, meta? }` for success and `{ error: { code, message, details? } }` for errors.
+
+## DEC-018: R2 Upload-on-Save Lifecycle (`PENDING` → `ATTACHED`) & Env-Configured Public URL
+- **Date:** 2026-12-05
+- **Context:** Avoiding orphan objects in Cloudflare R2 when admins select images and cancel forms, while keeping image serving flexible across dev and production.
+- **Decision:** Admin UI previews selected files locally and requests a Presigned URL only when saving (`PENDING` → `ATTACHED` on entity save), paired with periodic cleanup of stale `PENDING` records (>24h). Resolve public read URLs via `R2_PUBLIC_BASE_URL` (`r2.dev` in dev, Custom Domain in production).
+
+## DEC-019: Pragmatic V1 i18n Readiness (`defaultLocale` Without Premature Translation Tables)
+- **Date:** 2026-12-05
+- **Context:** Preparing TARA for future multi-language portfolios without adding complex multi-table translation overhead to V1.
+- **Decision:** Store English-first text columns directly on V1 portfolio tables alongside a `defaultLocale` field (`'en'`) on `Profile`, while keeping frontend copy and API boundaries clean for adding translation tables or locale maps in v2.
+
+## DEC-020: DB-Backed Opaque `HttpOnly` Cookie Session & `scrypt` Password Hashing
+- **Date:** 2026-12-05
+- **Context:** Selecting an authentication mechanism for a Nuxt 4 SSR frontend and Express 5 backend that supports immediate revocation, SSR cookie forwarding, and clean SaaS expansion.
+- **Decision:** Use **DB-backed opaque sessions** via `HttpOnly`, `SameSite=Lax`, `Secure` (production) cookies storing a random token whose SHA-256 hash is persisted in a PostgreSQL `Session` table (`userId`, `expiresAt`). V1 uses seeded Email + Password login (no public registration UI) hashed with Node's native `crypto.scrypt` + per-user random salt and verified via `crypto.timingSafeEqual`.
+
+## DEC-021: Backend `ownerId` Authorization Guard, Strict CORS/CSRF & Zone-Based Rate Limiting
+- **Date:** 2026-12-05
+- **Context:** Protecting Admin CMS, Contact Inbox, and cost-sensitive LLM endpoints while enforcing tenant isolation boundaries from V1.
+- **Decision:** Derive `ownerId` strictly from the authenticated `Session` inside `requireAuth` (never trusting client-supplied `ownerId`). Enforce strict `WEB_ORIGIN` CORS with `credentials: true`, `SameSite=Lax` + `Origin` header validation on mutating requests, and zone-based rate limits on `/auth/login`, `/public/contact`, and `/admin/career-ai/*`.
+
+## DEC-022: OpenAI as Provisional Primary V1 Candidate Behind `LLMProvider` (Pending Benchmark Confirmation)
+- **Date:** 2026-12-05
+- **Context:** Selecting the single primary V1 LLM provider (`DEC-015`) using objective criteria (JD extraction quality, requirement classification, compatibility analysis accuracy, evidence grounding, structured output reliability, CV quality, cost, latency, stability) rather than assumptions or consumer-subscription perception.
+- **Decision:** Implement an `LLMProvider` interface (`generateStructured<T>`) returning validated data plus token/latency/cost usage metadata (`provider`, `model`, `promptVersion`, `inputTokens`, `outputTokens`, `latencyMs`). Use **OpenAI** (with model configured via backend `.env`, e.g., `gpt-4o-mini` / `gpt-4.1`) as the **provisional primary V1 adapter** for its native strict `json_schema` support, and benchmark it against Gemini and Claude using the V1 Evaluation Dataset (`docs/test-strategy.md`) before locking production model choice in Stage 4. Note: API billing/usage is strictly separated from personal ChatGPT/Gemini/Claude consumer subscriptions.
+
+## DEC-023: ID-Grounded Structured Outputs & Hybrid Deterministic Scoring Engine
+- **Date:** 2026-12-05
+- **Context:** Preventing LLM hallucination of fake profile facts/IDs and arithmetic/scoring bias in deep JD compatibility analysis.
+- **Decision:** Serialize portfolio records with canonical DB IDs into prompts, enforce strict Zod schemas requiring `sourceId` references in `evidenceMap` and `CvContent`, verify all cited `sourceId`s in backend post-processing, and compute deterministic weighted `overallScore` (0–100) + category sub-scores in TypeScript (re-normalizing category weights when `NOT_APPLICABLE`, distinguishing `NOT_EVIDENCED` from `NOT_MET`, and never elevating `INFERRED` requirements to `MANDATORY`).
+
+## DEC-024: UUID Primary Keys Across All Core Entities
+- **Date:** 2026-12-05
+- **Context:** Choosing primary key types for Portfolio, Media, Contact, Auth, and AI Career Assistant tables with future multi-user SaaS expansion in mind.
+- **Decision:** Use `UUID` primary keys across all core entities (15 entities in `docs/data-model.md`) to prevent sequential ID enumeration (IDOR risk), decouple entity creation from database auto-increment counters, and keep tenant boundaries clean.
+
+## DEC-025: Hybrid SQL + Typed `JSONB` Schema, `ProjectMedia` Gallery & Composite Indexing
+- **Date:** 2026-12-05
+- **Context:** Balancing relational integrity and query performance against nested AI report/CV document structures and ordered Project galleries.
+- **Decision:** Store filterable, sortable, relational, and LLM usage fields in typed SQL columns with composite indexes (`(ownerId, status, sortOrder)`, `UNIQUE(ownerId, slug)`, `UNIQUE(jobDescriptionId, versionNumber)`, `UNIQUE(tokenHash)`), while persisting nested `CompatibilityAnalysis.reportJson` and `TailoredCvVersion.contentJson` in PostgreSQL `JSONB` validated by Zod. Model Project galleries via an ordered `ProjectMedia` join table and coordinate `MediaAsset` deletion via the `media` service (`DB` transaction + `StorageProvider.deleteObject`).
+
+## DEC-026: Unified Synchronous JD Ingestion Pipeline with User Review & Cached Structuring
+- **Date:** 2026-12-05
+- **Context:** Coordinating Paste, PDF upload, and URL fetching without premature Redis/Queue infrastructure in V1 while preventing wasted LLM calls on low-quality extractions.
+- **Decision:** Implement a unified two-phase V1 pipeline: (1) Synchronous ingestion (`Input → Validation → Extraction → Normalization → Quality Check → Persistence`) placing JDs in `NEEDS_REVIEW` / `READY` so users can verify/edit `normalizedText` before LLM execution; (2) Synchronous structuring & analysis guarded by `contentHash` caching (`structuredRequirementsJson`) and `idempotencyKey` deduplication. Defer background job queues to v2/Stage 8.
+
+## DEC-027: Transient In-Memory PDF Extraction (Separating JD PDFs from `MediaAsset`)
+- **Date:** 2026-12-05
+- **Context:** Deciding whether uploaded JD PDFs should reuse `MediaAsset` (Cloudflare R2 public image pipeline) or be stored separately.
+- **Decision:** Do **not** store JD PDFs in `MediaAsset` (which serves public portfolio images). Extract JD PDFs transiently in memory after strict validation (MIME, `%PDF-` magic bytes, 5MB limit) and persist extracted text, SHA-256 hash, parser version, and quality metadata on `JobDescription`. If binary PDF retention is needed in v2, introduce a dedicated private `JdDocument` entity inside `career-ai`.
+
+## DEC-028: Immutable `profileSnapshotJson` on `CompatibilityAnalysis` for Historical Explainability
+- **Date:** 2026-12-05
+- **Context:** Ensuring historical compatibility reports and `evidenceMap` links stay accurate and explainable after the owner edits or deletes base Profile, Skill, WorkExperience, or Project records.
+- **Decision:** Persist an immutable `profileSnapshotJson` (and `profileSnapshotHash`) on every `CompatibilityAnalysis` record alongside `reportJson` so every cited `sourceId` remains resolvable against its exact historical state.
+
+## DEC-029: Untrusted JD Boundary & Prompt Injection Defense
+- **Date:** 2026-12-05
+- **Context:** Protecting the LLM pipeline from malicious instructions embedded inside pasted, PDF-extracted, or URL-fetched Job Descriptions.
+- **Decision:** Treat all JD inputs strictly as untrusted data: sanitize HTML before extraction, delimit JD text in system/user prompt boundaries with explicit anti-instruction rules, never pass executable tools to JD-analysis prompts, and enforce strict Zod output validation + backend `sourceId` verification.
+
+## DEC-030: Append-Only `PortfolioRevision` History in V1; AI Learning & Growth Review in v1.1
+- **Date:** 2026-12-06
+- **Context:** The owner wants to track portfolio changes over time (e.g., new skills added, proficiency upgrades, new projects) to enable future LLM-powered learning progress feedback without losing historical data or expanding V1 AI scope prematurely.
+- **Decision:** Add a single append-only `PortfolioRevision` table (`ownerId`, `entityType`, `entityId`, `action`, `summary`, `beforeJson`, `afterJson`, `createdAt`) recorded atomically inside `prisma.$transaction` on Admin CMS writes starting in V1 (enabling both historical text lookup and future timeline data accumulation). Defer the LLM-powered **AI Learning & Growth Review** analysis and UI to **v1.1**.

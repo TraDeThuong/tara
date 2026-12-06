@@ -13,14 +13,14 @@ This document tracks the macro stages of **TARA** from initial setup to producti
 - **Exit Criteria:** `pnpm typecheck` and `pnpm build` pass cleanly across workspaces.
 
 ## Stage 1 — Product Spec, System Architecture & Data Modeling
-- **Status:** `Next`
+- **Status:** `Done`
 - **Goal:** Lock down MVP requirements, Modular Monolith boundaries, and database design before writing feature code.
-- **Scope:** Detailed requirements for Portfolio/Admin CMS and AI Career Assistant, `apps/api` module layout, authentication & validation strategy, PostgreSQL + Prisma schema design.
+- **Scope:** Complete V1 requirements for Portfolio/Admin CMS and AI Career Assistant (Paste/PDF/URL JD ingestion, deep evidence-mapped compatibility analysis, multi-version structured Tailored CV with 2 ATS templates and Print-to-PDF/Markdown export, single primary LLM provider), `apps/api` module layout, authentication, validation & `StorageProvider` (Cloudflare R2) strategy, `ownerId` multi-user-ready boundaries, and PostgreSQL + Prisma schema design.
 - **Learning Focus:** System Design fundamentals, practical Modular Monolith / Clean Architecture, relational DB modeling & indexing.
 - **Exit Criteria:** Confirmed specs and schema design documented in `docs/`.
 
 ## Stage 2 — Local Infrastructure & Core Boilerplate (Dockerized Dev)
-- **Status:** `Pending`
+- **Status:** `Next`
 - **Goal:** Set up a reproducible local development environment close to production parity.
 - **Scope:** Docker & Docker Compose for PostgreSQL (volumes, healthchecks, env separation), Prisma setup + initial migrations + seed script, core API foundation (config, structured logging, error handler, validation) and frontend API client setup.
 - **Learning Focus:** Docker & Docker Compose, PostgreSQL + Prisma internals/migrations, Express middleware pipeline.
@@ -29,23 +29,23 @@ This document tracks the macro stages of **TARA** from initial setup to producti
 ## Stage 3 — Core Product MVP: Personal Portfolio & Admin CMS
 - **Status:** `Pending`
 - **Goal:** Deliver the complete Portfolio website and Admin CMS backed by PostgreSQL.
-- **Scope:** Public Portfolio (Profile, Skills, Experience, Projects) oriented toward international tech recruiters; Admin authentication and CRUD management without touching source code; media handling if confirmed.
+- **Scope:** Public Portfolio (Profile, Skills with proficiency, Experience, Projects with optional YouTube/Vimeo video demo, Education, Certifications, Contact Form) oriented toward international tech recruiters; Admin authentication, `DRAFT`/`PUBLISHED` & CRUD management with `ownerId` scoping + append-only `PortfolioRevision` history recording (`DEC-030`), Contact Inbox, and Cloudflare R2 media uploads via Presigned URLs.
 - **Learning Focus:** Vue 3 & Nuxt 4 (SSR/CSR, data fetching, routing, state compared to React/Next.js), Auth/Security, PostgreSQL query optimization.
 - **Exit Criteria:** Public portfolio renders live DB content and all content is manageable via Admin UI.
 
 ## Stage 4 — AI Career Assistant (LLM Integration & Core Workflows)
 - **Status:** `Pending`
-- **Goal:** Integrate LLM APIs into `apps/api` to power the full AI Career Assistant workflow.
-- **Scope:** LLM Provider Abstraction (OpenAI, Gemini, Claude), JD analysis, profile matching, compatibility scoring, strengths/weaknesses explanation, skill growth recommendations, tailored CV generation, export & history persistence.
-- **Learning Focus:** LLM Engineering, Prompt Design, Structured Output / Schema validation, Provider/Strategy Pattern, async/streaming UX & cost/latency control.
-- **Exit Criteria:** End-to-end JD → Compatibility & Gap Analysis → Tailored CV workflow works reliably on real owner profile data.
+- **Goal:** Integrate the primary LLM API into `apps/api` behind `LLMProvider` to power the full AI Career Assistant workflow.
+- **Scope:** `LLMProvider` abstraction (benchmarked primary provider via Evaluation Dataset, backend `.env` only), unified JD ingestion pipeline (Paste, transient PDF extraction, SSRF-safe URL fetch + User Review/Edit), JD requirement structuring, deterministic hybrid scoring + 18-section evidence-mapped compatibility report with immutable `profileSnapshotJson`, skill development roadmap, multi-version structured Tailored CV generation, form-based live editing & 2 ATS template previews, and Browser Print-to-PDF + Markdown export without mutating base Profile data (DOCX export deferred to v1.1).
+- **Learning Focus:** LLM Engineering, Prompt Design & Injection Defense, Structured Output / Zod validation, Deterministic Hybrid Scoring, Provider/Strategy Pattern, print CSS & cost/latency control.
+- **Exit Criteria:** End-to-end JD (Paste/PDF/URL) → Evidence-Mapped Compatibility Analysis → Editable Multi-Version Tailored CV (Print-to-PDF & Markdown export) passes all measurable AI Evaluation & Security gates (`docs/test-strategy.md`).
 
 ## Stage 5 — Quality, Security Hardening & Performance
 - **Status:** `Pending`
 - **Goal:** Make v1 production-safe, tested, and performant before public deployment.
-- **Scope:** API & AI security hardening (rate limiting on LLM endpoints, strict CORS, Admin route protection, input sanitization, secret hygiene), automated tests for critical flows, DB query/index tuning, and caching evaluation (introduce Redis here only if justified).
-- **Learning Focus:** OWASP API security, automated testing strategy, caching & performance profiling.
-- **Exit Criteria:** Test suite passes, security checklist verified, no unguarded LLM/Admin endpoints.
+- **Scope:** API & AI security hardening (rate limiting on Auth/LLM/Contact endpoints, strict SSRF, PDF magic-byte & prompt-injection defenses, strict CORS/CSRF, Admin route & `ownerId` tenant isolation tests, secret/PII log hygiene), automated Unit/Integration/AI-Eval/E2E tests (`docs/test-strategy.md`), DB query/index tuning, and caching evaluation (introduce Redis here only if justified).
+- **Learning Focus:** OWASP API security, SSRF & upload defenses, automated testing strategy, caching & performance profiling.
+- **Exit Criteria:** Test suite passes, security checklist verified, no unguarded LLM/Admin/ingestion endpoints.
 
 ## Stage 6 — Production Containerization, CI/CD & Cloud Deployment (v1 Launch)
 - **Status:** `Pending`

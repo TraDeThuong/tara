@@ -1,0 +1,94 @@
+# TARA — API Specification (V1)
+
+> **Conventions (`DEC-016`, `DEC-017`):**
+> - Base prefix: `/api/v1`
+> - Public endpoints: `/api/v1/public/*` (read-only `PUBLISHED` data + contact submit; zero draft exposure)
+> - Admin & Career AI endpoints: `/api/v1/admin/*` (protected by `requireAuth` `HttpOnly` cookie session + `ownerId = req.auth.userId` scoping)
+> - Success envelope: `{ "data": ..., "meta"?: { ... } }`
+> - Error envelope: `{ "error": { "code": "...", "message": "...", "details"?: ... } }`
+
+---
+
+## 1. Health & Auth Endpoints
+
+| Method | Endpoint | Auth | Purpose & Contract |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/health` | Public | Liveness check (`{ status: "ok", service: "tara-api" }`) |
+| `POST` | `/api/v1/admin/auth/login` | Public (Rate-limited) | Body `{ email, password }`. Verifies `scrypt` hash, creates `Session`, sets `HttpOnly` cookie, returns `{ data: { user } }`. Errors: `401 INVALID_CREDENTIALS`, `429 RATE_LIMITED`. |
+| `POST` | `/api/v1/admin/auth/logout` | `requireAuth` | Deletes active `Session` row, clears cookie, returns `204`. |
+| `GET` | `/api/v1/admin/auth/me` | `requireAuth` | Returns `{ data: { user } }`. Error: `401 UNAUTHORIZED`. |
+
+---
+
+## 2. Public Portfolio & Contact Endpoints (`/api/v1/public/*`)
+
+*In single-owner V1, public endpoints resolve the default `OWNER` record (`ownerId` scoped internally for future `/u/:slug` SaaS routing). Only `PUBLISHED` records are returned.*
+
+| Method | Endpoint | Request / Validation | Response | Error Cases |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/public/portfolio` | None | `{ data: { profile, skills[], experiences[], projects[], education[], certifications[] } }` (all `PUBLISHED`, ordered by `sortOrder`) | `404 PROFILE_NOT_FOUND` |
+| `GET` | `/api/v1/public/projects/:slug` | `params.slug` (Zod string) | `{ data: { project (incl. gallery & optional videoUrl/videoThumbnail) } }` | `404 PROJECT_NOT_FOUND` (if missing or `DRAFT`) |
+| `POST` | `/api/v1/public/contact` | Body `{ senderName, senderEmail, subject, message }` (Zod length/email limits + rate limit) | `201 { data: { id, createdAt } }` | `400 VALIDATION_ERROR`, `429 RATE_LIMITED` |
+
+---
+
+## 3. Admin Portfolio, Media & Contact Inbox (`/api/v1/admin/*`)
+
+*All routes require `requireAuth` and enforce `WHERE ownerId = req.auth.userId`.*
+
+### 3.1 Profile & Portfolio CRUD
+- `GET / PUT /api/v1/admin/profile` — Get or update `Profile` (including `avatarId` transitioning `MediaAsset` `PENDING` → `ATTACHED`).
+- `GET / POST /api/v1/admin/skills` & `PATCH / DELETE /api/v1/admin/skills/:id` — Manage skills (`proficiency`, `status`, `sortOrder`).
+- `GET / POST /api/v1/admin/experiences` & `PATCH / DELETE /api/v1/admin/experiences/:id` — Manage `WorkExperience` (`status`, `sortOrder`).
+- `GET / POST /api/v1/admin/projects` & `GET / PATCH / DELETE /api/v1/admin/projects/:id` — Manage `Project`, `thumbnailId`, `videoUrl` (YouTube/Vimeo whitelist), `videoThumbnailId`, and `gallery` (`ProjectMedia` array).
+- `GET / POST /api/v1/admin/education` & `PATCH / DELETE /api/v1/admin/education/:id` — Manage `Education`.
+- `GET / POST /api/v1/admin/certifications` & `PATCH / DELETE /api/v1/admin/certifications/:id` — Manage `Certification`.
+- `GET /api/v1/admin/portfolio/revisions` (`?entityType&entityId&page&limit`) — Read-only append-only `PortfolioRevision` history (`beforeJson`/`afterJson`, `action`, `summary`, `createdAt`) recorded automatically on Admin CMS writes (`DEC-030`).
+- Common Error Cases: `400 VALIDATION_ERROR`, `401 UNAUTHORIZED`, `404 NOT_FOUND` (when ID missing or belongs to another `ownerId`), `409 CONFLICT` (duplicate skill name or project slug).
+
+### 3.2 Media Upload (`Cloudflare R2`)
+| Method | Endpoint | Request | Response | Error Cases |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/admin/media/presign` | `{ filename, mimeType, sizeBytes, purpose }` (MIME whitelist `jpeg/png/webp`, max `5MB`) | `201 { data: { assetId, uploadUrl, publicUrl, expiresIn } }` | `400 VALIDATION_ERROR`, `415 UNSUPPORTED_MEDIA_TYPE` |
+| `DELETE` | `/api/v1/admin/media/:id` | `params.id` (UUID) | `204` (deletes DB refs + R2 object) | `404 NOT_FOUND`, `409 ASSET_IN_USE` |
+
+### 3.3 Contact Inbox
+- `GET /api/v1/admin/contact-messages` (`?isRead=true|false&page&limit`) → `{ data: messages[], meta: { total, unreadCount } }`
+- `GET /api/v1/admin/contact-messages/:id` → `{ data: message }`
+- `PATCH /api/v1/admin/contact-messages/:id/read` (`{ isRead: boolean }`) → `{ data: message }`
+- `DELETE /api/v1/admin/contact-messages/:id` → `204`
+
+---
+
+## 4. AI Career Assistant Endpoints (`/api/v1/admin/career-ai/*`)
+
+*All routes require `requireAuth`, `ownerId` scoping, and AI zone rate limiting.*
+
+### 4.1 JD Ingestion & Management
+| Method | Endpoint | Request | Response | Validation / Errors |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/admin/career-ai/jds` | `{ sourceType: 'PASTE', rawText, title?, company?, sourceUrl?, location?, employmentType? }` | `201 { data: jobDescription }` (`processingStatus: 'READY' \| 'NEEDS_REVIEW'`) | `400 VALIDATION_ERROR` (empty or >25k chars) |
+| `POST` | `/api/v1/admin/career-ai/jds/upload-pdf` | `multipart/form-data` (`file`: `.pdf` <=5MB, optional metadata) | `201 { data: jobDescription }` (with `extractionMetaJson` & warnings, status `NEEDS_REVIEW` or `READY`) | `400 PDF_NO_TEXT_LAYER`, `413 PAYLOAD_TOO_LARGE`, `415 INVALID_PDF_SIGNATURE`, `422 PDF_EXTRACTION_FAILED` |
+| `POST` | `/api/v1/admin/career-ai/jds/fetch-url` | `{ url, title?, company?, location?, employmentType? }` | `201 { data: jobDescription }` (normalized text + `extractionMetaJson`) | `400 INVALID_URL`, `403 SSRF_BLOCKED`, `422 URL_BLOCKED` / `URL_JS_REQUIRED`, `504 URL_TIMEOUT` |
+| `GET` | `/api/v1/admin/career-ai/jds` | Query `?page&limit&status` | `{ data: jds[], meta }` | `401 UNAUTHORIZED` |
+| `GET` | `/api/v1/admin/career-ai/jds/:id` | `params.id` (UUID) | `{ data: { jd, latestAnalysis?, cvVersionsCount } }` | `404 JD_NOT_FOUND` |
+| `PATCH` | `/api/v1/admin/career-ai/jds/:id` | `{ title?, company?, location?, employmentType?, normalizedText?, confirmReady?: boolean }` | `{ data: jd }` (recomputes `contentHash`; invalidates stale `structuredRequirementsJson` if text changed) | `400 VALIDATION_ERROR`, `404 JD_NOT_FOUND` |
+| `DELETE` | `/api/v1/admin/career-ai/jds/:id` | `params.id` (UUID) | `204` (cascades analyses & CV versions) | `404 JD_NOT_FOUND` |
+
+### 4.2 Compatibility Analysis
+| Method | Endpoint | Request | Response | Validation / Errors |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/admin/career-ai/jds/:id/analyze` | Header `Idempotency-Key?` + optional `{ forceReanalyze?: boolean }` | `201 { data: analysis }` (includes `overallScore`, `categoryScoresJson`, `reportJson`, `profileSnapshotJson`, token/latency meta) | `404 JD_NOT_FOUND`, `409 JD_NOT_READY`, `422 LLM_SCHEMA_INVALID`, `429 RATE_LIMITED`, `502 LLM_PROVIDER_ERROR`, `504 LLM_TIMEOUT` |
+| `GET` | `/api/v1/admin/career-ai/jds/:id/analyses` | `params.id` (UUID) | `{ data: analysesSummary[] }` (sorted newest first) | `404 JD_NOT_FOUND` |
+| `GET` | `/api/v1/admin/career-ai/analyses/:analysisId` | `params.analysisId` (UUID) | `{ data: analysis }` (full 18-section report + immutable snapshot) | `404 ANALYSIS_NOT_FOUND` |
+
+### 4.3 Tailored CV Versions & Export
+| Method | Endpoint | Request | Response | Validation / Errors |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/admin/career-ai/jds/:id/cvs/generate` | Header `Idempotency-Key?` + `{ compatibilityAnalysisId?, templateId?: 'classic-ats'\|'modern-clean', title? }` | `201 { data: cvVersion }` (new monotonic `versionNumber`, grounded `contentJson`) | `404 JD_NOT_FOUND`, `422 LLM_SCHEMA_INVALID`, `429 RATE_LIMITED`, `502 LLM_PROVIDER_ERROR` |
+| `GET` | `/api/v1/admin/career-ai/jds/:id/cvs` | `params.id` (UUID) | `{ data: cvVersionsSummary[] }` | `404 JD_NOT_FOUND` |
+| `GET` | `/api/v1/admin/career-ai/cvs/:versionId` | `params.versionId` (UUID) | `{ data: cvVersion }` (used by editor & live preview) | `404 CV_VERSION_NOT_FOUND` |
+| `PATCH` | `/api/v1/admin/career-ai/cvs/:versionId` | `{ title?, templateId?, contentJson? }` (validated against `CvContentSchema`) | `{ data: cvVersion }` (never mutates base Profile) | `400 VALIDATION_ERROR`, `404 CV_VERSION_NOT_FOUND` |
+| `POST` | `/api/v1/admin/career-ai/cvs/:versionId/export-event` | `{ format: 'PRINT_PDF' \| 'MARKDOWN' }` | `{ data: { lastExportedAt, markdown?: string } }` (V1 Print-to-PDF renders in Nuxt `@media print` view; `markdown` returned deterministically for Copy/Download; **DOCX endpoint `/export?format=docx` deferred to v1.1**) | `404 CV_VERSION_NOT_FOUND` |
+
+*Future v1.1 Career AI Endpoint (Not in V1):* `POST /api/v1/admin/career-ai/growth-review` — analyzes `PortfolioRevision` history over a time window via `LLMProvider` (`DEC-030`).
