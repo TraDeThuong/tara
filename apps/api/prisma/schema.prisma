@@ -30,6 +30,8 @@ enum MediaPurpose {
   PROJECT_GALLERY
   VIDEO_THUMBNAIL
   CERTIFICATION_IMAGE
+  EDUCATION_LOGO
+  JOURNAL_COVER
 }
 
 enum MediaStatus {
@@ -72,6 +74,8 @@ enum PortfolioEntityType {
   PROJECT
   EDUCATION
   CERTIFICATION
+  JOURNAL_PROFILE
+  JOURNAL_POST
 }
 
 enum PortfolioRevisionAction {
@@ -103,6 +107,8 @@ model User {
   mediaAssets           MediaAsset[]
   portfolioRevisions    PortfolioRevision[]
   contactMessages       ContactMessage[]
+  journalProfile        JournalProfile?
+  journalPosts          JournalPost[]
   jobDescriptions       JobDescription[]
   compatibilityAnalyses CompatibilityAnalysis[]
   tailoredCvVersions    TailoredCvVersion[]
@@ -152,6 +158,8 @@ model Skill {
   proficiency SkillProficiency
   status      ContentStatus    @default(DRAFT)
   sortOrder   Int              @default(0)
+  /// Signature / Core Stack skill shown in the Hero and Skills header (max 5 per owner, DEC-050).
+  featured    Boolean          @default(false)
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 
@@ -238,12 +246,14 @@ model Education {
   endDate      DateTime?
   isCurrent    Boolean       @default(false)
   highlights   String[]
+  logoId       String?       @db.Uuid
   status       ContentStatus @default(DRAFT)
   sortOrder    Int           @default(0)
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 
-  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  owner User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  logo  MediaAsset? @relation("EducationLogo", fields: [logoId], references: [id], onDelete: SetNull)
 
   @@index([ownerId, status, sortOrder])
 }
@@ -288,6 +298,8 @@ model MediaAsset {
   projectVideoThumbnails Project[]       @relation("ProjectVideoThumbnail")
   projectGallery         ProjectMedia[]
   certificationImages    Certification[] @relation("CertificationImage")
+  educationLogos         Education[]     @relation("EducationLogo")
+  journalPostCovers      JournalPost[]   @relation("JournalPostCover")
 
   @@index([ownerId, status, createdAt])
 }
@@ -323,6 +335,45 @@ model ContactMessage {
   owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
   @@index([ownerId, isRead, createdAt])
+}
+
+model JournalProfile {
+  id             String   @id @default(uuid()) @db.Uuid
+  ownerId        String   @unique @db.Uuid
+  headline       String
+  subheadline    String?
+  storyMarkdown  String   @db.Text
+  valuesJson     Json     @default("[]") @db.JsonB
+  futureMarkdown String   @db.Text
+  horizonsJson   Json     @default("[]") @db.JsonB
+  isPublished    Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+}
+
+model JournalPost {
+  id                 String        @id @default(uuid()) @db.Uuid
+  ownerId            String        @db.Uuid
+  title              String
+  slug               String
+  excerpt            String
+  content            String        @db.Text
+  category           String
+  coverImageId       String?       @db.Uuid
+  readingTimeMinutes Int           @default(1)
+  featured           Boolean       @default(false)
+  status             ContentStatus @default(DRAFT)
+  publishedAt        DateTime?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  owner      User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  coverImage MediaAsset? @relation("JournalPostCover", fields: [coverImageId], references: [id], onDelete: SetNull)
+
+  @@unique([ownerId, slug])
+  @@index([ownerId, status, featured, publishedAt])
 }
 
 model JobDescription {

@@ -182,6 +182,118 @@ watch(
   },
 );
 
+// --- Autoplay: advance to the next category every 3s ------------------------
+// Pauses while the visitor is reading (mouse over the HUD, keyboard focus inside),
+// when the section is off-screen or the tab is hidden, and for reduced motion.
+// Any change of the active category (manual or automatic) restarts the countdown.
+const AUTOPLAY_INTERVAL_MS = 3000;
+
+const rootEl = ref<HTMLElement | null>(null);
+const inView = ref(false);
+const hovered = ref(false);
+const keyboardFocused = ref(false);
+const pageVisible = ref(true);
+const reducedMotion = ref(false);
+
+const autoplayActive = computed(
+  () =>
+    props.categories.length > 1 &&
+    inView.value &&
+    pageVisible.value &&
+    !hovered.value &&
+    !keyboardFocused.value &&
+    !reducedMotion.value,
+);
+
+let autoplayTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Time the centered screen needs to auto-scroll its long skill list (0 when it fits). */
+const focusHoldMs = ref(0);
+
+function handleAutoscroll(slot: number, durationMs: number) {
+  if (slotRoles.value[slot] === 'center') focusHoldMs.value = durationMs;
+}
+
+function restartAutoplay() {
+  clearTimeout(autoplayTimer);
+  autoplayTimer = undefined;
+  if (!autoplayActive.value) return;
+  // A long list keeps the screen until it has scrolled to the end.
+  autoplayTimer = setTimeout(() => {
+    autoplayTimer = undefined;
+    goNext();
+  }, Math.max(AUTOPLAY_INTERVAL_MS, focusHoldMs.value));
+}
+
+watch([autoplayActive, activeIndex, focusHoldMs], restartAutoplay);
+
+function handlePointerEnter(event: PointerEvent) {
+  // Touch taps never fire a matching leave, so only a real mouse pauses autoplay.
+  if (event.pointerType === 'mouse') hovered.value = true;
+}
+
+function handlePointerLeave() {
+  hovered.value = false;
+}
+
+function handleFocusIn(event: FocusEvent) {
+  // Clicking an arrow focuses it too; only keyboard navigation (focus-visible) pauses.
+  keyboardFocused.value = (event.target as Element | null)?.matches(':focus-visible') ?? false;
+}
+
+function handleFocusOut(event: FocusEvent) {
+  if (!rootEl.value?.contains(event.relatedTarget as Node | null)) {
+    keyboardFocused.value = false;
+  }
+}
+
+let intersectionObserver: IntersectionObserver | null = null;
+let motionQuery: MediaQueryList | null = null;
+
+function syncPageVisibility() {
+  pageVisible.value = document.visibilityState === 'visible';
+}
+
+function syncReducedMotion() {
+  reducedMotion.value = motionQuery?.matches ?? false;
+}
+
+onMounted(() => {
+  syncPageVisibility();
+  document.addEventListener('visibilitychange', syncPageVisibility);
+
+  motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  syncReducedMotion();
+  motionQuery.addEventListener('change', syncReducedMotion);
+
+  if (rootEl.value) {
+    intersectionObserver = new IntersectionObserver(
+      ([entry]) => {
+        inView.value = entry?.isIntersecting ?? false;
+      },
+      { threshold: 0.5 },
+    );
+    intersectionObserver.observe(rootEl.value);
+  }
+});
+
+onBeforeUnmount(() => {
+  clearTimeout(autoplayTimer);
+  document.removeEventListener('visibilitychange', syncPageVisibility);
+  motionQuery?.removeEventListener('change', syncReducedMotion);
+  intersectionObserver?.disconnect();
+});
+
+// Core Stack chips (Hero / Skills header) ask the HUD to focus a category (DEC-050).
+const spotlight = useSkillSpotlight();
+watch(spotlight.request, async (request) => {
+  if (!request) return;
+  // Let a tier-filter reset (SkillsSection) reach `categories` first.
+  await nextTick();
+  const index = props.categories.findIndex((group) => group.category === request.category);
+  if (index >= 0) jumpTo(index);
+});
+
 function handleKeydown(event: KeyboardEvent) {
   if (event.key === 'ArrowLeft') {
     event.preventDefault();
@@ -195,16 +307,21 @@ function handleKeydown(event: KeyboardEvent) {
 
 <template>
   <div
+    ref="rootEl"
     class="relative w-full select-none outline-none"
     tabindex="0"
     aria-roledescription="carousel"
     aria-label="Technical skills 3D HUD display"
     @keydown="handleKeydown"
+    @pointerenter="handlePointerEnter"
+    @pointerleave="handlePointerLeave"
+    @focusin="handleFocusIn"
+    @focusout="handleFocusOut"
   >
     <!-- 3D Viewport Stage (sized to fit inside 100svh with header & tier filter) -->
     <div
       ref="stageEl"
-      class="relative mx-auto h-[clamp(370px,54svh,490px)] w-full overflow-hidden"
+      class="relative mx-auto h-[clamp(360px,calc(100svh-336px),504px)] w-full overflow-hidden"
     >
       <!-- Hidden mount source elements moved into Three.js CSS3DRenderer on client -->
       <div class="pointer-events-none opacity-0" aria-hidden="true">
@@ -213,6 +330,7 @@ function handleKeydown(event: KeyboardEvent) {
             :content="slotContents[slot] ?? null"
             :role="slotRoles[slot] ?? 'hidden'"
             @select="handleSlotSelect(slot)"
+            @autoscroll="handleAutoscroll(slot, $event)"
           />
         </div>
 

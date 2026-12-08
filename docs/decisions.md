@@ -163,6 +163,7 @@ Only decisions explicitly confirmed by the project owner are recorded here.
 - **Decision:** Use **`pino`** and **`pino-http`** (with `pino-pretty` as a dev-only transport) configured with strict `redact` rules for authorization headers, cookies, passwords, tokens, and API keys.
 
 ## DEC-033: Minimal Idempotent Stage 2 Seed Data (`OWNER` + Representative `PUBLISHED`/`DRAFT` Portfolio Baseline)
+- **Status:** Superseded by `DEC-048` (2026-12-08).
 - **Date:** 2026-12-06
 - **Context:** Deciding what initial database records `prisma/seed.ts` should populate in Stage 2 so the stack is immediately testable without polluting the database with mock R2 URLs or AI artifacts.
 - **Decision:** Implement an idempotent seed script (`upsert` / safe checks) creating the single V1 `OWNER` `User` (password hashed via `crypto.scrypt` per `DEC-020`), a baseline `Profile` (`defaultLocale: 'en'`), and minimal representative records across `Skill` (4 items covering `CORE`/`PROFICIENT`/`EXPLORING`), `WorkExperience` (2), `Project` (2), `Education` (1), and `Certification` (1) with a mix of `PUBLISHED` and `DRAFT` statuses. Exclude `MediaAsset`, `ContactMessage`, and `career-ai` records from Stage 2 seeding.
@@ -230,3 +231,63 @@ Only decisions explicitly confirmed by the project owner are recorded here.
   - **Hash outside the transaction:** `hashPassword` (slow CPU-bound `scrypt`) runs before the transaction opens so it never holds DB locks.
   - **Abuse limits:** Dedicated `changePasswordLimiter` (5 attempts / 15 min, after `requireAuth`) plus `csrfOriginCheck`; `currentPassword` / `newPassword` added to `pino` redact paths.
 - **Out of scope (V1):** Email-based "forgot password" (no mail service), 2FA, breached-password screening.
+
+## DEC-045: Education Institution Logo via R2 `MediaAsset`
+- **Date:** 2026-12-08
+- **Context:** The Education section redesign needs a university logo per entry. Logos should follow the same storage, ownership, and cleanup rules as every other portfolio image.
+- **Decision:** Add `EDUCATION_LOGO` to `MediaPurpose` and an optional `Education.logoId` FK → `MediaAsset` (`onDelete: SetNull`, migration `20261208051931_add_education_logo`). `EducationDto` exposes `logoId` + `logo: MediaSummary | null`; create/update bodies accept optional `logoId`. Admin routes reuse the 3-phase media flow (`verifyMediaAssetsBeforeTx` → attach/cleanup in TX → R2 delete post-commit), and `Education.logoId` counts as a media reference in both cleanup paths. Upload goes through the existing presigned Cloudflare R2 `Upload-on-Save` flow.
+- **Rejected:** A free-text `logoUrl` pointing at external hosts (no ownership/size/MIME validation, hotlink breakage, inconsistent with `DEC-010`/`DEC-041`).
+
+## DEC-046: Contact Form Email Notification via Official Google Gmail SMTP (Option A)
+- **Date:** 2026-12-08
+- **Context:** Step `3.6` (`ContactMessage` DB persistence + Admin Inbox) did not notify the portfolio owner when new recruiter inquiries arrived offline, and the owner asked for free, official Google email notifications without overbuilding a 2-way Messenger chat or reply-threading DB schema.
+- **Decision:** Keep Step `3.6` on the flat `ContactMessage` schema (**Option A** — no DB migration required) and add non-blocking **Google Gmail SMTP** notifications via `nodemailer` + Google App Password (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_APP_PASSWORD`, optional `CONTACT_NOTIFY_EMAIL`):
+  - **Abstraction & Safe Dev Fallback:** `MailProvider` (`apps/api/src/shared/mail/mail.provider.ts`) uses `GmailSmtpMailProvider` when `SMTP_USER` and `SMTP_APP_PASSWORD` are configured together, and `NoopMailProvider` otherwise so local dev and automated checks run cleanly without credentials.
+  - **Non-blocking & Direct Reply:** `submitPublicContact()` persists the `ContactMessage` first and triggers `sendNewContactNotification()` asynchronously post-insert (`void` + `try/catch` logging) with `Reply-To` set to the sender's sanitized name/email and HTML-escaped body content, allowing the owner to reply directly from Gmail.
+  - **Deferred:** Admin-side reply threading (`ContactReply` table) and WebSocket live chat (Options B/C) remain out of scope for V1.
+
+## DEC-047: Personal Journal Showcase & Blog System (`/journal`, `JournalProfile` + `JournalPost`, Interactive Horizon Trajectory HUD & 2-Tab Admin CMS)
+- **Date:** 2026-12-08
+- **Context:** The owner wants a human-centered `/journal` section so interviewers can understand their personality, engineering values, and future direction beyond concise resume sections, while keeping future blog authoring lightweight without per-post custom layout work.
+- **Decision:**
+  - **Two-Tier Public UX (English-first, standalone SSR routes decoupled from `/` scroll-snap):**
+    1. **`/journal` (Fixed Personal Showcase + Article Feed):** Linked as `08 Journal` in `SiteHeader` with active laser-pill route matching:
+       - **Zone 1 — Identity & Core Mindset:** Headline, subheadline, personal story Markdown (`.tara-prose`), and 3–4 Bento `GlassCard` core value/working-style cards (`valuesJson`).
+       - **Zone 2 — Future Direction & Interactive Horizon Trajectory HUD:** Personal future-direction prose (`futureMarkdown`) paired underneath with a custom SVG + GSAP interactive 3–4 stage trajectory map (`horizonsJson`: e.g., `NOW` → `NEXT (1–2 YRS)` → `HORIZON (3–5 YRS)`) built on Crystal Light / Cosmic Ice tokens with `prefers-reduced-motion` support.
+       - **Zone 3 — Journal Articles Directory:** Category-filterable list of `PUBLISHED` `JournalPost` cards (`JournalPostSummaryDto`, omitting full `content`) linking to `/journal/[slug]`.
+    2. **`/journal/[slug]` (Focused SSR Article Reader):** Clean `.tara-prose` typography, category, `publishedAt`, server-computed `readingTimeMinutes`, optional R2 cover image, and back/next navigation (`404` on missing or `DRAFT` slugs).
+  - **Two-Tab Admin CMS (`/admin/journal`):**
+    - **Tab 1 (`Personal Story & Horizon`):** Structured form editing singleton `JournalProfile` (`headline`, `subheadline`, `storyMarkdown`, `valuesJson`, `futureMarkdown`, `horizonsJson`, `isPublished`).
+    - **Tab 2 (`Journal Posts`):** Streamlined Markdown CRUD for `JournalPost` (`title`, `slug`, `category`, `excerpt`, optional `coverImageId` via R2 `Upload-on-Save`, `MarkdownEditor` `content`, `featured`, `DRAFT`/`PUBLISHED` status).
+  - **Data Model, Module & AI Boundary (`apps/api/src/modules/journal/`):**
+    - Add `JournalProfile` (`1:1` with `User` via `ownerId @unique`, UUID PK, typed columns + Zod-validated `valuesJson` & `horizonsJson` `JSONB`) and `JournalPost` (`1:N` with `User` via `ownerId`, UUID PK, `@@unique([ownerId, slug])`, `@@index([ownerId, status, featured, publishedAt])`, optional `coverImageId` FK → `MediaAsset` `onDelete: SetNull`).
+    - Extend `MediaPurpose` with `JOURNAL_COVER` (participating in 3-phase R2 `HeadObject` verify/attach/replace/delete cleanup) and `PortfolioEntityType` with `JOURNAL_PROFILE` and `JOURNAL_POST` (`PortfolioRevision` history).
+    - Serve `GET /api/v1/public/journal` through `MemoryCache` (invalidated synchronously on Admin Journal writes). Keep Stage 4 ATS scoring grounded strictly on factual portfolio entities (`JournalPost` remains available for future Stage 8 RAG knowledge retrieval).
+
+## DEC-048: Owner-Only Seed — All Content Is Real Data Entered via the Admin CMS
+- **Date:** 2026-12-08
+- **Context:** The owner wants every piece of public content to be their own real data, entered through the Admin CMS, and wants to log in with their personal email instead of the placeholder `owner@tara.local`.
+- **Decision:** Supersede `DEC-033`. `apps/api/prisma/seed.ts` now creates **only** the single V1 `OWNER` `User` (from `SEED_OWNER_EMAIL` / `SEED_OWNER_PASSWORD` / `SEED_OWNER_NAME`, email normalized to lowercase). All demo `Profile`, `Skill`, `WorkExperience`, `Project`, `Education`, `Certification`, `JournalProfile`, and `JournalPost` seed content is removed permanently (no demo flag). The Admin CMS creates `Profile` and `JournalProfile` on first save. Re-running the seed never overwrites an existing password; password changes go through `DEC-044`.
+
+## DEC-049: Admin CMS Structured Import — YAML/JSON Paste for One Item or an All-or-Nothing Bulk List
+- **Date:** 2026-12-08
+- **Context:** Filling every CMS form field by hand is slow. The owner wants to copy a structured template, fill it in elsewhere (editor, notes, an AI assistant), paste it back, and save — either one item at a time or a whole list at once.
+- **Decision:**
+  - **Scope:** Skills, Work Experiences, Projects, Education, Certifications. Profile (singleton) and Journal (separate module) are out of scope for now.
+  - **Format:** YAML via the `yaml` package in `apps/web` (YAML 1.2 is a JSON superset, so pasted JSON also works). Templates are YAML with `# hint` comments and block scalars (`|`) for Markdown; aliases are disabled.
+  - **Contracts:** `@tara/contracts` adds strict `*ImportItemSchema` (create body minus media references; unknown keys are rejected so typos surface) and `BulkCreate*BodySchema` (`{ items }`, 1–`PORTFOLIO_BULK_MAX_ITEMS` = 50, in-batch duplicate `name`/`slug` rejected). The web validates pasted data with the exact schemas the API uses.
+  - **One object:** fills the existing form (create or edit) for review; only keys the user wrote are applied, so schema defaults never overwrite form values. Nothing is saved until the normal Save. Edit mode also offers "Copy current data". Projects hand a single import from the list page to `/admin/projects/new` via `useState`.
+  - **A list:** `POST /api/v1/admin/{skills|experiences|projects|education|certifications}/bulk` creates every item in **one** `runPortfolioMutation` transaction (30s timeout), with one `CREATED` `PortfolioRevision` per item and a single cache invalidation. Any validation error or conflict with existing rows (`409`, details `items.N.field`) saves nothing. Single and bulk routes share `create*InTx` helpers.
+  - **Media:** never part of an import; images are uploaded through the form afterwards (`DEC-010`/`DEC-041` unchanged).
+  - **Body limit:** only the five exact bulk routes accept JSON bodies up to `2mb`; every other route keeps `256kb` (`DEC-040`). Oversized bodies now return `413 PAYLOAD_TOO_LARGE` instead of `500`.
+- **Rejected:** Looping the single-create endpoint from the browser (partial saves, duplicate rows on retry, N cache invalidations); bulk upsert/update (no reliable match key, much more complexity); a generic `/admin/import` endpoint keyed by entity type (weaker typing than per-entity routes).
+
+## DEC-050: Core Stack / Signature Skills — `Skill.featured` (max 5) in the Hero and Skills Header
+- **Date:** 2026-12-08
+- **Context:** With 30+ skills, recruiters cannot tell which skills are the owner's strongest. The owner wants at most 5 top skills surfaced prominently.
+- **Decision:**
+  - **Data:** `Skill.featured Boolean @default(false)` (migration `20261208155719_add_skill_featured`). `SKILL_FEATURED_MAX = 5` in `@tara/contracts`; the API counts every featured skill of the owner (DRAFT included, so the Admin counter matches) and rejects create/update/bulk beyond the limit with `409 FEATURED_LIMIT_REACHED`. Bulk import also rejects more than 5 `featured: true` items in one batch. Order follows `sortOrder`.
+  - **Admin:** ⭐ toggle on every skill card/row (locked when full), `CORE STACK n/5` counter in the Skills header, "Core Stack" switch in the skill form, `featured` field in the YAML template.
+  - **Public:** `PublicCoreStack` renders the featured + PUBLISHED skills twice: `hero` (glowing "Core Stack" chips under the headline) and `strip` (one-line "Signature" readout beside the tier filter, `lg+` only so the Skills section keeps its one-screen height). Clicking a skill scrolls to `#skills`, resets the tier filter to All, and focuses its category in the HUD (`useSkillSpotlight`).
+- **Rejected:** Reusing `proficiency = CORE` (too many CORE skills; order decided by sort, not by the owner); an ordered `Profile.topSkillIds` list (dangling IDs on delete/unpublish for little gain); a pinned "Core Stack" HUD screen (only visible once autoplay reaches it).
+

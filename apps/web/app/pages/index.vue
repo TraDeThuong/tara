@@ -42,7 +42,7 @@ useSeoMeta({
     <PublicPortfolioError v-else-if="error && !portfolio" :message="error.message" @retry="refresh()" />
 
     <PublicScrollStage v-else-if="portfolio">
-      <PublicHeroBioSection :profile="portfolio.profile" />
+      <PublicHeroBioSection :profile="portfolio.profile" :skills="portfolio.skills" />
       <PublicSkillsSection :skills="portfolio.skills" />
       <PublicExperienceSection :experiences="portfolio.experiences" />
       <PublicProjectsSection :projects="portfolio.projects" />

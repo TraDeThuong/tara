@@ -7,6 +7,8 @@ export interface AdminNavItem {
   to?: string;
   /** Planned step for modules that are not built yet. */
   badge?: string;
+  /** Live numeric counter (e.g., unread inbox messages). */
+  count?: number;
   active?: boolean;
   /** Shown in the mobile bottom bar. */
   mobile?: boolean;
@@ -38,6 +40,13 @@ export function useAdminCategories(): CategoryNavItem[] {
       description: 'Case studies & demos',
     },
     {
+      label: 'Journal & Blog',
+      to: '/admin/journal',
+      icon: 'i-lucide-book-open-text',
+      code: 'JRN',
+      description: 'Story, horizon & posts',
+    },
+    {
       label: 'Education',
       to: '/admin/education',
       icon: 'i-lucide-graduation-cap',
@@ -64,6 +73,7 @@ export function useAdminCategories(): CategoryNavItem[] {
 /** Single source of admin navigation for the desktop Sidebar and the mobile bottom bar. */
 export function useAdminNav() {
   const route = useRoute();
+  const { unreadCount } = useContact();
 
   return computed<AdminNavItem[]>(() => [
     {
@@ -95,6 +105,12 @@ export function useAdminNav() {
       icon: 'M12 2 2 7l10 5 10-5-10-5ZM2 17l10 5 10-5M2 12l10 5 10-5',
     },
     {
+      label: 'Journal',
+      to: '/admin/journal',
+      active: route.path.startsWith('/admin/journal'),
+      icon: 'M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20',
+    },
+    {
       label: 'Education',
       to: '/admin/education',
       active: route.path.startsWith('/admin/education'),
@@ -114,7 +130,10 @@ export function useAdminNav() {
     },
     {
       label: 'Inbox',
-      badge: '3.6',
+      shortLabel: 'Inbox',
+      to: '/admin/inbox',
+      active: route.path.startsWith('/admin/inbox'),
+      count: unreadCount.value,
       mobile: true,
       icon: 'M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11Z',
     },

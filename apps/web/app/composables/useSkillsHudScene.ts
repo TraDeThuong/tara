@@ -23,17 +23,23 @@ export interface HudSceneRefs {
 
 const FOV_DEG = 42;
 const REFERENCE_WIDTH = 1140;
-const REFERENCE_HEIGHT = 450;
+const REFERENCE_HEIGHT = 545;
 const TILT_EPSILON = 0.00035;
 
 /** Screens sit on a ring: radius and angles reproduce the original side-slot placement. */
 const RING_RADIUS = 920;
 const SIDE_THETA = 0.46;
 const OFFSTAGE_THETA = 0.92;
-const SIDE_SCALE = 0.66;
+const SIDE_SCALE = 0.72;
+/** The focused screen is slightly enlarged so it stands out from the side previews. */
+const CENTER_SCALE = 1.2;
 const SCREEN_W = 470;
 const SCREEN_H = 292;
-const CENTER_Y = 44;
+const CENTER_Y = 75;
+/** Console deck: compact and set well below the screens for a clear gap. */
+const CONSOLE_Y = -173;
+const CONSOLE_SCALE = 0.82;
+const CONSOLE_Z = 68;
 const SIDE_Y_LIFT = 4;
 
 /** Rotation timeline (seconds): shrink → travel along the ring → grow. Total ≈ 0.56s. */
@@ -70,7 +76,7 @@ interface SlotRig {
   materials: Array<{ material: THREE.Material; base: number }>;
   state: SlotState;
   /** Last values written to the DOM, so idle frames cause no style writes. */
-  written: { opacity: number; focus: number; preview: number; contentY: number };
+  written: { opacity: number; focus: number; glow: number; preview: number; contentY: number };
 }
 
 function thetaOf(role: HudRole): number {
@@ -92,7 +98,7 @@ function restState(role: HudRole, previous: SlotState): SlotState {
   const isCenter = role === 'center';
   return {
     theta: thetaOf(role),
-    scale: isCenter ? 1 : SIDE_SCALE,
+    scale: isCenter ? CENTER_SCALE : SIDE_SCALE,
     focus: isCenter ? 1 : 0,
     opacity: 1,
     content: 1,
@@ -167,6 +173,11 @@ export function useSkillsHudScene(refs: HudSceneRefs) {
     if (rig.focusLayer && written.contentY !== contentY) {
       rig.focusLayer.style.transform = contentY === 0 ? '' : `translate3d(0, ${contentY}px, 0)`;
       written.contentY = contentY;
+    }
+    // `--hud-focus` drives the focused screen's glowing frame, crossfading with the rotation.
+    if (written.glow !== focus) {
+      rig.el.style.setProperty('--hud-focus', String(focus));
+      written.glow = focus;
     }
     const previewOpacity = 1 - focus;
     if (rig.previewLayer && written.preview !== previewOpacity) {
@@ -304,7 +315,7 @@ export function useSkillsHudScene(refs: HudSceneRefs) {
       }
 
       if (toRole === 'center') {
-        timeline.to(state, { scale: 1, focus: 1, duration: GROW, ease: 'power2.out' }, GROW_AT);
+        timeline.to(state, { scale: CENTER_SCALE, focus: 1, duration: GROW, ease: 'power2.out' }, GROW_AT);
       }
     });
     timeline.to(layoutState, { shift, duration: TRAVEL, ease: 'power2.inOut' }, TRAVEL_AT);
@@ -459,8 +470,8 @@ export function useSkillsHudScene(refs: HudSceneRefs) {
       css: new CSS3DObject(el),
       frame,
       materials,
-      state: { theta: 0, scale: 1, focus: 1, opacity: 1, content: 1 },
-      written: { opacity: -1, focus: -1, preview: -1, contentY: -1 },
+      state: { theta: 0, scale: CENTER_SCALE, focus: 1, opacity: 1, content: 1 },
+      written: { opacity: -1, focus: -1, glow: -1, preview: -1, contentY: -1 },
     };
   }
 
@@ -511,13 +522,15 @@ export function useSkillsHudScene(refs: HudSceneRefs) {
     }
 
     const consoleFrame = createCurvedHudFrame(696, 114, 16, 0x818cf8);
-    consoleFrame.position.set(0, -162, 68);
+    consoleFrame.position.set(0, CONSOLE_Y, CONSOLE_Z);
     consoleFrame.rotation.set(-0.92, 0, 0);
+    consoleFrame.scale.setScalar(CONSOLE_SCALE);
     rigGroup.add(consoleFrame);
 
     const consoleCssObj = new CSS3DObject(consoleEl);
-    consoleCssObj.position.set(0, -162, 68);
+    consoleCssObj.position.set(0, CONSOLE_Y, CONSOLE_Z);
     consoleCssObj.rotation.set(-0.92, 0, 0);
+    consoleCssObj.scale.setScalar(CONSOLE_SCALE);
     cssRigGroup.add(consoleCssObj);
 
     isReady = true;

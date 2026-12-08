@@ -1,5 +1,10 @@
 import '../../shared/openapi/extend-zod.js';
 import {
+  BulkCreateCertificationsBodySchema,
+  BulkCreateEducationBodySchema,
+  BulkCreateProjectsBodySchema,
+  BulkCreateSkillsBodySchema,
+  BulkCreateWorkExperiencesBodySchema,
   CertificationDtoSchema,
   CreateCertificationBodySchema,
   CreateEducationBodySchema,
@@ -680,3 +685,77 @@ openApiRegistry.registerPath({
     401: Error401,
   },
 });
+
+// ---------------------------------------------------------------------------
+// Admin bulk import (DEC-049) — all-or-nothing create of up to 50 items
+// ---------------------------------------------------------------------------
+
+const BULK_IMPORT_ROUTES = [
+  {
+    path: '/api/v1/admin/skills/bulk',
+    name: 'BulkCreateSkillsBody',
+    body: BulkCreateSkillsBodySchema,
+    response: SkillListResponseSchema,
+    label: 'skills',
+  },
+  {
+    path: '/api/v1/admin/experiences/bulk',
+    name: 'BulkCreateWorkExperiencesBody',
+    body: BulkCreateWorkExperiencesBodySchema,
+    response: WorkExperienceListResponseSchema,
+    label: 'work experiences',
+  },
+  {
+    path: '/api/v1/admin/projects/bulk',
+    name: 'BulkCreateProjectsBody',
+    body: BulkCreateProjectsBodySchema,
+    response: ProjectListResponseSchema,
+    label: 'projects',
+  },
+  {
+    path: '/api/v1/admin/education/bulk',
+    name: 'BulkCreateEducationBody',
+    body: BulkCreateEducationBodySchema,
+    response: EducationListResponseSchema,
+    label: 'education entries',
+  },
+  {
+    path: '/api/v1/admin/certifications/bulk',
+    name: 'BulkCreateCertificationsBody',
+    body: BulkCreateCertificationsBodySchema,
+    response: CertificationListResponseSchema,
+    label: 'certifications',
+  },
+] as const;
+
+for (const route of BULK_IMPORT_ROUTES) {
+  openApiRegistry.registerPath({
+    method: 'post',
+    path: route.path,
+    tags: ['Admin Portfolio'],
+    summary: `Bulk create ${route.label} (structured import, all-or-nothing)`,
+    description:
+      'Creates 1–50 items in one transaction with one CREATED PortfolioRevision per item. ' +
+      'Items are strict (unknown keys rejected) and carry no media references. ' +
+      'Validation/conflict details use paths like `items.3.name`; on any error nothing is saved.',
+    security: [{ cookieAuth: [] }],
+    request: {
+      body: {
+        required: true,
+        content: {
+          'application/json': { schema: openApiRegistry.register(route.name, route.body) },
+        },
+      },
+    },
+    responses: {
+      201: {
+        description: `Created ${route.label}, in request order`,
+        content: { 'application/json': { schema: route.response } },
+      },
+      400: Error400,
+      401: Error401,
+      403: Error403,
+      409: Error409,
+    },
+  });
+}

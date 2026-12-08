@@ -60,6 +60,22 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
     return;
   }
 
+  if (
+    typeof err === 'object' &&
+    err !== null &&
+    (err as { type?: unknown }).type === 'entity.too.large'
+  ) {
+    res
+      .status(413)
+      .json(
+        formatErrorResponse(
+          'PAYLOAD_TOO_LARGE',
+          'Request body is too large. Split the import into smaller batches.',
+        ),
+      );
+    return;
+  }
+
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
     if (err.code === 'P2002') {
       res

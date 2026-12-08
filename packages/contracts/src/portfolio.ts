@@ -133,6 +133,7 @@ export const SkillDtoSchema = z.object({
   proficiency: SkillProficiencySchema,
   status: ContentStatusSchema,
   sortOrder: z.number().int(),
+  featured: z.boolean(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -200,6 +201,8 @@ export const EducationDtoSchema = z.object({
   endDate: z.string().nullable(),
   isCurrent: z.boolean(),
   highlights: z.array(z.string()),
+  logoId: z.uuid().nullable(),
+  logo: MediaSummarySchema.nullable(),
   status: ContentStatusSchema,
   sortOrder: z.number().int(),
   createdAt: z.string(),
@@ -262,12 +265,16 @@ export const UpdateProfileBodySchema = z.object({
   avatarId: z.uuid().nullable().optional(),
 });
 
+/** Maximum Signature / Core Stack skills per owner (DEC-050). */
+export const SKILL_FEATURED_MAX = 5;
+
 export const CreateSkillBodySchema = z.object({
   name: z.string().trim().min(1).max(120),
   category: z.string().trim().min(1).max(120),
   proficiency: SkillProficiencySchema,
   status: ContentStatusSchema.default('DRAFT'),
   sortOrder: z.number().int().min(0).max(10000).default(0),
+  featured: z.boolean().default(false),
 });
 
 export const UpdateSkillBodySchema = z
@@ -277,6 +284,7 @@ export const UpdateSkillBodySchema = z
     proficiency: SkillProficiencySchema.optional(),
     status: ContentStatusSchema.optional(),
     sortOrder: z.number().int().min(0).max(10000).optional(),
+    featured: z.boolean().optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: 'At least one field must be provided.',
@@ -409,6 +417,7 @@ const EducationBaseFieldsSchema = z.object({
   endDate: IsoDateStringSchema.nullable().optional(),
   isCurrent: z.boolean(),
   highlights: z.array(z.string().trim().min(1).max(500)).max(30),
+  logoId: z.uuid().nullable().optional(),
   status: ContentStatusSchema,
   sortOrder: z.number().int().min(0).max(10000),
 });
@@ -467,6 +476,119 @@ export const UpdateCertificationBodySchema = CertificationBaseFieldsSchema.parti
   })
   .superRefine(validateCertificationDateRange);
 
+// ---------------------------------------------------------------------------
+// Structured import (DEC-049)
+//
+// Import items are the create bodies minus media references (R2 assets are
+// uploaded through the form, never typed by hand) and are `strict`, so a
+// misspelled key (`techstack`) is reported instead of being silently dropped.
+// The Admin CMS validates pasted YAML/JSON with the same item schema the bulk
+// endpoints use, so client and server never disagree.
+// ---------------------------------------------------------------------------
+
+/** Maximum items accepted by one `POST /admin/<entity>/bulk` request. */
+export const PORTFOLIO_BULK_MAX_ITEMS = 50;
+
+export const SkillImportItemSchema = CreateSkillBodySchema.strict();
+
+export const WorkExperienceImportItemSchema = WorkExperienceBaseFieldsSchema.extend({
+  isCurrent: WorkExperienceBaseFieldsSchema.shape.isCurrent.default(false),
+  achievements: WorkExperienceBaseFieldsSchema.shape.achievements.default([]),
+  techStack: WorkExperienceBaseFieldsSchema.shape.techStack.default([]),
+  status: WorkExperienceBaseFieldsSchema.shape.status.default('DRAFT'),
+  sortOrder: WorkExperienceBaseFieldsSchema.shape.sortOrder.default(0),
+})
+  .strict()
+  .superRefine(validateCurrentDateRange);
+
+export const ProjectImportItemSchema = ProjectBaseFieldsSchema.omit({
+  thumbnailId: true,
+  videoThumbnailId: true,
+  gallery: true,
+})
+  .extend({
+    techStack: ProjectBaseFieldsSchema.shape.techStack.default([]),
+    featured: ProjectBaseFieldsSchema.shape.featured.default(false),
+    status: ProjectBaseFieldsSchema.shape.status.default('DRAFT'),
+    sortOrder: ProjectBaseFieldsSchema.shape.sortOrder.default(0),
+  })
+  .strict();
+
+export const EducationImportItemSchema = EducationBaseFieldsSchema.omit({ logoId: true })
+  .extend({
+    isCurrent: EducationBaseFieldsSchema.shape.isCurrent.default(false),
+    highlights: EducationBaseFieldsSchema.shape.highlights.default([]),
+    status: EducationBaseFieldsSchema.shape.status.default('DRAFT'),
+    sortOrder: EducationBaseFieldsSchema.shape.sortOrder.default(0),
+  })
+  .strict()
+  .superRefine(validateCurrentDateRange);
+
+export const CertificationImportItemSchema = CertificationBaseFieldsSchema.omit({ imageId: true })
+  .extend({
+    status: CertificationBaseFieldsSchema.shape.status.default('DRAFT'),
+    sortOrder: CertificationBaseFieldsSchema.shape.sortOrder.default(0),
+  })
+  .strict()
+  .superRefine(validateCertificationDateRange);
+
+/**
+ * Reject two items in one batch sharing a DB-unique value (skill `name`, project `slug`),
+ * so the whole batch fails validation before touching the database.
+ */
+function uniqueItemField<K extends string>(field: K) {
+  return (data: { items: Array<Record<K, string>> }, ctx: z.RefinementCtx): void => {
+    const firstIndex = new Map<string, number>();
+    data.items.forEach((item, index) => {
+      const value = item[field];
+      const previous = firstIndex.get(value);
+      if (previous !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['items', index, field],
+          message: `Duplicate ${field} "${value}" (same as item #${previous + 1}).`,
+        });
+        return;
+      }
+      firstIndex.set(value, index);
+    });
+  };
+}
+
+function bulkItems<T extends z.ZodType>(item: T) {
+  return z.array(item).min(1).max(PORTFOLIO_BULK_MAX_ITEMS);
+}
+
+export const BulkCreateSkillsBodySchema = z
+  .object({ items: bulkItems(SkillImportItemSchema) })
+  .superRefine(uniqueItemField('name'))
+  .superRefine((data, ctx) => {
+    const featuredCount = data.items.filter((item) => item.featured).length;
+    if (featuredCount > SKILL_FEATURED_MAX) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['items'],
+        message: `At most ${SKILL_FEATURED_MAX} skills can be featured (got ${featuredCount}).`,
+      });
+    }
+  });
+
+export const BulkCreateWorkExperiencesBodySchema = z.object({
+  items: bulkItems(WorkExperienceImportItemSchema),
+});
+
+export const BulkCreateProjectsBodySchema = z
+  .object({ items: bulkItems(ProjectImportItemSchema) })
+  .superRefine(uniqueItemField('slug'));
+
+export const BulkCreateEducationBodySchema = z.object({
+  items: bulkItems(EducationImportItemSchema),
+});
+
+export const BulkCreateCertificationsBodySchema = z.object({
+  items: bulkItems(CertificationImportItemSchema),
+});
+
 export const ListPortfolioRevisionsQuerySchema = PaginationQuerySchema.extend({
   entityType: PortfolioEntityTypeSchema.optional(),
   entityId: z.uuid().optional(),
@@ -499,3 +621,14 @@ export type UpdateEducationBody = z.infer<typeof UpdateEducationBodySchema>;
 export type CreateCertificationBody = z.infer<typeof CreateCertificationBodySchema>;
 export type UpdateCertificationBody = z.infer<typeof UpdateCertificationBodySchema>;
 export type ListPortfolioRevisionsQuery = z.infer<typeof ListPortfolioRevisionsQuerySchema>;
+
+export type SkillImportItem = z.infer<typeof SkillImportItemSchema>;
+export type WorkExperienceImportItem = z.infer<typeof WorkExperienceImportItemSchema>;
+export type ProjectImportItem = z.infer<typeof ProjectImportItemSchema>;
+export type EducationImportItem = z.infer<typeof EducationImportItemSchema>;
+export type CertificationImportItem = z.infer<typeof CertificationImportItemSchema>;
+export type BulkCreateSkillsBody = z.infer<typeof BulkCreateSkillsBodySchema>;
+export type BulkCreateWorkExperiencesBody = z.infer<typeof BulkCreateWorkExperiencesBodySchema>;
+export type BulkCreateProjectsBody = z.infer<typeof BulkCreateProjectsBodySchema>;
+export type BulkCreateEducationBody = z.infer<typeof BulkCreateEducationBodySchema>;
+export type BulkCreateCertificationsBody = z.infer<typeof BulkCreateCertificationsBodySchema>;

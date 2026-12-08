@@ -5,10 +5,14 @@ import type { SkillDto } from '@tara/contracts';
 const props = defineProps<{
   skill: SkillDto;
   busy: boolean;
+  /** Core Stack is full and this skill is not in it. */
+  featureLocked: boolean;
+  featureBusy?: boolean;
 }>();
 
 const emit = defineEmits<{
   toggle: [];
+  feature: [];
   edit: [];
   delete: [];
 }>();
@@ -226,6 +230,12 @@ function handleDeleteClick(e: MouseEvent) {
         </span>
 
         <div class="flex items-center gap-2">
+          <AdminSkillsFeatureStar
+            :featured="skill.featured"
+            :locked="featureLocked"
+            :busy="featureBusy"
+            @toggle="emit('feature')"
+          />
           <span
             class="rounded bg-(--surface-subtle) px-1.5 py-0.5 font-mono text-[10px] tracking-wider text-(--ink-muted)"
           >

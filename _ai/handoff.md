@@ -1,7 +1,7 @@
 # Session Handoff
 
 - **Last Updated:** 2026-12-08
-- **Current Journey Position:** Stage 2 (`Done`) → **Stage 3 (`In Progress`: Steps `3.0`–`3.5` `Done`; Next: Step `3.6`) — Core Product MVP: Personal Portfolio & Admin CMS**
+- **Current Journey Position:** Stage 2 (`Done`) → **Stage 3 (`In Progress`: Steps `3.0`–`3.7.2` `Done`; Step `3.8` automated verification, security checklist & learning notes `Done` — only the owner's manual browser walkthrough remains before Stage 3 is marked `Done`) — Core Product MVP: Personal Portfolio & Admin CMS**
 - **Key Context Files:** Read `AGENTS.md`, `_ai/vision.md`, `_ai/learning-profile.md`, `_ai/journey.md`, `_ai/tasks/stage-3.md`, `docs/product-spec.md`, `docs/architecture.md`, `docs/data-model.md`, `docs/api-spec.md`, `docs/ai-design.md`, `docs/design-system.md`, `docs/decisions.md`, and `docs/test-strategy.md`.
 
 ## 1. Completed in This Session
@@ -58,7 +58,14 @@
    - `AmbientBackdrop` orbs and the hero mouse glow replaced `filter: blur(110–140px)` with radial gradients whose stops bake in the numerically computed Gaussian falloff (layer extends 3σ). Headless Chromium pixel diff vs. the old CSS: max 3/255 (orbs/glow), 1/255 (drift).
    - Deliberately not done (would change UI): `content-visibility` on sections (clips card shadows on mobile, desynchronizes scroll-scrubbed ScrollTriggers), lazy `gsap` import on public pages (hero would flash before intros), CSS orbit rotation in `HeroVisual` (conflicts with the GSAP intro on the same elements).
 
-2. **Public one-page scroll choreography (2026-12-08):**
+13. **Education Institution Logo + Education Redesign (2026-12-08, `DEC-045`):**
+   - BE: `EDUCATION_LOGO` `MediaPurpose`, `Education.logoId` FK (migration `20261208051931_add_education_logo`), `EDUCATION_WITH_LOGO_INCLUDE` in `portfolio.mappers.ts`, logo attach/replace/delete cleanup in `portfolio.admin.ts`, public include in `portfolio.public.ts`, and `educationRefs` counted in `media-attachment.ts` + `media.service.ts`.
+   - Contracts: `EducationDtoSchema.logoId/logo`, `logoId` on create/update bodies, `EDUCATION_LOGO` in `MediaPurposeValues`.
+   - CMS: `admin/education/FormModal.vue` adds a square logo `AdminImageUploadField` (new `fit="contain"` prop); `ListRow.vue` shows the logo or an initials monogram (`getInitials` in `utils/format.ts`).
+   - Public: `EducationSection.vue` / `EducationItem.vue` redesigned as wide glass cards with a light logo plate (legible in dark mode), monogram fallback on missing/broken logo, period + duration + in-progress badge, two-column highlights.
+   - Verified: `pnpm typecheck` passes; live `GET /api/v1/public/portfolio` returns `logoId`/`logo`; home page SSR renders the new card. Not yet verified in a browser: an actual logo upload to R2 end-to-end.
+
+14. **Public one-page scroll choreography (2026-12-08):**
    - `UiSectionFrame` gained `fullscreen` (section fills `100svh - --site-header-h`, content vertically centered, `data-snap-section` anchor) and `fitFooter` (also subtracts `--site-footer-h` so Contact + footer share the last screen). All six public sections use it.
    - `PublicScrollStage` wraps the sections in `pages/index.vue` and runs `composables/usePortfolioScroll.ts` (GSAP `ScrollTrigger` + `ScrollToPlugin` + `SplitText`, all via `gsap.matchMedia()`):
      - Measures the sticky header/footer (`data-site-header` / `data-site-footer` in `layouts/default.vue`) into the CSS vars.
@@ -67,14 +74,14 @@
      - Reveal per section (`data-reveal-eyebrow/beam/title/subtitle` in `SectionHeader` hud-split, `data-reveal` items, `data-reveal-line` nested rows). The scrubbed recede-on-exit effect was removed. The hero keeps its own intro. Reduced motion disables everything (native anchors only).
    - Reveal targets wrap interactive `GlassCard`s (skills/project cards) in a plain `div`, because the tilt controller calls `killTweensOf` on the card root.
 
-3. **Skills 3D HUD ring transitions (2026-12-08):**
+15. **Skills 3D HUD ring transitions (2026-12-08):**
    - `components/public/skills/HudScreen.vue` replaces `HudCenterScreen` + `HudSideScreen`: three recycled screens, all laid out at 470×292 with a focus layer (full detail) and a preview layer (summary, 1.5× type) crossfaded by the rig; side slots are a uniform `0.66` scale.
    - `composables/useSkillsHudScene.ts` places screens on a ring (radius 920, side angle 0.46 rad, matching the old side pose). Arrows / side-screen clicks / ←→ keys run one GSAP timeline (~0.56s): center shrinks to side scale → ring rotates (the slot that would cross the ring exits outward, receives new content while invisible, re-enters from the other side) → new center grows.
    - Console category clicks and tier-filter changes refresh in place (~0.36s): center content fades out, Vue swaps it, then fades in with a scan sweep + chip stagger; side screens fade out/in. The filter keeps the focused category when it survives.
    - One transition at a time in `HudStage.vue`: a click mid-animation queues (latest wins) and speeds the running timeline ×3. All motion values are plain numbers applied per frame (CSS3D matrices + layer opacity), no layout during motion; render loop still idles at 0%. Reduced motion snaps instantly.
    - Verified in headless Chromium by sampling slot transforms per frame (shrink → arc path with z dip → recycle at x≈±585 → grow). The 2-category layout (swap along the arc, ring shifted −60px) is implemented but not exercised by current seed data.
 
-4. **Projects orbit HUD (2026-12-08):**
+16. **Projects orbit HUD (2026-12-08):**
    - `ProjectsSection.vue` is now a 2-column orchestrator: `projects/OrbitStage.vue` (left) + `projects/DetailPanel.vue` (right, full detail: badges, role, summary, `MediaViewer.vue` video/thumbnail/gallery, full tech stack, Markdown case study, Case Study / Live / Repo). `ProjectCard.vue` and `ProjectThumbnail.vue` were removed (no other users).
    - `OrbitRingArt.vue` draws the reference-style HUD as separate SVG layers (outer hairlines, 4 glowing bars, gear teeth, dot ring, static progress track + focus reticle) so each ring spins with a compositor-only transform. `OrbitCard.vue` chips stay upright on radius 206 (600-unit rig, positioned in `cqw`).
    - `composables/useProjectOrbit.ts`: one continuous `position` tweened by GSAP (wind-up kick → `back.out` overshoot); every frame derives card poses (`utils/project-orbit.ts` `orbitCardPose`, also used for SSR first paint) and ring angles (alternating follow ratios + idle drift = counter-rotating gears). The 10s progress arc tween *is* the auto-cycle timer; ticker and cycle stop offscreen; reduced motion snaps and disables auto-cycle.
@@ -82,7 +89,7 @@
    - Hold rules: mouse/pen hover on the panel; keyboard `:focus-visible` inside the panel; touch on the panel holds until the next card/arrow selection. Leaving restarts a fresh 10s.
    - Verified in headless Chromium with mocked 4/5/6/12-project payloads (light/dark, 1440 & 390 widths): autoplay advance at 10s, no advance during a 12s hover, fresh 10s after leaving, card click selects. `pnpm typecheck` passed.
 
-5. **Public Rendering Performance Pass 2 (2026-12-08, no visual change):**
+17. **Public Rendering Performance Pass 2 (2026-12-08, no visual change):**
    - `projects/OrbitRingArt.vue`: each spinning ring is now a `div[data-orbit-layer]` wrapper (`will-change: transform`) holding an `svg.orbit-glow` that carries the drop-shadow glow. Before, the filter sat on the rotating composited layer, so the compositor re-blurred 4 full-rig layers every frame. Now it is rasterized once. The glow is an isotropic, zero-offset blur, so blurring and then rotating gives the same image; a frozen-frame pixel diff showed only sub-pixel anti-aliasing differences at line edges.
    - `useProjectOrbit.ts`: card poses (`transform`/`opacity`/`z-index`/`--f`) are written only when `position` changes. The idle ticker now updates only the ring layers.
    - `skills/HudScreen.vue`: the infinite `[data-laser-top]` shimmer (×3 screens) now uses `pauseLoopsWhenOffscreen`. Before, it kept ticking and repainting while Skills was offscreen.
@@ -90,9 +97,51 @@
    - Measured in headless Chromium (software compositor, rAF interval while idle, light mode): Projects went from ~57–87ms to ~28ms per frame. Other sections were unchanged (~19–40ms).
    - Open: dark mode stays ~80–95ms per frame in headless on every section. Isolation runs (lamp downlight, dust canvas, blend modes, backdrop blur, ambient layers) did not find one cause; even an almost empty dark page measured ~44ms. This may be a quirk of the headless software renderer, so check it in real Chrome DevTools (Performance → GPU) before changing anything.
 
+18. **Step `3.6` — Vertical Slice 4: Public Contact Form, Admin Inbox & Official Google Gmail SMTP Notifications (2026-12-08, `DEC-046`):**
+   - Contracts: Added `packages/contracts/src/contact.ts` (`CreateContactBodySchema`, `CreateContactResponseSchema`, `ContactMessageDtoSchema`, `MarkContactReadBodySchema`, `ContactListQuerySchema`, `ContactListMetaSchema`) and re-exported in `packages/contracts/src/index.ts`.
+   - Mail & Env: Installed `nodemailer` (`@types/nodemailer`) in `apps/api`; added `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_APP_PASSWORD` (auto-strips Google 4-char spacing), `CONTACT_NOTIFY_EMAIL`, and `isMailConfigured()` in `apps/api/src/shared/config/env.ts` + `.env.example`; extended pino redaction in `logger.ts`; built `apps/api/src/shared/mail/mail.provider.ts` (`GmailSmtpMailProvider` + `NoopMailProvider` fallback, `escapeHtml`, `sanitizeHeaderValue`).
+   - Backend Contact Module: Implemented `apps/api/src/modules/contact/{contact.service.ts,contact.routes.ts,contact.openapi.ts,index.ts}` and mounted in `apps/api/src/routes/v1.ts` (`POST /api/v1/public/contact` with `publicContactLimiter` + async Gmail notification with `Reply-To`; Admin `GET`, `GET /:id`, `PATCH /:id/read`, `DELETE /:id` with `requireAuth`, `csrfOriginCheck`, and `ownerId` scope).
+   - Frontend: Created `apps/web/app/composables/useContact.ts`, upgraded `apps/web/app/components/public/ContactSection.vue` with an interactive Zod-validated contact form, unlocked `Inbox` with reactive `unreadCount` badges in `useAdminNav.ts`, `layouts/admin.vue`, `Sidebar.vue`, and `MobileNav.vue`, and built `apps/web/app/pages/admin/inbox.vue` + `apps/web/app/components/admin/inbox/{FilterBar.vue,ListRow.vue,DetailModal.vue,Pagination.vue}`.
+
+19. **Step `3.7` — Vertical Slice 5: Personal Journal Showcase & Blog System (2026-12-08, `DEC-047`):**
+   - Contracts & DB: Added `JOURNAL_COVER` (`MediaPurpose`), `JOURNAL_PROFILE`/`JOURNAL_POST` (`PortfolioEntityType`), `packages/contracts/src/journal.ts`, Prisma models `JournalProfile` & `JournalPost` (migration `20261208091930_add_journal_profile_and_post`), and idempotent English seed content in `apps/api/prisma/seed.ts`.
+   - Backend Module: Implemented `apps/api/src/modules/journal/{journal.cache.ts,journal.mappers.ts,journal.service.ts,journal.routes.ts,journal.openapi.ts,index.ts}`, mounted in `apps/api/src/routes/v1.ts`, and counted `journalPost.coverImageId` in `media-attachment.ts` + `media.service.ts`.
+   - Public Frontend: Created `apps/web/app/composables/useJournal.ts`, `formatFullDate` in `utils/format.ts`, extended `SiteHeader.vue` with `08 Journal` (`/journal`) and route-prefix active laser-pill tracking, and built `pages/journal/{index,[slug]}.vue` + `components/public/journal/{StorySection,HorizonSection,ArticlesSection}.vue` featuring the Interactive SVG + GSAP Horizon Trajectory HUD.
+   - Admin 2-Tab CMS: Added `Journal` to `useAdminNav.ts`, `MobileNav.vue` drawer, and `revisions/FilterBar.vue`, and built `pages/admin/journal.vue` + `components/admin/journal/{StoryHorizonForm,PostListRow,PostFormModal}.vue` (Tab 1 `Personal Story & Horizon`, Tab 2 `Journal Posts` with `JOURNAL_COVER` R2 upload-on-save).
+
+20. **Step `3.8` — Stage 3 Verification, Security Checklist & Learning Notes (2026-12-08, automated parts):**
+   - Ran `pnpm typecheck` + `pnpm build` (exit `0`; warnings only).
+   - Ran an API/SSR E2E script (kept outside the repo, in the session scratchpad) against the running dev servers using a temporary DB session (`Session.userAgent = 'e2e-stage-3.8'`, deleted afterwards); test post, its 2 R2 covers, `MediaAsset` rows, and its 6 `PortfolioRevision` rows were all cleaned up.
+   - Ran rate-limit tests on a throwaway API instance (`PORT=4100`) so the dev server's in-memory login limiter was not tripped.
+   - Added Vietnamese learning notes `_learning/stage-3/05-r2-media-upload-presigned-urls-and-orphan-cleanup.md`, `06-contact-form-inbox-and-async-mail-notification.md`, `07-journal-showcase-and-stage-3-verification.md` (gitignored).
+   - No application code changed.
+
+21. **Owner-Only Seed & Real-Data Reset (2026-12-08, `DEC-048`):**
+   - Rewrote `apps/api/prisma/seed.ts` to create only the `OWNER` account; removed all demo portfolio/journal seed content.
+   - Local `apps/api/.env` now seeds `huynhthanhtra458@gmail.com` (temporary password; owner should change it via Admin change-password).
+   - Reset local dev DB `tara_dev` with explicit user consent (`prisma migrate reset --force`) and ran `pnpm db:seed`; Prisma 7 reset does not auto-run the seed.
+   - Next: owner enters real content via the Admin CMS (Profile first). Until a `Profile` exists, public portfolio API returns `404 PROFILE_NOT_FOUND`.
+
+22. **Admin CMS Structured YAML/JSON Import (2026-12-08, `DEC-049`, Step `3.7.1`):**
+   - Contracts (`packages/contracts/src/portfolio.ts`): strict `Skill|WorkExperience|Project|Education|CertificationImportItemSchema` (create body minus media fields) and `BulkCreate*BodySchema` (`{ items }`, max `PORTFOLIO_BULK_MAX_ITEMS` = 50, in-batch unique skill `name` / project `slug`).
+   - API (`portfolio.admin.ts`): extracted `create*InTx` helpers (single + bulk share them); new `POST /admin/{skills,experiences,projects,education,certifications}/bulk` in one `runPortfolioMutation` (now accepts `{ maxWait, timeout }`; bulk uses 10s/30s), one `CREATED` revision per item, `409` with `items.N.field` details when a name/slug already exists. `app.ts`: `2mb` JSON limit for those 5 exact paths only. `error-handler.ts`: `entity.too.large` → `413 PAYLOAD_TOO_LARGE` (was `500`). OpenAPI registered.
+   - Web: added `yaml` (`apps/web`). `utils/structured-import.ts` (parse YAML/JSON, `toYaml` with `# hints` + block scalars + no aliases, issue grouping, `pickProvidedKeys`), `utils/portfolio-import.ts` (per-entity config; templates `satisfies <ImportItem>` so typecheck catches drift), `components/admin/import/{Panel,Modal,Toggle,Button}.vue`, `composables/useProjectImportDraft.ts`, bulk calls in `usePortfolio.ts`.
+   - UI: "Import YAML" on the Skills/Experiences/Projects/Education/Certifications list pages (one object → create form pre-filled via new `draft` prop; list → preview with per-row errors → bulk create). "Paste YAML" toggle inside every form (Copy template / Copy current data in edit mode → paste → Apply to form → normal Save).
+
+23. **Public Skills HUD polish + Core Stack (2026-12-08, `DEC-050`, Step `3.7.2`):**
+   - `skills/HudControlConsole.vue`: active key auto-centers in the keycap row; native scrollbar replaced by a draggable rail with edge fades. `skills/HudStage.vue`: 3s autoplay (`AUTOPLAY_INTERVAL_MS`) that pauses on mouse hover, keyboard focus, off-screen, hidden tab, reduced motion, and waits for the center list's auto-scroll; listens to `useSkillSpotlight`. `skills/HudScreen.vue`: `--hud-focus`-driven glow frame, long-list auto-scroll (`AUTOSCROLL_SPEED_PX_PER_S = 26`) + edge fade. `useSkillsHudScene.ts`: `CENTER_SCALE 1.2`, `SIDE_SCALE 0.72`, `CONSOLE_SCALE 0.82`, `CENTER_Y 75`, `CONSOLE_Y -173`, `REFERENCE_HEIGHT 545`; stage height `clamp(360px, calc(100svh - 336px), 504px)` keeps the section within one screen.
+   - Core Stack: `Skill.featured` migration, contracts (`SKILL_FEATURED_MAX`), API limit (`assertFeaturedSkillCapacity`), Admin `skills/FeatureStar.vue` + counter + form switch, `components/public/CoreStack.vue` (`hero` / `strip`), `composables/useSkillSpotlight.ts`.
+   - Verified: workspace typecheck; HUD behaviour measured with Playwright (autoplay cadence, hover/off-screen pause, list auto-scroll + autoplay hold, keyboard row follow, element gaps/margins at 1440×900 and 1280×720); public payload carries `featured`; unauth PATCH `401`. **Not verified:** Core Stack UI with real featured skills (none starred yet) and the `409` limit with a session.
+24. **Public Phase 2 UI Polish (2026-12-08):**
+   - `ExperienceTimelineItem.vue`: upgraded with GSAP scroll-linked spine energy beam, diamond node markers, and 3D tilt cards.
+   - `EducationDisplayCase.vue` & `EducationSection.vue`: redesigned as a holographic credential display case above a projector pedestal with hover callout wires, university logo (`DEC-045`), and credential selector pill tabs.
+   - `CertificationsSection.vue`, `certifications/DetailScreen.vue` & `certifications/FolderCard.vue`: refined two-column grid proportions, stacked folder tablist styling, and detail screen polish.
+   - `components/ui/holo/{Console.vue,Pedestal.vue}` & `ContactSection.vue`: extracted reusable floating holographic console + Three.js metallic pedestal with volumetric projector beam (`UiHoloConsole` / `UiHoloPedestal`) and mounted the interactive Contact Form inside it; polished `projects/DetailPanel.vue` layout.
+   - `JournalCta.vue` & `SiteFooter.vue`: added end-of-home `PublicJournalCta` banner in `SiteFooter.vue` (shown only on `/`, accounted for in `--site-footer-h`).
+
 ## 2. Verification Status
 
-- `tara-postgres` healthy (`127.0.0.1:5434`); seeded owner and portfolio records active.
+- `tara-postgres` healthy (`127.0.0.1:5434`); after the `DEC-048` reset the DB holds only the `OWNER` user `huynhthanhtra458@gmail.com` (0 Profile/Skill/Project/JournalPost rows). Earlier E2E results below were recorded against the former demo seed data.
 - Full-workspace `pnpm typecheck` (`@tara/contracts`, `apps/api`, `apps/web` `vue-tsc`) and `pnpm build` (CJS/ESM contracts, API `tsc`, Nuxt 4 + Nitro production bundle) passed with exit code `0`.
 - Live E2E SSR + API verification against built `apps/api/dist/app.js` + `apps/web/.output/server/index.mjs` passed all 6 check groups:
   1. `GET /` (`200`) renders `PUBLISHED` profile/skills/projects and hides `DRAFT` items (`Docker`, `Beta Digital Studio`, `internal-ai-benchmark-harness-draft`).
@@ -108,8 +157,30 @@
 - Scroll choreography checked with Playwright at 1440×900 (snap down Hero→Skills, nav click → Projects/Contact land at header offset, wheel up from Contact → Education) and 390×844 (no snap). `nuxt typecheck` passes.
 - **Known:** `HeroBioSection` timeline targets `[data-gsap="meta-text"]`/`meta-line` that no longer exist (console warnings only; pre-existing).
 - **Known:** Some new components still contain Vietnamese code comments (e.g. `components/public/SiteHeader.vue`, `components/admin/layout/Topbar.vue`), which conflicts with the English-only rule in `AGENTS.md`.
+- **Step `3.6` Verification (2026-12-08):**
+  - Full-workspace `pnpm typecheck` (`@tara/contracts`, `apps/api`, `apps/web` `nuxt typecheck`) and `pnpm build` (CJS/ESM contracts, API `tsc`, Nuxt 4 + Nitro production bundle) passed with exit code `0`.
+  - Live E2E API & SSR verification against `localhost:4000` & `localhost:3000` passed all 12 checks: OpenAPI `/api-docs.json` lists all 4 contact paths; `POST /api/v1/public/contact` invalid (`400 VALIDATION_ERROR`) & valid (`201`); unauth `GET /api/v1/admin/contact-messages` (`401`); authenticated unread filter & `unreadCount`, `GET /:id` (`200`), CSRF bad Origin (`403`), `PATCH /:id/read` (`200` + `unreadCount` decremented), `DELETE /:id` (`204` + subsequent `404`), logout (`204`); SSR `GET /` renders new Contact Form (`200`), unauth `/admin/inbox` redirects `302` → `/admin/login`, and auth `/admin/inbox` renders (`200`). (Email delivery ran with `NoopMailProvider` until user configures Gmail App Password in `apps/api/.env`.)
+- **Step `3.7` Verification (2026-12-08):**
+  - Full-workspace `pnpm typecheck` (`@tara/contracts`, `apps/api`, `apps/web` `vue-tsc`) and `pnpm build` (CJS/ESM contracts, API `tsc`, Nuxt 4 + Nitro production bundle) passed with exit code `0` (also fixed a pre-existing `noUncheckedIndexedAccess` return type in `apps/web/app/components/public/certifications/DetailScreen.vue`).
+  - Live E2E API & SSR verification against `localhost:4000` & `localhost:3000` passed all 6 check groups: OpenAPI `/api-docs.json` lists all 5 journal endpoints; `GET /api/v1/public/journal` (`200`) returns `journalProfile` + `PUBLISHED` summaries only (omitting `content` and excluding `DRAFT` post); `GET /api/v1/public/journal/posts/:slug` (`200` on published, `404 JOURNAL_POST_NOT_FOUND` on draft); unauth Admin API (`401`) & SSR `/admin/journal` (`302` → `/admin/login`); authenticated Admin create → publish → immediate SSR `/journal` visibility (`MemoryCache` invalidation) → `JOURNAL_POST` revision recorded → delete → immediate SSR removal → `/admin/journal` (`200`) → logout (`204`); public SSR `/journal/[slug]` (`200` published, `404` draft).
+- **Step `3.8` Verification (2026-12-08):**
+  - `pnpm typecheck` and `pnpm build` passed with exit code `0` (warnings: deprecated `css.devSourcemap`, Vite chunk size).
+  - API/SSR E2E script: **42/42 passed** — `401` on 7 admin routes without session + forged cookie; CSRF `403` without/foreign `Origin` (journal POST, skills DELETE); public portfolio payload contains no `DRAFT` (1 DRAFT skill in admin, not leaked); journal post create DRAFT with R2 cover (`201`, `readingTimeMinutes` auto, `publishedAt` null, hidden publicly, slug `404`), duplicate slug `409`, publish (`publishedAt` set, visible immediately, detail `200`, SSR `/journal/:slug` `200`), replace cover (old R2 object `HEAD` → `404`), unpublish (hidden immediately, SSR `404`), re-publish keeps original `publishedAt`, `JOURNAL_POST` revisions recorded, delete `204` (cover R2 object `404`, slug `404`).
+  - Rate limiting (throwaway instance): 11th failed login → `429 RATE_LIMITED`; with `TRUST_PROXY=false`, rotating spoofed `X-Forwarded-For` does not bypass the limiter.
+  - Log redaction: `req.headers.cookie/authorization`, `*.password/newPassword/smtpPass/apiKey/secret` all `[REDACTED]`. Note: `*.x` wildcards match one nesting level only (`req.body.password` would not be redacted); safe today because request bodies are not logged.
+  - `ownerId` scoping: verified by code audit (every admin/public Prisma query is scoped); no runtime cross-owner test (single user in V1) — belongs to Stage 5 tenant-isolation tests.
+  - Every admin mutation route has `csrfOriginCheck` (journal 4/4, media 2/2, portfolio 16/16, contact 2/2 admin + public POST rate-limited).
+  - **Not done by AI:** manual browser walkthrough (Desktop/Mobile, Dark/Light, Admin UI forms). Contact-form `429` was not exercised live to avoid sending real Gmail notifications (same limiter factory as login, which was tested).
+- **Step `3.7.1` Verification (2026-12-08):**
+  - Full-workspace `pnpm typecheck` passed (it caught a template drift: `EXPERT` is not a `SkillProficiency`).
+  - Live dev API: 600KB body to `/admin/skills/bulk` reaches auth (`401`, not `413`); same body to `/admin/skills` → `413 PAYLOAD_TOO_LARGE`; `/api-docs.json` lists all 5 `/bulk` paths with `201/400/401/403/409`.
+  - Client logic script (tsx, real contracts): YAML round-trip keeps Markdown + date strings, strict unknown-key error, in-batch duplicate slug flagged on `items.1`, defaults not leaked by `pickProvidedKeys`, server `details` grouped per item.
+  - **Not verified (no owner session available to the AI):** authenticated bulk create/409 against the DB and the UI flows in a browser.
+- **End-of-Day Final Workspace Check (2026-12-08):**
+  - Full-workspace `pnpm typecheck` (`@tara/contracts`, `apps/api`, `apps/web` `nuxt typecheck`) and `pnpm build` (CJS/ESM contracts, API `tsc`, Nuxt 4 + Nitro production bundle) passed with exit code `0` on the final workspace state prior to commit.
 - **Next Immediate Step:**
-  - Proceed to **Step `3.6` (Vertical Slice 4 — Public Contact Form & Admin Inbox: `contact` module)** in `_ai/tasks/stage-3.md`.
+  - Owner runs the manual browser walkthrough checklist (Step `3.8`, `_ai/tasks/stage-3.md`). When confirmed, mark Step `3.8` and Stage 3 `Done` in `_ai/tasks/stage-3.md` and `_ai/journey.md`, then plan `_ai/tasks/stage-4.md` (AI Career Assistant; LLM provider still pending benchmark — confirm with the owner before choosing).
+  - Optional follow-ups found during 3.8 (not done, no scope creep): `getPublicJournalPostBySlug` loads all published posts to compute `nextPost` (fine at current size); remaining Vietnamese code comments vs. English-only rule; `HeroBioSection` stale GSAP targets.
 
 ## 3. Technical Notes for Next Model / Session
 

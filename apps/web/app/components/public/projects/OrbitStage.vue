@@ -153,7 +153,7 @@ function handleKeydown(event: KeyboardEvent) {
 
 /* Full ring: square, sized by the column and the viewport height. */
 .orbit-stage--ring {
-  width: min(100%, 60svh, 560px);
+  width: min(100%, 54svh, 500px);
 }
 
 .orbit-stage--ring .orbit-rig {
@@ -162,7 +162,7 @@ function handleKeydown(event: KeyboardEvent) {
 
 /* Half ring: show only the right half of the rig; the clip edge is the flat side of the "D". */
 .orbit-stage--arc {
-  --rig: min(60svh, 580px, 175vw);
+  --rig: min(54svh, 520px, 158vw);
   width: calc(var(--rig) * 0.53);
 }
 

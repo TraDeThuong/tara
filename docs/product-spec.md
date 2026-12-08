@@ -17,31 +17,36 @@
 
 #### 2.1 Public Portfolio Sections
 1. **Profile / Bio:** Personal introduction, headline/role, summary/bio, location, availability status (`openToWork`), avatar, email/contact info, and social links (GitHub, LinkedIn, etc.).
-2. **Skills:** Grouped by category, including a **Proficiency Level** (`CORE`, `PROFICIENT`, `EXPLORING`) and display order. Serves both public presentation and AI Career Assistant matching.
+2. **Skills:** Grouped by category, including a **Proficiency Level** (`CORE`, `PROFICIENT`, `EXPLORING`), display order, and an optional `featured` Core Stack highlight (up to 5 signature skills surfaced in the Hero and Skills header, `DEC-050`). Serves both public presentation and AI Career Assistant matching.
 3. **Work Experience:** Company, role/title, period (`startDate`, `endDate`, `isCurrent`), location/work mode, summary & key achievements, and tech stack tags.
 4. **Projects:** Title, slug, short summary, detailed description (Markdown), role, tech stack tags, repository URL, live demo URL, featured flag, display order, cover thumbnail, optional image gallery, and optional **Video Demo**:
    - Embeds video via external **YouTube or Vimeo URL** (no direct video upload to object storage in V1).
    - Supports an optional custom video thumbnail.
    - Rendered on the Project Detail view only when a video URL is present.
-5. **Education:** Institution, degree/program, field of study, period, description/highlights.
-6. **Certifications:** Name, issuer, issue/expiry dates, credential ID/URL.
+5. **Education:** Institution, degree/program, field of study, period, description/highlights, and optional institution logo (`EDUCATION_LOGO`, `DEC-045`).
+6. **Certifications:** Name, issuer, issue/expiry dates, credential ID/URL, and optional certificate image (`CERTIFICATION_IMAGE`) with Lightbox viewer.
 7. **Contact Form:**
    - Visitors submit `Name`, `Email`, `Subject`, and `Message`.
-   - Persisted in PostgreSQL (`ownerId`-scoped).
+   - Persisted in PostgreSQL (`ownerId`-scoped), with optional non-blocking Google Gmail SMTP email notification including `Reply-To` (`DEC-046`).
    - Excluded from V1: CRM pipelines, automated email campaigns, or Live Chat.
+8. **Personal Journal & Blog (`/journal` & `/journal/[slug]` — `DEC-047`):**
+   - **`/journal` (Fixed Personal Showcase + Article Feed):** Standalone English-first SSR route decoupled from `/` scroll-snap, combining a personal narrative & core mindset Bento cards (`JournalProfile`), future direction prose paired with an interactive Horizon Trajectory HUD, and a category-filterable feed of published blog articles.
+   - **`/journal/[slug]` (Focused SSR Article Reader):** Clean `.tara-prose` Markdown reader with category, `publishedAt`, server-computed `readingTimeMinutes`, and optional R2 cover image (`404` on missing or `DRAFT` slugs).
 
 #### 2.2 Content Lifecycle (`DRAFT` / `PUBLISHED`)
-- `Skill`, `WorkExperience`, `Project`, `Education`, and `Certification` records use a `DRAFT` / `PUBLISHED` status.
-- **Backend enforcement:** Public API endpoints strictly filter and return only `PUBLISHED` records. Draft content is accessible only through authenticated Admin endpoints.
+- `Skill`, `WorkExperience`, `Project`, `Education`, `Certification`, and `JournalPost` records use a `DRAFT` / `PUBLISHED` status; `JournalProfile` uses an `isPublished` visibility flag.
+- **Backend enforcement:** Public API endpoints strictly filter and return only `PUBLISHED` records (and `isPublished = true` for `JournalProfile`). Draft content is accessible only through authenticated Admin endpoints.
 
 #### 2.3 Admin CMS & Media Management
 - Dedicated authenticated Admin interface to manage all portfolio content without modifying source code:
   - CRUD, `DRAFT`/`PUBLISHED` toggle, and ordering for Skills, Work Experience, Projects, Education, and Certifications.
   - Profile/Bio management.
+  - **Structured YAML/JSON Import (`DEC-049`):** Paste-into-form single-item import (create/edit) and all-or-nothing bulk creation (`1–50` items) for Skills, Work Experience, Projects, Education, and Certifications.
+  - **2-Tab Journal CMS (`/admin/journal`):** Tab 1 (`Personal Story & Horizon`) edits singleton `JournalProfile` story, Bento values, and future horizon trajectory nodes; Tab 2 (`Journal Posts`) provides streamlined Markdown CRUD for `JournalPost` articles (`DEC-047`).
   - **Append-Only Revision Timeline (`PortfolioRevision`):** Every Admin CMS create/update/publish/proficiency-upgrade/delete action records a timestamped revision (`beforeJson`/`afterJson` + summary) so text edits can be reviewed and future learning-progress AI analytics have clean historical data from day one (`DEC-030`).
   - **Contact Inbox:** View message list, inspect details, mark as read/unread, and delete messages.
 - **Media Management:**
-  - Backed by **Cloudflare R2** using **Presigned URLs** for direct client-to-storage uploads (Avatar, Project Thumbnail, Project Gallery).
+  - Backed by **Cloudflare R2** using **Presigned URLs** for direct client-to-storage uploads (Avatar, Project Thumbnail, Project Gallery, Education Logo, Certification Image, and Journal Post Cover via `JOURNAL_COVER`).
   - PostgreSQL stores asset metadata via `MediaAsset` (`ownerId`-scoped), accessed behind a `StorageProvider` abstraction.
 
 ---

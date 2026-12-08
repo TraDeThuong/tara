@@ -74,19 +74,22 @@ export function usePortfolioScroll(stageRef: Ref<HTMLElement | null>): void {
       rootStyle.removeProperty('--site-footer-h');
     });
 
-    // Content height changes (skill filter, images, fonts) shift every trigger below them.
-    let lastHeight = stage.offsetHeight;
+    // Document height changes shift every trigger below them: content changes (skill filter,
+    // images, fonts) and, after client-side navigation from /admin, the admin layout's
+    // `h-dvh overflow-hidden` lock on <html>/<body> being removed only after this page mounted.
+    // Watching <body> (not just the stage) catches both, so scroll limits and snap stay correct.
+    let lastHeight = document.body.offsetHeight;
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     const resizeObserver = new ResizeObserver(() => {
-      const currentHeight = stage.offsetHeight;
+      const currentHeight = document.body.offsetHeight;
       if (Math.abs(currentHeight - lastHeight) <= 8) {
         return;
       }
       lastHeight = currentHeight;
       clearTimeout(refreshTimer);
-      refreshTimer = setTimeout(() => ScrollTrigger.refresh(), 200);
+      refreshTimer = setTimeout(() => ScrollTrigger.refresh(), 120);
     });
-    resizeObserver.observe(stage);
+    resizeObserver.observe(document.body);
     cleanups.push(() => {
       clearTimeout(refreshTimer);
       resizeObserver.disconnect();
@@ -104,7 +107,7 @@ export function usePortfolioScroll(stageRef: Ref<HTMLElement | null>): void {
       scrollTween = gsap.to(window, {
         // autoKill hands control back as soon as the user scrolls during the tween.
         scrollTo: { y: target, autoKill: true },
-        duration: clamp(0.55, 1.1, distance / 1800),
+        duration: clamp(0.4, 0.8, distance / 2400),
         ease: 'power3.inOut',
       });
     };
@@ -237,8 +240,8 @@ export function usePortfolioScroll(stageRef: Ref<HTMLElement | null>): void {
             return progress;
           },
           inertia: false,
-          delay: 0.04,
-          duration: { min: 0.3, max: 0.7 },
+          delay: 0.02,
+          duration: { min: 0.2, max: 0.45 },
           ease: 'power2.out',
         },
       });

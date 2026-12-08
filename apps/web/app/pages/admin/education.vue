@@ -1,8 +1,14 @@
 <script setup lang="ts">
 import type { CategoryNavItem } from '~/components/ui/CategoryNav.vue';
-import type { ContentStatus, CreateEducationBody, EducationDto } from '@tara/contracts';
+import type {
+  ContentStatus,
+  CreateEducationBody,
+  EducationDto,
+  EducationImportItem,
+} from '@tara/contracts';
 import { ApiClientError } from '~/types/api';
 import { publishRatioOf } from '~/utils/format';
+import { educationImportConfig } from '~/utils/portfolio-import';
 
 /**
  * Education CMS page — data loading and CRUD orchestration only.
@@ -56,8 +62,29 @@ const formError = ref<string | null>(null);
 
 function openCreateModal() {
   editingItem.value = null;
+  importDraft.value = null;
   formError.value = null;
   modalOpen.value = true;
+}
+
+// --- Structured import (DEC-049) ---
+const importOpen = ref(false);
+const importDraft = ref<Partial<EducationImportItem> | null>(null);
+
+/** One pasted entry → open the create form pre-filled for review. */
+function handleImportApply(item: Partial<EducationImportItem>) {
+  editingItem.value = null;
+  importDraft.value = item;
+  formError.value = null;
+  modalOpen.value = true;
+}
+
+async function handleImportCreated(count: number) {
+  await refresh();
+  toast.success(
+    `${count} ${count === 1 ? 'education entry' : 'education entries'} created`,
+    'Saved as one batch with revision history.',
+  );
 }
 
 function openEditModal(item: EducationDto) {
@@ -137,7 +164,9 @@ async function handleDelete(item: EducationDto) {
       action-icon="i-lucide-plus"
       :publish-ratio="publishRatioOf(educationList)"
       @action="openCreateModal"
-    />
+    >
+      <AdminImportButton @click="importOpen = true" />
+    </AdminPageHeader>
 
     <AdminFilterBar
       v-model:status="statusFilter"
@@ -214,7 +243,16 @@ async function handleDelete(item: EducationDto) {
       :default-sort-order="(educationList?.length ?? 0) * 10"
       :saving="saving"
       :error="formError"
+      :draft="importDraft"
       @submit="handleSubmit"
+    />
+
+    <AdminImportModal
+      v-model:open="importOpen"
+      :config="educationImportConfig"
+      :bulk-create="portfolio.bulkCreateAdminEducation"
+      @apply="handleImportApply"
+      @created="handleImportCreated"
     />
   </div>
 </template>

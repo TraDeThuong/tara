@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import type { ProfileDto } from '@tara/contracts';
+import type { ProfileDto, SkillDto } from '@tara/contracts';
 import { renderSafeMarkdown } from '~/utils/markdown';
 
 const props = defineProps<{
   profile: ProfileDto;
+  /** Published skills; the featured ones render as the Core Stack (DEC-050). */
+  skills?: SkillDto[];
 }>();
 
 const heroScopeRef = ref<HTMLElement | null>(null);
@@ -212,6 +214,10 @@ const renderedBioLong = computed(() => renderSafeMarkdown(props.profile.bioLong)
                 {{ profile.bioShort }}
               </p>
             </div>
+          </div>
+
+          <div v-if="skills?.some((skill) => skill.featured)" data-gsap="bio-copy">
+            <PublicCoreStack :skills="skills" variant="hero" />
           </div>
 
           <div class="flex flex-wrap items-center gap-3">

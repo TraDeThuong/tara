@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { CategoryNavItem } from '~/components/ui/CategoryNav.vue';
-import type { ContentStatus, ProjectDto } from '@tara/contracts';
+import type { ContentStatus, ProjectDto, ProjectImportItem } from '@tara/contracts';
 import type { AdminViewMode } from '~/components/admin/ViewSwitcher.vue';
 import { publishRatioOf } from '~/utils/format';
+import { projectImportConfig } from '~/utils/portfolio-import';
 
 /**
  * Projects CMS list — data loading, publish toggle and delete only.
@@ -48,6 +49,24 @@ const highlightItems: CategoryNavItem[] = [
 ];
 
 const viewMode = ref<AdminViewMode>('grid');
+
+// --- Structured import (DEC-049) ---
+const importOpen = ref(false);
+const importDraft = useProjectImportDraft();
+
+/** One pasted project → open the create page pre-filled for review. */
+async function handleImportApply(item: Partial<ProjectImportItem>) {
+  importDraft.value = item;
+  await navigateTo('/admin/projects/new');
+}
+
+async function handleImportCreated(count: number) {
+  await refresh();
+  toast.success(
+    `${count} project${count === 1 ? '' : 's'} created`,
+    'Saved as one batch with revision history. Add images from each project.',
+  );
+}
 
 const busyId = ref<string | null>(null);
 
@@ -97,7 +116,9 @@ async function handleDelete(project: ProjectDto) {
       action-icon="i-lucide-plus"
       action-to="/admin/projects/new"
       :publish-ratio="publishRatioOf(projects)"
-    />
+    >
+      <AdminImportButton @click="importOpen = true" />
+    </AdminPageHeader>
 
     <AdminProjectsStats :projects="projects ?? []" />
 
@@ -172,6 +193,14 @@ async function handleDelete(project: ProjectDto) {
         />
       </TransitionGroup>
     </UiGlassCard>
+
+    <AdminImportModal
+      v-model:open="importOpen"
+      :config="projectImportConfig"
+      :bulk-create="portfolio.bulkCreateAdminProjects"
+      @apply="handleImportApply"
+      @created="handleImportCreated"
+    />
   </div>
 </template>
 

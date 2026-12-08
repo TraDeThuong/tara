@@ -1,14 +1,14 @@
 # TARA — Data Model Specification (V1)
 
-> **Status:** Active Data Model Specification (Implemented in `apps/api/prisma/schema.prisma`, including Stage 2 initial migration, Stage 3.0 audit refinements `DEC-041`–`DEC-042`, and `20261206222110_add_certification_image`).
+> **Status:** Active Data Model Specification (Implemented in `apps/api/prisma/schema.prisma`, including Stage 2 initial migration, Stage 3.0 audit refinements `DEC-041`–`DEC-042`, `20261206222110_add_certification_image`, `20261208051931_add_education_logo` `DEC-045`, and planned Stage 3.7 `JournalProfile` + `JournalPost` `DEC-047`).
 
 ---
 
 ## 1. Cross-Cutting Modeling Principles
 
-1. **UUID Primary Keys (`DEC-024`):** All 15 entities use `UUID` primary keys to prevent sequential ID enumeration (IDOR risk) and keep tenant boundaries clean.
+1. **UUID Primary Keys (`DEC-024`):** All 17 entities use `UUID` primary keys to prevent sequential ID enumeration (IDOR risk) and keep tenant boundaries clean.
 2. **Multi-User SaaS Readiness (`ownerId`):** Every user-owned entity includes an `ownerId` foreign key referencing `User`. All Admin and Career AI queries scope strictly by `ownerId = req.auth.userId` at the backend service boundary.
-3. **Backend-Enforced Publishing Lifecycle:** Portfolio content entities (`Skill`, `WorkExperience`, `Project`, `Education`, `Certification`) carry `ContentStatus` (`DRAFT` | `PUBLISHED`). Public endpoints strictly enforce `status = PUBLISHED`.
+3. **Backend-Enforced Publishing Lifecycle:** Portfolio and Journal content entities (`Skill`, `WorkExperience`, `Project`, `Education`, `Certification`, `JournalPost`) carry `ContentStatus` (`DRAFT` | `PUBLISHED`), and `JournalProfile` carries `isPublished`. Public endpoints strictly enforce `status = PUBLISHED` (and `isPublished = true`).
 4. **Hybrid SQL + Typed `JSONB` (`DEC-025`):** Filterable, sortable, relational, and audit/cost fields use typed SQL columns + composite indexes, while nested structured AI payloads (`structuredRequirementsJson`, `profileSnapshotJson`, `reportJson`, `contentJson`) use PostgreSQL `JSONB` strictly validated by Zod at the application layer.
 5. **Immutable Audit & Zero Base-Profile Mutation:** `CompatibilityAnalysis` persists an immutable `profileSnapshotJson` taken at analysis time so historical reports and `evidenceMap` citations remain explainable even if `Profile`, `Skill`, `WorkExperience`, or `Project` records are later edited or deleted.
 6. **Separation of Portfolio Media vs. Private JD PDFs:** Public portfolio images live in `MediaAsset` (`modules/media`, public R2 URLs). V1 JD PDFs are extracted transiently in memory and never stored in `MediaAsset`; ingestion metadata and extracted/normalized text live directly on `JobDescription` (`modules/career-ai`).
@@ -20,20 +20,20 @@
 | Enum | Values | Used By |
 | :--- | :--- | :--- |
 | `UserRole` | `OWNER`, `USER` | `User.role` (V1 seeds `OWNER`; `USER` reserved for SaaS) |
-| `ContentStatus` | `DRAFT`, `PUBLISHED` | `Skill`, `WorkExperience`, `Project`, `Education`, `Certification` |
+| `ContentStatus` | `DRAFT`, `PUBLISHED` | `Skill`, `WorkExperience`, `Project`, `Education`, `Certification`, `JournalPost` |
 | `SkillProficiency` | `CORE`, `PROFICIENT`, `EXPLORING` | `Skill.proficiency` |
-| `MediaPurpose` | `AVATAR`, `PROJECT_THUMBNAIL`, `PROJECT_GALLERY`, `VIDEO_THUMBNAIL`, `CERTIFICATION_IMAGE` | `MediaAsset.purpose` |
+| `MediaPurpose` | `AVATAR`, `PROJECT_THUMBNAIL`, `PROJECT_GALLERY`, `VIDEO_THUMBNAIL`, `CERTIFICATION_IMAGE`, `EDUCATION_LOGO`, `JOURNAL_COVER` | `MediaAsset.purpose` |
 | `MediaStatus` | `PENDING`, `ATTACHED` | `MediaAsset.status` |
 | `JdSourceType` | `PASTE`, `PDF`, `URL` | `JobDescription.sourceType` |
 | `JdProcessingStatus` | `PENDING`, `PROCESSING`, `NEEDS_REVIEW`, `READY`, `FAILED` | `JobDescription.processingStatus` |
 | `EmploymentType` | `FULL_TIME`, `PART_TIME`, `CONTRACT`, `FREELANCE`, `INTERNSHIP` | `JobDescription.employmentType` |
 | `AnalysisConfidence` | `HIGH`, `MEDIUM`, `LOW` | `CompatibilityAnalysis.confidenceLevel` |
-| `PortfolioEntityType` | `PROFILE`, `SKILL`, `WORK_EXPERIENCE`, `PROJECT`, `EDUCATION`, `CERTIFICATION` | `PortfolioRevision.entityType` |
+| `PortfolioEntityType` | `PROFILE`, `SKILL`, `WORK_EXPERIENCE`, `PROJECT`, `EDUCATION`, `CERTIFICATION`, `JOURNAL_PROFILE`, `JOURNAL_POST` | `PortfolioRevision.entityType` |
 | `PortfolioRevisionAction` | `CREATED`, `UPDATED`, `PUBLISHED`, `UNPUBLISHED`, `PROFICIENCY_CHANGED`, `DELETED` | `PortfolioRevision.action` |
 
 ---
 
-## 3. Entity Specifications (15 Entities)
+## 3. Entity Specifications (17 Entities)
 
 ### 3.1 Identity & Sessions (`auth` module)
 
@@ -92,6 +92,7 @@
 | `proficiency` | `SkillProficiency` | `CORE`, `PROFICIENT`, `EXPLORING` |
 | `status` | `ContentStatus` (default `DRAFT`) | Backend-enforced visibility |
 | `sortOrder` | `Int` (default `0`) | Display order |
+| `featured` | `Boolean` (default `false`) | Core Stack / Signature skill (`DEC-050`); max `SKILL_FEATURED_MAX` = 5 per owner (DRAFT included), enforced by the API |
 | `createdAt`, `updatedAt` | `DateTime` | Audit timestamps |
 
 - **Indexes:** `UNIQUE(ownerId, name)`, `(ownerId, status, sortOrder)`.
@@ -164,6 +165,7 @@
 | `endDate` | `DateTime?` | End date |
 | `isCurrent` | `Boolean` (default `false`) | Ongoing flag |
 | `highlights` | `String[]` | Achievements / coursework |
+| `logoId` | `UUID?` FK → `MediaAsset.id` (`onDelete: SetNull`) | Optional institution logo (`EDUCATION_LOGO`) |
 | `status` | `ContentStatus` (default `DRAFT`) | Visibility |
 | `sortOrder` | `Int` (default `0`) | Display order |
 | `createdAt`, `updatedAt` | `DateTime` | Audit timestamps |
@@ -205,7 +207,7 @@
 - **Indexes:** `UNIQUE(storageKey)`, `(ownerId, status, createdAt)`.
 - **Verification & Deletion Rules (`DEC-041`):**
   1. Before transitioning `PENDING` → `ATTACHED`, backend verifies object existence and `ContentLength <= 5MB` on R2 via `HeadObjectCommand` (outside any DB transaction).
-  2. When an entity update replaces or removes an existing `MediaAsset` (`avatarId`, `thumbnailId`, `videoThumbnailId`, `Certification.imageId`, or `ProjectMedia` gallery item) or deletes the asset explicitly, backend removes DB rows inside `prisma.$transaction` first and calls `StorageProvider.deleteObject(storageKey)` post-commit so R2 never accumulates hidden orphan binaries.
+  2. When an entity update replaces or removes an existing `MediaAsset` (`avatarId`, `thumbnailId`, `videoThumbnailId`, `Certification.imageId`, `Education.logoId`, `JournalPost.coverImageId`, or `ProjectMedia` gallery item) or deletes the asset explicitly, backend removes DB rows inside `prisma.$transaction` first and calls `StorageProvider.deleteObject(storageKey)` post-commit so R2 never accumulates hidden orphan binaries.
   3. Stale `PENDING` assets (`>24h`) are purged periodically by `shared/jobs/maintenance.ts`.
 
 #### `PortfolioRevision` *(Append-Only Change Timeline — `DEC-030`)*
@@ -213,7 +215,7 @@
 | :--- | :--- | :--- |
 | `id` | `UUID` PK | Revision ID |
 | `ownerId` | `UUID` FK → `User.id` (`onDelete: Cascade`) | Owner scope |
-| `entityType` | `PortfolioEntityType` | `PROFILE`, `SKILL`, `WORK_EXPERIENCE`, `PROJECT`, `EDUCATION`, `CERTIFICATION` |
+| `entityType` | `PortfolioEntityType` | `PROFILE`, `SKILL`, `WORK_EXPERIENCE`, `PROJECT`, `EDUCATION`, `CERTIFICATION`, `JOURNAL_PROFILE`, `JOURNAL_POST` |
 | `entityId` | `UUID` | Target entity UUID (kept even after entity deletion for historical continuity) |
 | `action` | `PortfolioRevisionAction` | `CREATED`, `UPDATED`, `PUBLISHED`, `UNPUBLISHED`, `PROFICIENCY_CHANGED`, `DELETED` |
 | `summary` | `String` | Human/AI-readable summary (e.g., `"Added skill Docker (EXPLORING)"`) |
@@ -245,7 +247,44 @@
 
 ---
 
-### 3.4 AI Career Assistant (`career-ai` module — Expanded in Audit)
+### 3.4 Personal Journal & Blog (`journal` module — `DEC-047`)
+
+#### `JournalProfile` *(Singleton Personal Story & Future Horizon Showcase)*
+| Field | Type & Constraints | Notes |
+| :--- | :--- | :--- |
+| `id` | `UUID` PK | Journal profile ID |
+| `ownerId` | `UUID` UNIQUE FK → `User.id` (`onDelete: Cascade`) | 1:1 with `User` in V1 |
+| `headline` | `String` | Showcase hero headline |
+| `subheadline` | `String?` | Short subtitle / framing statement |
+| `storyMarkdown` | `Text` | Personal story & introduction (Markdown) |
+| `valuesJson` | `JSONB` | Zod-validated array of Bento core values / working-style items (`JournalValueItem[]`) |
+| `futureMarkdown` | `Text` | Personal future direction prose (Markdown) |
+| `horizonsJson` | `JSONB` | Zod-validated array of trajectory nodes for the interactive Horizon HUD (`JournalHorizonNode[]`) |
+| `isPublished` | `Boolean` (default `true`) | Public visibility flag for `/journal` showcase |
+| `createdAt`, `updatedAt` | `DateTime` | Audit timestamps |
+
+#### `JournalPost` *(Streamlined Blog Articles)*
+| Field | Type & Constraints | Notes |
+| :--- | :--- | :--- |
+| `id` | `UUID` PK | Article ID |
+| `ownerId` | `UUID` FK → `User.id` (`onDelete: Cascade`) | Owner scope |
+| `title` | `String` | Article title |
+| `slug` | `String` | URL slug for `/journal/[slug]` |
+| `excerpt` | `String` | Short summary rendered on `/journal` cards |
+| `content` | `Text` | Full Markdown body |
+| `category` | `String` | e.g., `Career`, `Engineering`, `Learning`, `Life` |
+| `coverImageId` | `UUID?` FK → `MediaAsset.id` (`onDelete: SetNull`) | Optional cover image (`JOURNAL_COVER`) |
+| `readingTimeMinutes` | `Int` | Server-computed reading time from English word count |
+| `featured` | `Boolean` (default `false`) | Featured highlight flag |
+| `status` | `ContentStatus` (default `DRAFT`) | Backend-enforced visibility |
+| `publishedAt` | `DateTime?` | Timestamp set on first publish |
+| `createdAt`, `updatedAt` | `DateTime` | Audit timestamps |
+
+- **Indexes:** `UNIQUE(ownerId, slug)`, `(ownerId, status, featured, publishedAt)`.
+
+---
+
+### 3.5 AI Career Assistant (`career-ai` module — Expanded in Audit)
 
 #### `JobDescription`
 | Field | Type & Constraints | Notes |
@@ -358,4 +397,4 @@
 - **Private JD PDF Storage (v2):** If long-term PDF binary retention is needed later, add a dedicated `JdDocument` table inside `career-ai` pointing to a private R2 bucket (never `MediaAsset`).
 - **Multi-User SaaS Public Routing:** Add `publicSlug` / `username` (unique) to `User` or `Profile` to serve `/u/:slug` without touching entity ownership (`ownerId` is already present everywhere).
 - **Multi-Language (i18n):** Add translation tables or locale maps keyed by entity UUIDs without altering V1 core tables.
-- **RAG / Vector Search (Stage 8):** Enable `pgvector` and add embedding tables referencing `Project.id`, `WorkExperience.id`, `Skill.id`, and `JobDescription.id` without migrating V1 schema structures.
+- **RAG / Vector Search (Stage 8):** Enable `pgvector` and add embedding tables referencing `Project.id`, `WorkExperience.id`, `Skill.id`, `JobDescription.id`, and `JournalPost.id` without migrating V1 schema structures.

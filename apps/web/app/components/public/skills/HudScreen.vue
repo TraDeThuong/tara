@@ -15,6 +15,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   select: [];
+  /** How long (ms) the focused list needs to auto-scroll to its end; 0 when it fits. */
+  autoscroll: [durationMs: number];
 }>();
 
 const rootRef = ref<HTMLElement | null>(null);
@@ -104,12 +106,77 @@ function onPreviewLeave() {
   });
 }
 
+// --- Auto-scroll of long skill lists (focused screen only) ------------------
+// Waits for the entrance animation, glides to the end at a reading pace, pauses
+// while hovered, and hands control to the visitor on wheel/touch.
+const AUTOSCROLL_SPEED_PX_PER_S = 26;
+const AUTOSCROLL_START_DELAY_S = 1;
+const AUTOSCROLL_END_HOLD_S = 1;
+
+const listRef = ref<HTMLElement | null>(null);
+/** The list is taller than the screen: edges fade so chips never look cut off. */
+const listOverflows = ref(false);
+let scrollTween: gsap.core.Tween | null = null;
+let listHovered = false;
+
+function stopAutoScroll() {
+  scrollTween?.kill();
+  scrollTween = null;
+}
+
+async function startAutoScroll() {
+  stopAutoScroll();
+  await nextTick();
+  const list = listRef.value;
+  if (!list) return;
+  list.scrollTop = 0;
+  if (!isFocused.value) return;
+
+  const distance = list.scrollHeight - list.clientHeight;
+  listOverflows.value = distance > 4;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (distance <= 4 || reducedMotion) {
+    emit('autoscroll', 0);
+    return;
+  }
+
+  const duration = distance / AUTOSCROLL_SPEED_PX_PER_S;
+  emit('autoscroll', Math.round((AUTOSCROLL_START_DELAY_S + duration + AUTOSCROLL_END_HOLD_S) * 1000));
+  scrollTween = gsap.to(list, {
+    scrollTop: distance,
+    duration,
+    delay: AUTOSCROLL_START_DELAY_S,
+    ease: 'none',
+  });
+  if (listHovered) scrollTween.pause();
+}
+
+function onListPointerEnter(event: PointerEvent) {
+  if (event.pointerType !== 'mouse') return;
+  listHovered = true;
+  scrollTween?.pause();
+}
+
+function onListPointerLeave() {
+  listHovered = false;
+  scrollTween?.resume();
+}
+
+/** The visitor scrolls the list themselves: stop gliding for this screen. */
+function onListManualScroll() {
+  stopAutoScroll();
+}
+
 watch(
-  () => [isFocused.value, props.content?.index, group.value?.category] as const,
+  () => [isFocused.value, props.content?.index, group.value?.category, totalCount.value] as const,
   async ([focused]) => {
-    if (!focused) return;
+    if (!focused) {
+      stopAutoScroll();
+      return;
+    }
     await nextTick();
     playFocusEntrance();
+    void startAutoScroll();
   },
 );
 
@@ -131,10 +198,12 @@ onMounted(() => {
 
   if (isFocused.value) {
     playFocusEntrance();
+    void startAutoScroll();
   }
 });
 
 onUnmounted(() => {
+  stopAutoScroll();
   stopOffscreenPause?.();
   ctx?.revert();
 });
@@ -143,9 +212,13 @@ onUnmounted(() => {
 <template>
   <div
     ref="rootRef"
-    class="relative h-[292px] w-[470px] overflow-hidden rounded-2xl border border-(--glass-border) bg-(--glass-bg)/70 shadow-[0_20px_50px_-16px_rgba(0,0,0,0.45),inset_0_1px_0_0_var(--glass-highlight)] backdrop-blur-md [backface-visibility:hidden] [contain:layout_paint] dark:border-(--glass-border-accent)/60 dark:bg-(--glass-bg-strong)/85"
+    class="hud-screen relative h-[292px] w-[470px] overflow-hidden rounded-2xl border border-(--glass-border) bg-(--glass-bg)/70 backdrop-blur-md [backface-visibility:hidden] [contain:layout_paint] dark:border-(--glass-border-accent)/60 dark:bg-(--glass-bg-strong)/85"
     :class="{ 'pointer-events-none': role === 'hidden' }"
   >
+    <!-- Focused-screen glow frame: opacity follows the rig's `--hud-focus` (0 side → 1 center) -->
+    <span aria-hidden="true" class="hud-focus-frame pointer-events-none absolute inset-0 z-20 rounded-2xl">
+      <span class="hud-focus-frame-pulse absolute inset-0 rounded-2xl" />
+    </span>
     <!-- =====================================================================
          PREVIEW LAYER (Màn hình kính trong suốt ở 2 bên + viền line HUD)
          ===================================================================== -->
@@ -447,7 +520,13 @@ onUnmounted(() => {
 
         <!-- Row 3: Danh sách Skill Chips -->
         <div
+          ref="listRef"
+          :class="{ 'hud-list-fade': listOverflows }"
           class="mt-3.5 flex-1 overflow-y-auto pr-1.5 pb-1 [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-(--glass-border-accent)/60 [&::-webkit-scrollbar-track]:bg-transparent"
+          @pointerenter="onListPointerEnter"
+          @pointerleave="onListPointerLeave"
+          @wheel.passive="onListManualScroll"
+          @touchstart.passive="onListManualScroll"
         >
           <div data-chips class="flex flex-wrap gap-2">
             <div
@@ -467,3 +546,52 @@ onUnmounted(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+/* Outer glow + accent rim scale with `--hud-focus`, so only the center screen is lit. */
+.hud-screen {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent-primary) calc(var(--hud-focus, 0) * 75%), transparent),
+    0 0 42px -6px color-mix(in srgb, var(--accent-primary) calc(var(--hud-focus, 0) * 60%), transparent),
+    0 20px 50px -16px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 0 var(--glass-highlight);
+}
+
+.hud-focus-frame {
+  opacity: var(--hud-focus, 0);
+  border: 1.5px solid color-mix(in srgb, var(--accent-primary) 85%, transparent);
+  box-shadow:
+    inset 0 0 18px -4px var(--accent-glow),
+    inset 0 0 0 1px color-mix(in srgb, white 25%, transparent);
+}
+
+/* Slow breathing rim; opacity-only so it stays on the compositor. */
+.hud-focus-frame-pulse {
+  box-shadow: inset 0 0 26px -2px var(--accent-primary);
+  opacity: 0.25;
+  animation: hud-focus-breathe 2.8s ease-in-out infinite;
+}
+
+.hud-list-fade {
+  padding-top: 6px;
+  padding-bottom: 10px;
+  mask-image: linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 16px), transparent 100%);
+}
+
+@keyframes hud-focus-breathe {
+  0%,
+  100% {
+    opacity: 0.18;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-focus-frame-pulse {
+    animation: none;
+  }
+}
+</style>
+

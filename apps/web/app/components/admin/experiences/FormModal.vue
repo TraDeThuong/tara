@@ -4,8 +4,10 @@ import {
   CreateWorkExperienceBodySchema,
   type CreateWorkExperienceBody,
   type WorkExperienceDto,
+  type WorkExperienceImportItem,
 } from '@tara/contracts';
 import { parseCommaList, parseLineList, toDateInputValue, toIsoDateOrNull } from '~/utils/format';
+import { workExperienceImportConfig } from '~/utils/portfolio-import';
 
 const props = defineProps<{
   /** Entry being edited; `null` means create mode. */
@@ -13,6 +15,8 @@ const props = defineProps<{
   defaultSortOrder: number;
   saving: boolean;
   error: string | null;
+  /** Structured-import values applied on top of the create-mode defaults. */
+  draft?: Partial<WorkExperienceImportItem> | null;
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -64,7 +68,29 @@ watch(open, (isOpen) => {
   state.sortOrder = item?.sortOrder ?? props.defaultSortOrder;
   achievementsInput.value = item?.achievements.join('\n') ?? '';
   techStackInput.value = '';
+  importOpen.value = false;
+  if (!item && props.draft) applyImport(props.draft);
 });
+
+// Structured import (DEC-049): paste YAML/JSON to replace the matching fields.
+const importOpen = ref(false);
+const importCurrent = computed(() =>
+  props.item ? workExperienceImportConfig.fromSource(state) : null,
+);
+
+function applyImport(imported: Partial<WorkExperienceImportItem>) {
+  const { startDate, endDate, achievements, ...rest } = imported;
+  Object.assign(state, rest);
+  if (startDate !== undefined) state.startDate = toIsoDateOrNull(startDate) ?? '';
+  if (endDate !== undefined) state.endDate = toIsoDateOrNull(endDate);
+  if (achievements !== undefined) {
+    state.achievements = [...achievements];
+    achievementsInput.value = achievements.join('\n');
+  }
+  if (state.isCurrent) state.endDate = null;
+  techStackInput.value = '';
+  importOpen.value = false;
+}
 
 watch(
   () => state.isCurrent,
@@ -219,18 +245,30 @@ function handleSubmit() {
             </div>
           </div>
 
-          <UButton
-            icon="i-lucide-x"
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            aria-label="Close modal"
-            @click="open = false"
+          <div class="flex items-center gap-2">
+            <AdminImportToggle v-model="importOpen" />
+            <UButton
+              icon="i-lucide-x"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              aria-label="Close modal"
+              @click="open = false"
+            />
+          </div>
+        </div>
+
+        <div v-if="importOpen" class="flex-1 overflow-y-auto p-6">
+          <AdminImportPanel
+            :config="workExperienceImportConfig"
+            :current="importCurrent"
+            @apply="applyImport"
+            @cancel="importOpen = false"
           />
         </div>
 
         <!-- Split Workspace: Form Editor (Left) + Live Card Preview (Right) -->
-        <div class="grid flex-1 overflow-y-auto lg:grid-cols-12">
+        <div v-show="!importOpen" class="grid flex-1 overflow-y-auto lg:grid-cols-12">
           <!-- LEFT COLUMN: Structured Form -->
           <UForm
             id="work-experience-form"
@@ -589,6 +627,7 @@ function handleSubmit() {
 
         <!-- Sticky Action Footer -->
         <div
+          v-show="!importOpen"
           class="flex items-center justify-between border-t border-default bg-elevated/80 px-6 py-3.5 backdrop-blur-md"
         >
           <span class="hidden text-xs text-muted sm:inline">

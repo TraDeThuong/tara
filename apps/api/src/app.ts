@@ -10,6 +10,13 @@ import { errorHandler, notFoundHandler } from './shared/errors/error-handler.js'
 import { httpLogger } from './shared/logging/logger.js';
 import { generateOpenApiDocument } from './shared/openapi/registry.js';
 
+const BULK_IMPORT_JSON_LIMIT = '2mb';
+const BULK_IMPORT_PATHS = new Set(
+  ['skills', 'experiences', 'projects', 'education', 'certifications'].map(
+    (entity) => `/api/v1/admin/${entity}/bulk`,
+  ),
+);
+
 /**
  * Create and configure the Express 5 application instance.
  */
@@ -34,6 +41,16 @@ export function createApp(): Express {
     }),
   );
   app.use(httpLogger);
+  // Bulk portfolio imports (DEC-049) may carry up to 50 Markdown-heavy items, so only these
+  // exact routes get a larger body limit; body-parser skips re-parsing an already-parsed body.
+  const bulkJsonParser = express.json({ limit: BULK_IMPORT_JSON_LIMIT });
+  app.use((req, res, next) => {
+    if (req.method === 'POST' && BULK_IMPORT_PATHS.has(req.path)) {
+      bulkJsonParser(req, res, next);
+      return;
+    }
+    next();
+  });
   app.use(express.json({ limit: '256kb' }));
 
   if (swaggerEnabled) {

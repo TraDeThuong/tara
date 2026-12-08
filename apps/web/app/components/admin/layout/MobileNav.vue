@@ -41,18 +41,26 @@ async function handleLogout() {
           class="flex h-full flex-col items-center justify-center gap-1 text-[10px] font-medium transition-colors"
           :class="item.active ? 'text-(--accent-primary)' : 'text-(--ink-muted) active:text-(--ink-primary)'"
         >
-          <svg
-            class="h-5 w-5"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path :d="item.icon" />
-          </svg>
+          <span class="relative inline-flex">
+            <svg
+              class="h-5 w-5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path :d="item.icon" />
+            </svg>
+            <span
+              v-if="item.count && item.count > 0"
+              class="absolute -top-1.5 -right-2 inline-flex min-w-4 items-center justify-center rounded-full bg-(--accent-primary) px-1 py-0.5 font-mono text-[9px] font-bold leading-none text-white shadow-[0_0_8px_var(--accent-glow)]"
+            >
+              {{ item.count > 9 ? '9+' : item.count }}
+            </span>
+          </span>
           <span>{{ item.shortLabel ?? item.label }}</span>
         </NuxtLink>
 
@@ -61,18 +69,26 @@ async function handleLogout() {
           aria-disabled="true"
           class="flex h-full flex-col items-center justify-center gap-1 text-[10px] font-medium text-(--ink-muted) opacity-40 select-none"
         >
-          <svg
-            class="h-5 w-5"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path :d="item.icon" />
-          </svg>
+          <span class="relative inline-flex">
+            <svg
+              class="h-5 w-5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path :d="item.icon" />
+            </svg>
+            <span
+              v-if="item.count && item.count > 0"
+              class="absolute -top-1.5 -right-2 inline-flex min-w-4 items-center justify-center rounded-full bg-(--accent-primary) px-1 py-0.5 font-mono text-[9px] font-bold leading-none text-white shadow-[0_0_8px_var(--accent-glow)]"
+            >
+              {{ item.count > 9 ? '9+' : item.count }}
+            </span>
+          </span>
           <span>{{ item.shortLabel ?? item.label }}</span>
         </span>
       </li>
@@ -106,6 +122,13 @@ async function handleLogout() {
         </div>
 
         <div class="divide-y divide-(--glass-border) border-y border-(--glass-border)">
+          <NuxtLink
+            to="/admin/journal"
+            class="flex items-center justify-between py-3 text-sm text-(--ink-secondary) active:text-(--ink-primary)"
+          >
+            <span>Journal &amp; Blog</span>
+            <span aria-hidden="true" class="text-(--ink-muted)">›</span>
+          </NuxtLink>
           <NuxtLink
             to="/admin/account"
             class="flex items-center justify-between py-3 text-sm text-(--ink-secondary) active:text-(--ink-primary)"

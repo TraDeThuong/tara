@@ -4,6 +4,13 @@ const monthYearFormatter = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
 });
 
+const fullDateFormatter = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: '2-digit',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
 const dateTimeFormatter = new Intl.DateTimeFormat('en-US', {
   month: 'short',
   day: '2-digit',
@@ -22,6 +29,16 @@ export function formatMonthYear(iso: string | null | undefined): string {
   const time = Date.parse(iso);
   if (Number.isNaN(time)) return '';
   return monthYearFormatter.format(new Date(time));
+}
+
+/**
+ * Format an ISO timestamp into a deterministic UTC `Mon DD, YYYY` label for articles.
+ */
+export function formatFullDate(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const time = Date.parse(iso);
+  if (Number.isNaN(time)) return '';
+  return fullDateFormatter.format(new Date(time));
 }
 
 /**
@@ -149,4 +166,21 @@ export function publishRatioOf(items: readonly { status: string }[] | null | und
   if (list.length === 0) return 0;
   const published = list.filter((item) => item.status === 'PUBLISHED').length;
   return Math.round((published / list.length) * 100);
+}
+
+const INITIALS_STOP_WORDS = new Set(['of', 'the', 'and', 'for', 'at', 'in', '&', '-']);
+
+/**
+ * Up to three uppercase initials from a name, skipping filler words
+ * (e.g. "University of Science" → "US"). Used as a logo fallback monogram.
+ */
+export function getInitials(name: string, max = 3): string {
+  const words = name
+    .split(/\s+/)
+    .map((word) => word.replace(/[^\p{L}\p{N}]/gu, ''))
+    .filter((word) => word && !INITIALS_STOP_WORDS.has(word.toLowerCase()));
+  return words
+    .slice(0, max)
+    .map((word) => word.charAt(0).toUpperCase())
+    .join('');
 }

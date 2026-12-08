@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import type { CategoryNavItem } from '~/components/ui/CategoryNav.vue';
-import type { CertificationDto, ContentStatus, CreateCertificationBody } from '@tara/contracts';
+import type {
+  CertificationDto,
+  CertificationImportItem,
+  ContentStatus,
+  CreateCertificationBody,
+} from '@tara/contracts';
 import type { AdminViewMode } from '~/components/admin/ViewSwitcher.vue';
 import { ApiClientError } from '~/types/api';
 import { publishRatioOf } from '~/utils/format';
+import { certificationImportConfig } from '~/utils/portfolio-import';
 
 /**
  * Certifications CMS page — data loading and CRUD orchestration only.
@@ -77,8 +83,29 @@ const formError = ref<string | null>(null);
 
 function openCreateModal() {
   editingItem.value = null;
+  importDraft.value = null;
   formError.value = null;
   modalOpen.value = true;
+}
+
+// --- Structured import (DEC-049) ---
+const importOpen = ref(false);
+const importDraft = ref<Partial<CertificationImportItem> | null>(null);
+
+/** One pasted entry → open the create form pre-filled for review. */
+function handleImportApply(item: Partial<CertificationImportItem>) {
+  editingItem.value = null;
+  importDraft.value = item;
+  formError.value = null;
+  modalOpen.value = true;
+}
+
+async function handleImportCreated(count: number) {
+  await refresh();
+  toast.success(
+    `${count} ${count === 1 ? 'certification' : 'certifications'} created`,
+    'Saved as one batch with revision history.',
+  );
 }
 
 function openEditModal(item: CertificationDto) {
@@ -158,7 +185,9 @@ async function handleDelete(item: CertificationDto) {
       action-icon="i-lucide-plus"
       :publish-ratio="publishRatioOf(certifications)"
       @action="openCreateModal"
-    />
+    >
+      <AdminImportButton @click="importOpen = true" />
+    </AdminPageHeader>
 
     <AdminCertificationsStats :certifications="certifications ?? []" />
 
@@ -279,7 +308,16 @@ async function handleDelete(item: CertificationDto) {
       :default-sort-order="(certifications?.length ?? 0) * 10"
       :saving="saving"
       :error="formError"
+      :draft="importDraft"
       @submit="handleSubmit"
+    />
+
+    <AdminImportModal
+      v-model:open="importOpen"
+      :config="certificationImportConfig"
+      :bulk-create="portfolio.bulkCreateAdminCertifications"
+      @apply="handleImportApply"
+      @created="handleImportCreated"
     />
   </div>
 </template>

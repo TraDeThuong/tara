@@ -27,9 +27,9 @@ This document tracks the macro stages of **TARA** from initial setup to producti
 - **Exit Criteria:** Local Web → API → PostgreSQL stack boots reliably with clean migrations.
 
 ## Stage 3 — Core Product MVP: Personal Portfolio & Admin CMS
-- **Status:** `In Progress`
+- **Status:** `In Progress` (Steps `3.0`–`3.7.2` done; `3.8` automated verification done, awaiting owner manual walkthrough)
 - **Goal:** Deliver the complete Portfolio website and Admin CMS backed by PostgreSQL.
-- **Scope:** Public Portfolio (Profile, Skills with proficiency, Experience, Projects with optional YouTube/Vimeo video demo, Education, Certifications, Contact Form) oriented toward international tech recruiters; Admin authentication, `DRAFT`/`PUBLISHED` & CRUD management with `ownerId` scoping + append-only `PortfolioRevision` history recording (`DEC-030`), Contact Inbox, and Cloudflare R2 media uploads via Presigned URLs.
+- **Scope:** Public Portfolio (Profile, Skills with proficiency, Experience, Projects with optional YouTube/Vimeo video demo, Education, Certifications, Contact Form) & Personal Journal Showcase / Blog (`/journal` & `/journal/[slug]` with Interactive Horizon Trajectory HUD, `DEC-047`) oriented toward international tech recruiters; Admin authentication, `DRAFT`/`PUBLISHED` & CRUD management with `ownerId` scoping (incl. 2-tab `/admin/journal` CMS) + append-only `PortfolioRevision` history recording (`DEC-030`), Contact Inbox, and Cloudflare R2 media uploads via Presigned URLs.
 - **Learning Focus:** Vue 3 & Nuxt 4 (SSR/CSR, data fetching, routing, state compared to React/Next.js), Auth/Security, PostgreSQL query optimization.
 - **Exit Criteria:** Public portfolio renders live DB content and all content is manageable via Admin UI.
 
@@ -67,3 +67,12 @@ This document tracks the macro stages of **TARA** from initial setup to producti
 - **Scope:** Python + FastAPI AI service integration (via internal HTTP or Message Queue when async workloads require it), Embeddings / Vector Database / RAG, AI Agents / Tool Calling, and ML/DL experiments (Scikit-learn, PyTorch, Hugging Face, fine-tuning/deployment).
 - **Learning Focus:** Python/FastAPI service integration, RAG & Vector DBs, Message Queues, ML/DL & MLOps.
 - **Exit Criteria:** Python AI service and advanced AI/ML capabilities integrate cleanly with TARA without disrupting core Portfolio/CMS.
+
+## Stage 9 — Recruiter Engagement Insights (Tracked Links & Section Analytics)
+- **Status:** `Pending` (Idea captured 2026-12-08; deferred by owner and not yet confirmed as a decision. Can start any time after Stage 6 launch, independently of Stage 8.)
+- **Goal:** Let the owner know when a recruiter opens the portfolio and how they engage with it: which sections they read, for how long, and whether they reached the end.
+- **Scope (proposed, to be confirmed on entry):** Per-application **tracked links** (`?r=<token>` with a label and optional link to a Career AI JD/Tailored CV) as the primary identity mechanism, instead of unreliable IP-to-company lookup. Owner notification on a link's first open plus a post-visit summary, reusing Gmail SMTP (`DEC-046`; Telegram Bot is an optional add-on). Privacy-respecting engagement capture on the public portfolio: per-section visible dwell time (`IntersectionObserver` + `visibilitychange`), max scroll depth, "section completed" threshold, and key events (project open, video progress, outbound link click, contact submit), batched via `navigator.sendBeacon` to a rate-limited public endpoint. A lightweight in-house `analytics` module (proposed `TrackedLink`, `VisitSession`, `SectionView`, `VisitEvent` with `ownerId`), noise filtering (exclude the owner's admin session, bots, and sub-2s sessions), and an Admin visit timeline view.
+- **Privacy Constraints:** No raw IP storage (daily-salted hash only), no third-party cookies, fingerprinting, or session replay, ~90-day retention, a footer privacy notice, and respect for `DNT`/`GPC`. Must comply with Vietnam's Personal Data Protection Law (effective 2026-01-01) and GDPR for EU visitors.
+- **Open Decisions (ask the owner on entry):** Tracked links as the sole identity mechanism? Notification channel (Gmail only vs. + Telegram)? Also aggregate anonymous visits, or only tracked-link visits? Phasing (MVP → events/dashboard → Career AI auto-generated links).
+- **Learning Focus:** Browser visibility/intersection APIs, beacon-based event ingestion, privacy-by-design analytics, event data modeling and aggregation.
+- **Exit Criteria:** The owner receives a notification when a tracked link is opened and can review per-visit section dwell time, completion, and key interactions in the Admin CMS, with privacy constraints verified.

@@ -2,7 +2,7 @@
 
 **Goal:** Deliver the complete Public Portfolio and authenticated Admin CMS backed by PostgreSQL and Cloudflare R2 using **Vertical Slices** (each slice connects `@tara/contracts` → Backend → OpenAPI → Frontend Composable → Live UI end-to-end).
 
-**Confirmed Decisions:** `DEC-035`–`DEC-044` (`@tara/contracts` dual ESM/CJS shared schemas + `vue-tsc`, `<UApp>` scoped to `layouts/admin.vue` + unified `@nuxtjs/color-mode`, pure Tailwind CSS v4 for Public/Print, `TRUST_PROXY` + Same-Origin Nginx topology, `MemoryCache` on `/public/portfolio`, R2 `HeadObject` verification + replaced-asset deletion + periodic `maintenance.ts`, Crystal Light design system `DEC-043`, password change with session rotation `DEC-044`).
+**Confirmed Decisions:** `DEC-035`–`DEC-050` (`@tara/contracts` dual ESM/CJS shared schemas + `vue-tsc`, `<UApp>` scoped to `layouts/admin.vue` + unified `@nuxtjs/color-mode`, pure Tailwind CSS v4 for Public/Print, `TRUST_PROXY` + Same-Origin Nginx topology, `MemoryCache` on `/public/portfolio` & `/public/journal`, R2 `HeadObject` verification + replaced-asset deletion + periodic `maintenance.ts`, Crystal Light design system `DEC-043`, password change with session rotation `DEC-044`, `EDUCATION_LOGO` `DEC-045`, Gmail SMTP contact notifications `DEC-046`, Personal Journal Showcase & Blog `DEC-047`, owner-only seed `DEC-048`, Admin structured YAML/JSON import `DEC-049`, and Core Stack `Skill.featured` `DEC-050`).
 
 ---
 
@@ -52,7 +52,7 @@
     - [x] Build `apps/web/app/layouts/default.vue` (Public Portfolio glass header, `ThemeToggle`, ambient backdrop, and footer — zero `<UApp>` overhead) and theme-align `apps/web/app/layouts/admin.vue` (`<UApp>` scoped)
   - [x] **Phase 2 Readiness (Iterative Custom Redesigns):**
     - [x] Keep Phase 1 Public & Admin layouts clean and modular so individual sections can be redesigned per owner briefs after Slice 2/3/4 functional completion without modifying APIs or composables
-    - [ ] *(Ongoing, owner-directed)* Phase 2 redesigns: Public `SiteHeader` / `AmbientBackdrop` / `Hero*` / Skills HUD / Projects orbit and Admin CMS list screens + global System Feedback (`useAppToast`, `useConfirm`, `useLoadingOverlay`) done; remaining public sections pending owner briefs
+    - [x] *(Phase 2 complete on Stage 3 Public & Admin surfaces)* Public `SiteHeader` / `AmbientBackdrop` / `Hero*` / `Skills` 3D HUD + `CoreStack` / `Experience` GSAP timeline / `Projects` orbit HUD + `DetailPanel` / `EducationDisplayCase` / `Certifications` `DetailScreen` + `FolderCard` / `Contact` `UiHoloConsole` + `UiHoloPedestal` / `JournalCta` / `PublicScrollStage`, plus Admin CMS list screens, YAML/JSON import, and global System Feedback (`useAppToast`, `useConfirm`, `useLoadingOverlay`); `/journal` Horizon Trajectory refinements remain open to future owner briefs
 
 - [x] **3.3 Vertical Slice 2A — Portfolio Backend APIs, `MemoryCache` & `PortfolioRevision` Audit Trail (`portfolio` module)**
   - [x] **Shared Portfolio Contracts (`packages/contracts/src/portfolio.ts`) & OpenAPI Registration:**
@@ -91,16 +91,38 @@
     - [x] Build `ImageUploadField.vue` and `ProjectGalleryManager.vue` and wire into Admin Profile (`/admin`), Project Editor (`/admin/projects/*`), and Certifications (`/admin/certifications` + Public Portfolio Lightbox viewer in `EducationCertsSection.vue`)
     - [x] Verify end-to-end Slice 3: canceling does NOT upload to R2; saving uploads & attaches verified asset; replacing/deleting removes old R2 binary cleanly
 
-- [ ] **3.6 Vertical Slice 4 — Public Contact Form & Admin Inbox (`contact` module)**
-  - [ ] **Shared Contact Contracts (`packages/contracts/src/contact.ts`) & BE Contact Module (`apps/api/src/modules/contact/`):**
-    - [ ] Define `CreateContactSchema`, `MarkContactReadSchema`, `ContactListQuerySchema`, and DTO types in `@tara/contracts` and register routes in `openApiRegistry`
-    - [ ] Implement `POST /api/v1/public/contact` (`publicContactLimiter`) and Admin Inbox routes (`GET`, `GET /:id`, `PATCH /:id/read`, `DELETE /:id` with `requireAuth`, `csrfOriginCheck`, and `ownerId` scope)
-  - [ ] **FE Contact Form & Admin Inbox UI (`apps/web`):**
-    - [ ] Create `apps/web/app/composables/useContact.ts`, `ContactSection.vue` on Public Portfolio, and `/admin/inbox.vue` (with unread counter badge in Admin sidebar)
-    - [ ] Verify end-to-end Slice 4: visitor submits contact form → appears unread in Admin Inbox → mark read/unread & delete work reliably
+- [x] **3.6 Vertical Slice 4 — Public Contact Form & Admin Inbox (`contact` module)**
+  - [x] **Shared Contact Contracts (`packages/contracts/src/contact.ts`) & BE Contact Module (`apps/api/src/modules/contact/`):**
+    - [x] Define `CreateContactBodySchema`, `MarkContactReadBodySchema`, `ContactListQuerySchema`, and DTO types in `@tara/contracts` and register routes in `openApiRegistry`
+    - [x] Implement `POST /api/v1/public/contact` (`publicContactLimiter` + optional non-blocking Google Gmail SMTP alert via `MailProvider` with `Reply-To`, `DEC-046`) and Admin Inbox routes (`GET`, `GET /:id`, `PATCH /:id/read`, `DELETE /:id` with `requireAuth`, `csrfOriginCheck`, and `ownerId` scope)
+  - [x] **FE Contact Form & Admin Inbox UI (`apps/web`):**
+    - [x] Create `apps/web/app/composables/useContact.ts`, interactive `ContactSection.vue` on Public Portfolio, and `/admin/inbox.vue` (with unread counter badge in Admin Sidebar & MobileNav)
+    - [x] Verify end-to-end Slice 4: visitor submits contact form → appears unread in Admin Inbox → mark read/unread & delete work reliably
 
-- [ ] **3.7 Stage 3 Verification, Learning Notes & Handoff**
-  - [ ] Run `pnpm typecheck` (`@tara/contracts` + `apps/api` + `apps/web` `vue-tsc`) and `pnpm build` — zero errors
-  - [ ] Run full manual E2E walkthrough across Public Portfolio (Desktop + Mobile + Dark/Light `useColorMode` toggle) and Admin CMS (Login, CRUD all 6 sections, `DRAFT`/`PUBLISHED` isolation, `MemoryCache` invalidation, `PortfolioRevision` history, R2 image upload/replace/delete, Contact form → Inbox)
-  - [ ] Verify security checklist for Stage 3: `requireAuth` (`401`), `ownerId` scoping, zero `DRAFT` exposure on public APIs, `csrfOriginCheck` active, rate limiters (`429`) with `TRUST_PROXY`, secrets redacted in logs
-  - [ ] Record Stage 3 Vietnamese learning notes in `_learning/stage-3/` and update `_ai/tasks/stage-3.md`, `_ai/journey.md`, and `_ai/handoff.md`
+- [x] **3.7 Vertical Slice 5 — Personal Journal Showcase & Blog System (`journal` module + `/journal` & `/admin/journal`, `DEC-047`)**
+  - [x] **Prisma Schema, Migration & Seed (`apps/api/prisma/`):** Add `JOURNAL_COVER` to `MediaPurpose`, `JOURNAL_PROFILE` & `JOURNAL_POST` to `PortfolioEntityType`, and `JournalProfile` + `JournalPost` models (`ownerId`-scoped, UUID PKs, indexes); run migration and seed representative English `JournalProfile` (with 3–4 values + 3 horizon stages) and sample `PUBLISHED`/`DRAFT` `JournalPost` records in `seed.ts`
+  - [x] **Shared Journal Contracts (`packages/contracts/src/journal.ts`):** Define `JournalValueItemSchema`, `JournalHorizonNodeSchema`, `JournalProfileDtoSchema`, `UpdateJournalProfileBodySchema`, `JournalPostSummaryDtoSchema` (omitting `content`), `JournalPostDetailDtoSchema`, `CreateJournalPostBodySchema`, `UpdateJournalPostBodySchema`, and `PublicJournalResponseSchema`; re-export from `packages/contracts/src/index.ts`
+  - [x] **BE `journal` Module, Media Reference & OpenAPI (`apps/api/src/modules/journal/`):** Count `journalPost.coverImageId` in `media-attachment.ts` and `media.service.ts`; implement `MemoryCache`-backed `GET /api/v1/public/journal` (`isPublished` profile + `PUBLISHED` posts) and `GET /api/v1/public/journal/posts/:slug` (`404` on missing/`DRAFT`); implement Admin `GET / PUT /api/v1/admin/journal/profile` and CRUD `/api/v1/admin/journal/posts` (auto-computing `readingTimeMinutes`, setting `publishedAt` on first publish, recording `PortfolioRevision`, enforcing 3-phase R2 media discipline, and invalidating cache); mount in `routes/v1.ts` and register in `openApiRegistry`
+  - [x] **FE Composable, `SiteHeader` Route Link & Public `/journal` Pages (`apps/web`):** Create `composables/useJournal.ts`; extend `SiteHeader.vue` navigation to support page routes (`08 Journal` → `/journal` with active laser-pill state on `/journal/**`) alongside `/#anchor` links; build `pages/journal/index.vue` + `components/public/journal/*` (Identity & Values Bento cards, Future Direction prose + Interactive SVG/GSAP Horizon Trajectory HUD, and category-filterable Journal Articles feed) and `pages/journal/[slug].vue` (focused `.tara-prose` SSR article reader + SEO meta + `404` handling)
+  - [x] **FE 2-Tab Admin CMS (`/admin/journal`):** Add `Journal` to `useAdminNav.ts` (`Sidebar.vue` & `MobileNav.vue`); build `/admin/journal` with two tabs — Tab 1 `Personal Story & Horizon` (structured `UForm` for `JournalProfile`, value cards, and trajectory nodes) and Tab 2 `Journal Posts` (`FilterBar`, list rows, `StatusBadge`, `ImageUploadField` for `JOURNAL_COVER`, and `MarkdownEditor` post form)
+  - [x] Verify end-to-end Slice 5: Admin updates `JournalProfile` & creates/publishes/unpublishes `JournalPost` → `MemoryCache` invalidates immediately → `/journal` & `/journal/[slug]` SSR reflect `PUBLISHED` state while hiding `DRAFT` posts; R2 cover attach/replace/delete and `PortfolioRevision` history work cleanly
+
+- [x] **3.7.1 Admin CMS Structured YAML/JSON Import (`DEC-049`)**
+  - [x] Contracts: strict `*ImportItemSchema` + `BulkCreate*BodySchema` (max `PORTFOLIO_BULK_MAX_ITEMS` = 50, in-batch unique `name`/`slug`)
+  - [x] API: `create*InTx` helpers shared by single + `POST /admin/<entity>/bulk` (all-or-nothing, per-item revision, `409` per-item conflicts), `2mb` body limit on bulk routes only, `413` handling, OpenAPI
+  - [x] Web: `yaml` dependency, `utils/structured-import.ts`, `utils/portfolio-import.ts` (typed templates + hints), `components/admin/import/{Panel,Modal,Toggle,Button}.vue`; "Import YAML" on 5 list pages (one object → pre-filled create form, list → bulk create) and "Paste YAML" inside every form (incl. "Copy current data" in edit mode)
+  - [ ] Owner browser walkthrough of import flows (single create, single edit, bulk success, bulk with validation errors, bulk `409` against existing data)
+
+- [x] **3.7.2 Public Skills HUD polish & Core Stack (`DEC-050`)**
+  - [x] HUD: keycap row follows the active screen + custom scroll rail; 3s autoplay (pauses on hover/keyboard focus/off-screen/hidden tab/reduced motion, waits for long lists); larger glowing center screen; compact console with a clear gap; long skill lists auto-scroll with edge fades
+  - [x] `Skill.featured` (max 5, `409 FEATURED_LIMIT_REACHED`), Admin ⭐ toggle + `CORE STACK n/5` counter + form switch + YAML field
+  - [x] Public `PublicCoreStack` in the Hero and the Skills header strip; click → `#skills` + HUD focuses the category
+  - [ ] Owner: star up to 5 skills in `/admin/skills`, then check Hero/Skills visually (no featured skills existed when this was built)
+
+- [ ] **3.8 Stage 3 Verification, Learning Notes & Handoff** (automated parts done 2026-12-08; awaiting owner's manual UI walkthrough)
+  - [x] Run `pnpm typecheck` (`@tara/contracts` + `apps/api` + `apps/web` `vue-tsc`) and `pnpm build` — zero errors (build warnings only: deprecated `css.devSourcemap`, chunk size)
+  - [ ] Run full manual E2E walkthrough across Public Portfolio & Journal (Desktop + Mobile + Dark/Light `useColorMode` toggle, `/`, `/projects/[slug]`, `/journal`, `/journal/[slug]`) and Admin CMS (Login, CRUD all 6 portfolio sections, 2-tab `/admin/journal` CMS, `DRAFT`/`PUBLISHED` isolation, `MemoryCache` invalidation, `PortfolioRevision` history, R2 image upload/replace/delete, Contact form → Inbox)
+    - [x] API/SSR-level E2E script (42/42 checks): Journal post lifecycle (create DRAFT with R2 cover → publish → replace cover → unpublish → re-publish → delete), immediate `MemoryCache` invalidation, `/journal/[slug]` SSR `200`/`404`, `publishedAt` preserved on re-publish, `readingTimeMinutes`, duplicate slug `409`, `JOURNAL_POST` revisions, R2 old-object cleanup (`HEAD` → `404`), Admin profile/inbox reads
+    - [ ] Owner browser walkthrough (visual/responsive/theme + Admin UI forms)
+  - [x] Verify security checklist for Stage 3: `requireAuth` (`401` on 7 admin routes + forged cookie), `ownerId` scoping (code audit of every admin/public query), zero `DRAFT` exposure on public APIs (portfolio payload vs. admin DRAFT ids, `/public/journal`, `/public/journal/posts/:slug`, SSR), `csrfOriginCheck` on every admin mutation (`403` without/foreign Origin), rate limiters (`429` on 11th login, spoofed `X-Forwarded-For` ignored with `TRUST_PROXY=false`; trusted with `TRUST_PROXY=1`), secrets redacted in logs (cookie/authorization/password/apiKey/secret/smtpPass → `[REDACTED]`)
+  - [x] Record Stage 3 Vietnamese learning notes in `_learning/stage-3/` (`05-r2-media-upload-presigned-urls-and-orphan-cleanup.md`, `06-contact-form-inbox-and-async-mail-notification.md`, `07-journal-showcase-and-stage-3-verification.md`) and update `_ai/tasks/stage-3.md`, `_ai/journey.md`, and `_ai/handoff.md`

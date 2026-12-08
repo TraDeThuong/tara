@@ -1,7 +1,14 @@
 <script setup lang="ts">
-import type { ContentStatus, CreateSkillBody, SkillDto } from '@tara/contracts';
+import {
+  SKILL_FEATURED_MAX,
+  type ContentStatus,
+  type CreateSkillBody,
+  type SkillDto,
+  type SkillImportItem,
+} from '@tara/contracts';
 import type { SkillStatusFilter, SkillViewMode } from '~/components/admin/skills/FilterBar.vue';
 import { ApiClientError } from '~/types/api';
+import { skillImportConfig } from '~/utils/portfolio-import';
 
 /**
  * Skills CMS page — data loading, filtering and CRUD orchestration only.
@@ -83,8 +90,26 @@ const formError = ref<string | null>(null);
 
 function openCreateModal() {
   editingSkill.value = null;
+  importDraft.value = null;
   formError.value = null;
   modalOpen.value = true;
+}
+
+// --- Structured import (DEC-049) ---
+const importOpen = ref(false);
+const importDraft = ref<Partial<SkillImportItem> | null>(null);
+
+/** One pasted skill → open the create form pre-filled for review. */
+function handleImportApply(item: Partial<SkillImportItem>) {
+  editingSkill.value = null;
+  importDraft.value = item;
+  formError.value = null;
+  modalOpen.value = true;
+}
+
+async function handleImportCreated(count: number) {
+  await refresh();
+  toast.success(`${count} skill${count === 1 ? '' : 's'} created`, 'Saved as one batch with revision history.');
 }
 
 function openEditModal(skill: SkillDto) {
@@ -115,6 +140,30 @@ async function handleSubmit(body: CreateSkillBody) {
     }
   } finally {
     saving.value = false;
+  }
+}
+
+// --- Core Stack / Signature (DEC-050) ---
+const featuredCount = computed(() => (skills.value ?? []).filter((s) => s.featured).length);
+const featureFull = computed(() => featuredCount.value >= SKILL_FEATURED_MAX);
+const featureBusyId = ref<string | null>(null);
+/** Featured skills other than the one open in the form, for its lock state. */
+const featuredOthers = computed(
+  () => featuredCount.value - (editingSkill.value?.featured ? 1 : 0),
+);
+
+async function toggleFeatured(skill: SkillDto) {
+  if (featureBusyId.value) return;
+  featureBusyId.value = skill.id;
+  const next = !skill.featured;
+  try {
+    await portfolio.updateAdminSkill(skill.id, { featured: next });
+    await refresh();
+    toast.success(next ? 'Added to Core Stack' : 'Removed from Core Stack', `${skill.name}`);
+  } catch (err) {
+    toast.fromError(err, 'Action failed', 'Could not update Core Stack.');
+  } finally {
+    featureBusyId.value = null;
   }
 }
 
@@ -167,7 +216,22 @@ async function handleDelete(skill: SkillDto) {
       action-label="Add New Skill"
       :publish-ratio="counts.publishRatio"
       @action="openCreateModal"
-    />
+    >
+      <AdminImportButton @click="importOpen = true" />
+      <div
+        class="inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 font-mono text-[10.5px] backdrop-blur-md"
+        :class="
+          featureFull
+            ? 'border-amber-400/50 bg-amber-400/10 text-amber-600 dark:text-amber-400'
+            : 'border-(--glass-border)/80 bg-(--glass-bg)/60 text-(--ink-secondary)'
+        "
+        :title="`Core Stack: skills shown in the Hero and Skills header (max ${SKILL_FEATURED_MAX})`"
+      >
+        <UIcon name="i-lucide-star" class="h-3.5 w-3.5 fill-current text-amber-500" />
+        CORE STACK
+        <span class="font-semibold text-(--ink-primary)">{{ featuredCount }}/{{ SKILL_FEATURED_MAX }}</span>
+      </div>
+    </AdminPageHeader>
 
     <AdminSkillsFilterBar
       v-model:status="statusFilter"
@@ -216,8 +280,11 @@ async function handleDelete(skill: SkillDto) {
         :key="skill.id"
         :skill="skill"
         :busy="busyId === skill.id"
+        :feature-locked="featureFull && !skill.featured"
+        :feature-busy="featureBusyId === skill.id"
         :style="{ '--stagger': `${Math.min(idx * 35, 350)}ms` }"
         @toggle="toggleStatus(skill)"
+        @feature="toggleFeatured(skill)"
         @edit="openEditModal(skill)"
         @delete="handleDelete(skill)"
       />
@@ -231,7 +298,10 @@ async function handleDelete(skill: SkillDto) {
           :key="skill.id"
           :skill="skill"
           :busy="busyId === skill.id"
+          :feature-locked="featureFull && !skill.featured"
+          :feature-busy="featureBusyId === skill.id"
           @toggle="toggleStatus(skill)"
+          @feature="toggleFeatured(skill)"
           @edit="openEditModal(skill)"
           @delete="handleDelete(skill)"
         />
@@ -246,7 +316,17 @@ async function handleDelete(skill: SkillDto) {
       :default-sort-order="(skills?.length ?? 0) * 10"
       :saving="saving"
       :error="formError"
+      :draft="importDraft"
+      :featured-others="featuredOthers"
       @submit="handleSubmit"
+    />
+
+    <AdminImportModal
+      v-model:open="importOpen"
+      :config="skillImportConfig"
+      :bulk-create="portfolio.bulkCreateAdminSkills"
+      @apply="handleImportApply"
+      @created="handleImportCreated"
     />
   </div>
 </template>

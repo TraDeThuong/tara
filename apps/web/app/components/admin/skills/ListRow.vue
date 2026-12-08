@@ -4,10 +4,14 @@ import type { SkillDto } from '@tara/contracts';
 const props = defineProps<{
   skill: SkillDto;
   busy: boolean;
+  /** Core Stack is full and this skill is not in it. */
+  featureLocked: boolean;
+  featureBusy?: boolean;
 }>();
 
 const emit = defineEmits<{
   toggle: [];
+  feature: [];
   edit: [];
   delete: [];
 }>();
@@ -29,6 +33,7 @@ const isPublished = computed(() => props.skill.status === 'PUBLISHED');
       <div class="space-y-1">
         <div class="flex flex-wrap items-center gap-2">
           <span class="font-display text-base font-bold text-(--ink-primary)">{{ skill.name }}</span>
+          <UBadge v-if="skill.featured" color="warning" variant="soft" size="xs" icon="i-lucide-star">Core Stack</UBadge>
           <UBadge :color="meta.color" variant="soft" size="xs">{{ skill.proficiency }}</UBadge>
           <UBadge :color="isPublished ? 'success' : 'warning'" variant="subtle" size="xs">
             {{ skill.status }}
@@ -39,6 +44,12 @@ const isPublished = computed(() => props.skill.status === 'PUBLISHED');
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
+      <AdminSkillsFeatureStar
+        :featured="skill.featured"
+        :locked="featureLocked"
+        :busy="featureBusy"
+        @toggle="emit('feature')"
+      />
       <UButton
         size="xs"
         variant="soft"

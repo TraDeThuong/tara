@@ -5,8 +5,8 @@ TARA is a **Personal Portfolio & AI Career Platform** operated in V1 for a singl
 ## 1. Project Scope
 
 1. **Personal Portfolio & Admin CMS**
-   - Public portfolio showcasing personal profile, skills, work experience, projects (with optional YouTube/Vimeo video demo), education, certifications, and a contact form.
-   - Admin interface to manage all content (`DRAFT`/`PUBLISHED` workflow, contact inbox, Cloudflare R2 media uploads via Presigned URLs) without editing source code.
+   - Public portfolio showcasing personal profile, skills, work experience, projects (with optional YouTube/Vimeo video demo), education, certifications, a contact form, and a personal Journal Showcase & Blog (`/journal` & `/journal/[slug]`, `DEC-047`).
+   - Admin interface to manage all content (`DRAFT`/`PUBLISHED` workflow, 2-tab `/admin/journal` CMS, contact inbox, Cloudflare R2 media uploads via Presigned URLs) without editing source code.
 2. **AI Career Assistant**
    - Single primary LLM provider in V1 behind an `LLMProvider` abstraction to ingest Job Descriptions (paste, PDF upload, URL fetch), run deep evidence-mapped compatibility analysis, recommend skill growth, and generate/manage multi-version tailored CVs (form edit, live ATS preview, Print-to-PDF & Markdown export) without mutating the base profile.
 

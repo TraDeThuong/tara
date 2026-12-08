@@ -3,7 +3,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import gsap from 'gsap';
 import type { EducationDto } from '@tara/contracts';
 import type { TimelineItemStyle } from '~/components/ui/TimelineItem.vue';
-import { formatDateRange } from '~/utils/format';
+import { formatDateRange, getInitials } from '~/utils/format';
 
 const props = withDefaults(
   defineProps<{
@@ -49,6 +49,8 @@ watch(
 const formattedOrder = computed(() =>
   String(props.item.sortOrder).padStart(2, '0')
 );
+
+const institutionInitials = computed(() => getInitials(props.item.institution));
 
 const metaItems = computed(() =>
   [props.item.institution, props.item.fieldOfStudy].filter(Boolean)
@@ -332,7 +334,24 @@ onUnmounted(() => {
       </div>
 
       <!-- HEADER: Degree (Scramble Effect) & Institution Metadata -->
-      <div class="relative z-10 mt-3.5">
+      <div class="relative z-10 mt-3.5 flex items-start gap-3.5">
+        <!-- Institution logo (EDUCATION_LOGO) or monogram fallback -->
+        <div
+          class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-(--ink-muted)/15 bg-white/90 dark:bg-white/95"
+        >
+          <img
+            v-if="item.logo"
+            :src="item.logo.publicUrl"
+            :alt="`${item.institution} logo`"
+            loading="lazy"
+            class="h-full w-full object-contain p-1.5"
+          />
+          <span v-else class="font-mono text-sm font-bold text-slate-500">
+            {{ institutionInitials }}
+          </span>
+        </div>
+
+        <div class="min-w-0 flex-1">
         <h3
           class="font-mono text-base sm:text-lg font-bold tracking-tight text-(--ink-primary) group-hover:text-(--accent-primary) transition-colors duration-200"
         >
@@ -359,6 +378,7 @@ onUnmounted(() => {
               //
             </span>
           </template>
+        </div>
         </div>
       </div>
 

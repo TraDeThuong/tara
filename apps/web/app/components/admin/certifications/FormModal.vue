@@ -3,9 +3,11 @@ import {
   ContentStatusValues,
   CreateCertificationBodySchema,
   type CertificationDto,
+  type CertificationImportItem,
   type CreateCertificationBody,
 } from '@tara/contracts';
 import { formatMonthYear, toDateInputValue, toIsoDateOrNull } from '~/utils/format';
+import { certificationImportConfig } from '~/utils/portfolio-import';
 
 const props = defineProps<{
   /** Entry being edited; `null` means create mode. */
@@ -13,6 +15,8 @@ const props = defineProps<{
   defaultSortOrder: number;
   saving: boolean;
   error: string | null;
+  /** Structured-import values applied on top of the create-mode defaults. */
+  draft?: Partial<CertificationImportItem> | null;
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -64,7 +68,23 @@ watch(open, (isOpen) => {
   imagePreviewUrl.value = item?.image?.publicUrl ?? null;
   uploadError.value = null;
   imageFieldRef.value?.resetPending();
+  importOpen.value = false;
+  if (!item && props.draft) applyImport(props.draft);
 });
+
+// Structured import (DEC-049): paste YAML/JSON to replace the matching fields.
+const importOpen = ref(false);
+const importCurrent = computed(() =>
+  props.item ? certificationImportConfig.fromSource(state) : null,
+);
+
+function applyImport(imported: Partial<CertificationImportItem>) {
+  const { issueDate, expiryDate, ...rest } = imported;
+  Object.assign(state, rest);
+  if (issueDate !== undefined) state.issueDate = toIsoDateOrNull(issueDate) ?? '';
+  if (expiryDate !== undefined) state.expiryDate = toIsoDateOrNull(expiryDate);
+  importOpen.value = false;
+}
 
 const issueDateInput = computed({
   get: () => toDateInputValue(state.issueDate),
@@ -182,18 +202,30 @@ async function handleSubmit() {
             </div>
           </div>
 
-          <UButton
-            icon="i-lucide-x"
-            color="neutral"
-            variant="ghost"
-            size="sm"
-            aria-label="Close modal"
-            @click="open = false"
+          <div class="flex items-center gap-2">
+            <AdminImportToggle v-model="importOpen" />
+            <UButton
+              icon="i-lucide-x"
+              color="neutral"
+              variant="ghost"
+              size="sm"
+              aria-label="Close modal"
+              @click="open = false"
+            />
+          </div>
+        </div>
+
+        <div v-if="importOpen" class="flex-1 overflow-y-auto p-6">
+          <AdminImportPanel
+            :config="certificationImportConfig"
+            :current="importCurrent"
+            @apply="applyImport"
+            @cancel="importOpen = false"
           />
         </div>
 
         <!-- Split Workspace: Form Editor (Left) + Live Credential Preview (Right) -->
-        <div class="grid flex-1 overflow-y-auto lg:grid-cols-12">
+        <div v-show="!importOpen" class="grid flex-1 overflow-y-auto lg:grid-cols-12">
           <!-- LEFT COLUMN: Structured Form -->
           <UForm
             id="certification-form"
@@ -459,6 +491,7 @@ async function handleSubmit() {
 
         <!-- Sticky Action Footer -->
         <div
+          v-show="!importOpen"
           class="flex items-center justify-between border-t border-default bg-elevated/80 px-6 py-3.5 backdrop-blur-md"
         >
           <span class="hidden text-xs text-muted sm:inline">

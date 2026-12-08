@@ -107,7 +107,8 @@ apps/web/app/
 │   ├── useAuth.ts               # Admin auth state + changePassword (Stage 3.1)
 │   ├── usePortfolio.ts          # Public & Admin Portfolio APIs (Stage 3.3/3.4)
 │   ├── useMediaUpload.ts        # R2 Presigned Upload-on-Save (Stage 3.5)
-│   ├── useContact.ts            # Public contact & Admin inbox (Stage 3.6 — planned)
+│   ├── useContact.ts            # Public contact & Admin inbox (Stage 3.6)
+│   ├── useJournal.ts            # Public /journal & Admin 2-tab Journal CMS (Stage 3.7 — planned)
 │   ├── useAdminNav.ts           # Single nav source for admin Sidebar + MobileNav
 │   ├── useContentFilters.ts     # Client-side status / rail / search filtering for admin lists
 │   ├── useAppToast.ts           # Global toast queue (tones, auto-dismiss, ApiClientError mapping)
@@ -196,10 +197,11 @@ During **Stage 3**, all sections launch cleanly on the **Phase 1 Unified Baselin
 | Surface | Phase 1 (Unified Baseline) | Phase 2 (Owner-Directed Deep-Dive) |
 | :--- | :--- | :--- |
 | **Public Hero & Nav** | Clean split/centered Hero + `CrystalOrbScene` 3D orb + sticky glass nav + `ThemeToggle` | Custom Hero composition, interactive HUD telemetry, bespoke 3D focal behavior |
-| **Public Skills** | Category-grouped `GlassCard` panels with `CORE` / `PROFICIENT` / `EXPLORING` `SkillChip`s | Custom proficiency visualization (e.g., orbital/radar/matrix layout) |
-| **Public Experience** | Clean vertical timeline with holographic node markers & expandable tech tags | Custom interactive timeline / role showcase |
+| **Public Skills** | Category-grouped `GlassCard` panels with `CORE` / `PROFICIENT` / `EXPLORING` `SkillChip`s | **Done (2026-12-08):** 3D CSS3D HUD ring (`HudStage`, `HudScreen`, `HudControlConsole` with active-key follow, custom scroll rail, 3s autoplay, long-list auto-scroll) + `CoreStack` (`Skill.featured`, max 5) in Hero & Skills header (`DEC-050`) |
+| **Public Experience** | Clean vertical timeline with holographic node markers & expandable tech tags | **Done (2026-12-08):** Interactive GSAP vertical timeline with scroll-linked spine energy beam, diamond node markers, and 3D tilt cards (`ExperienceTimelineItem.vue`) |
 | **Public Projects & Detail** | Featured spotlight + 3-column glass grid + `/projects/[slug]` Markdown, gallery & conditional video | **Done (2026-12-08):** HUD orbit ring (left, cards on the ring, focus slot at 3 o'clock, gear-style counter-rotating GSAP rings, half-ring "D" + ▲/▼ above 8 projects) + full detail screen (right); 10s auto-cycle paused while hovering the panel |
-| **Public Education, Certs & Contact** | Clean 2-column Education/Certs glass cards + validated Contact form | Custom credential showcase & interactive contact card |
-| **Admin CMS (`/admin/**`)** | Clean `@nuxt/ui` v4 workspace inside `layouts/admin.vue` themed to Crystal/Cosmic tokens | Custom-designed Admin dashboard, visual editors, and Career AI Workspace layouts |
+| **Public Education, Certs & Contact** | Clean 2-column Education/Certs glass cards + validated Contact form | **Done (2026-12-08):** Holographic `EducationDisplayCase.vue` with projector pedestal, university logo (`DEC-045`), and hover callout wires; Certifications `DetailScreen.vue` + stacked `FolderCard.vue` tablist + Lightbox; interactive Contact form inside reusable `UiHoloConsole` + `UiHoloPedestal` (Three.js metallic pedestal + volumetric beam); end-of-home `JournalCta.vue` in `SiteFooter.vue` |
+| **Public Journal (`/journal` & `/journal/[slug]`)** | Bento core-value cards + Interactive SVG/GSAP Horizon Trajectory HUD + `.tara-prose` article feed & reader (`DEC-047`, Step `3.7`) | Iterative visual refinements on the Horizon Trajectory HUD & article cards |
+| **Admin CMS (`/admin/**`)** | Clean `@nuxt/ui` v4 workspace inside `layouts/admin.vue` themed to Crystal/Cosmic tokens (incl. 2-tab `/admin/journal`) | Custom-designed Admin dashboard, visual editors, and Career AI Workspace layouts |
 
-**Progress (2026-12-07):** Phase 2 has started on **Public Hero & Nav** (`SiteHeader` laser-pill nav, `AmbientBackdrop`, split `Hero*` components with avatar/orb `HeroVisual`) and on the **Admin CMS** (per-entity list/card/stats components, shared `FilterBar`, `MobileNav`, `LampBar` topbar, global System Feedback). Other public sections remain on the Phase 1 baseline.
+**Progress (2026-12-08):** Phase 2 redesigns are complete across all primary Public Portfolio sections (`SiteHeader`, `AmbientBackdrop`, `Hero*`, `Skills` 3D HUD + `CoreStack`, `ExperienceTimelineItem`, `Projects` orbit HUD + `DetailPanel`, `EducationDisplayCase`, `Certifications` `DetailScreen`/`FolderCard`, `ContactSection` on `UiHoloConsole`/`UiHoloPedestal`, `JournalCta`, `PublicScrollStage`), `/journal`, and the Admin CMS (per-entity list/card/stats components, shared `FilterBar`, `MobileNav`, `LampBar` topbar, global System Feedback, and YAML/JSON import).

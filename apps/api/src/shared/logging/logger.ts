@@ -16,6 +16,9 @@ const REDACT_PATHS = [
   '*.tokenHash',
   '*.apiKey',
   '*.secret',
+  '*.appPassword',
+  '*.smtpPass',
+  '*.pass',
 ];
 
 export const logger = pino({

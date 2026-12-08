@@ -8,6 +8,12 @@ const props = defineProps<{
 
 const activeFilter = ref<SkillTierFilterValue>('ALL');
 
+// A Core Stack click targets a category the tier filter may hide: show all tiers.
+const spotlight = useSkillSpotlight();
+watch(spotlight.request, (request) => {
+  if (request) activeFilter.value = 'ALL';
+});
+
 const filteredSkills = computed(() => {
   if (activeFilter.value === 'ALL') {
     return props.skills;
@@ -43,7 +49,10 @@ const groupedSkills = computed(() => {
     />
 
     <div v-if="skills.length > 0" class="space-y-3">
-      <PublicSkillTierFilter v-model="activeFilter" data-reveal />
+      <div class="flex items-center justify-between gap-4" data-reveal>
+        <PublicSkillTierFilter v-model="activeFilter" />
+        <PublicCoreStack :skills="skills" variant="strip" class="hidden min-w-0 lg:inline-flex" />
+      </div>
 
       <PublicSkillsHudStage
         v-if="groupedSkills.length > 0"

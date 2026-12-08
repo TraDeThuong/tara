@@ -18,6 +18,8 @@ export const MediaPurposeValues = [
   'PROJECT_GALLERY',
   'VIDEO_THUMBNAIL',
   'CERTIFICATION_IMAGE',
+  'EDUCATION_LOGO',
+  'JOURNAL_COVER',
 ] as const;
 export const MediaPurposeSchema = z.enum(MediaPurposeValues);
 export type MediaPurpose = z.infer<typeof MediaPurposeSchema>;
@@ -61,6 +63,8 @@ export const PortfolioEntityTypeValues = [
   'PROJECT',
   'EDUCATION',
   'CERTIFICATION',
+  'JOURNAL_PROFILE',
+  'JOURNAL_POST',
 ] as const;
 export const PortfolioEntityTypeSchema = z.enum(PortfolioEntityTypeValues);
 export type PortfolioEntityType = z.infer<typeof PortfolioEntityTypeSchema>;

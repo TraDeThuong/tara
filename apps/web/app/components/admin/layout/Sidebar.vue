@@ -219,26 +219,38 @@ async function handleLogout() {
               />
 
               <div class="flex items-center gap-3">
-                <svg
-                  class="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:scale-110"
-                  :class="item.active ? 'text-(--accent-primary) drop-shadow-[0_0_6px_var(--accent-glow)]' : 'text-(--ink-muted) group-hover:text-(--ink-primary)'"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path :d="item.icon" />
-                </svg>
+                <span class="relative inline-flex shrink-0">
+                  <svg
+                    class="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:scale-110"
+                    :class="item.active ? 'text-(--accent-primary) drop-shadow-[0_0_6px_var(--accent-glow)]' : 'text-(--ink-muted) group-hover:text-(--ink-primary)'"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path :d="item.icon" />
+                  </svg>
+                  <span
+                    v-if="isCollapsed && item.count && item.count > 0"
+                    class="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.85)]"
+                  />
+                </span>
 
                 <span v-if="!isCollapsed" class="truncate tracking-wide">
                   {{ item.label }}
                 </span>
               </div>
 
-              <!-- Active Node Pulse -->
-              <span v-if="!isCollapsed" class="flex h-2 w-2 items-center justify-center">
+              <!-- Unread Counter Pill or Active Node Pulse -->
+              <span
+                v-if="!isCollapsed && item.count && item.count > 0"
+                class="inline-flex min-w-5 items-center justify-center rounded-full border border-(--glass-border-accent) bg-(--accent-primary)/15 px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-(--accent-primary)"
+              >
+                {{ item.count > 99 ? '99+' : item.count }}
+              </span>
+              <span v-else-if="!isCollapsed" class="flex h-2 w-2 items-center justify-center">
                 <span class="h-1.5 w-1.5 rounded-full bg-(--accent-primary) shadow-[0_0_8px_var(--accent-primary)]" />
               </span>
             </NuxtLink>
@@ -268,7 +280,7 @@ async function handleLogout() {
 
               <span
                 v-if="!isCollapsed"
-                class="rounded border border-(--glass-border) bg-slate-950/40 px-1.5 py-0.5 font-mono text-[9px] tracking-wider text-(--ink-muted)"
+                class="rounded border border-(--glass-border) bg-(--surface-subtle)/70 px-1.5 py-0.5 font-mono text-[9px] tracking-wider text-(--ink-muted)"
               >
                 v{{ item.badge }}
               </span>
@@ -284,7 +296,7 @@ async function handleLogout() {
           v-if="user"
           to="/admin/account"
           aria-label="Account & Security"
-          class="relative block overflow-hidden rounded-xl border bg-slate-950/45 transition-all hover:border-(--glass-border-accent)"
+          class="relative block overflow-hidden rounded-xl border bg-(--surface-subtle)/70 transition-all hover:border-(--glass-border-accent)"
           :class="[
             isCollapsed ? 'flex justify-center p-2' : 'p-2.5',
             isAccountActive ? 'border-(--glass-border-accent) shadow-[inset_0_0_18px_-4px_var(--accent-glow)]' : 'border-(--glass-border)',
@@ -296,22 +308,31 @@ async function handleLogout() {
             class="relative flex h-8 w-8 items-center justify-center rounded-lg border border-(--glass-border-accent) bg-(--accent-primary)/15 font-display text-xs font-bold text-(--accent-primary)"
           >
             {{ user.name?.charAt(0).toUpperCase() || 'A' }}
-            <span class="absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full border border-slate-950 bg-emerald-400" />
+            <span class="absolute -right-0.5 -bottom-0.5 h-2 w-2 rounded-full border border-(--surface-subtle) bg-(--status-success)" />
           </div>
 
-          <div v-else>
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2 truncate">
-                <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]" />
+          <div v-else class="flex items-center gap-2.5">
+            <div
+              class="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-(--glass-border-accent) bg-(--accent-primary)/12 font-display text-sm font-bold text-(--accent-primary)"
+            >
+              {{ user.name?.charAt(0).toUpperCase() || 'A' }}
+              <span class="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-(--surface-subtle) bg-(--status-success)" />
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5">
                 <p class="truncate font-display text-xs font-bold text-(--ink-primary)">
                   {{ user.name }}
                 </p>
+                <span
+                  class="shrink-0 rounded border border-(--glass-border-accent) bg-(--accent-primary)/10 px-1.5 py-px font-mono text-[9px] font-semibold tracking-wider text-(--accent-primary) uppercase"
+                >
+                  {{ user.role }}
+                </span>
               </div>
-              <UiStatusBadge :label="user.role" tone="accent" />
+              <p class="mt-0.5 truncate font-mono text-[10px] text-(--ink-muted)">
+                {{ user.email }}
+              </p>
             </div>
-            <p class="mt-1 truncate pl-3.5 font-mono text-[10px] text-(--ink-muted)">
-              {{ user.email }}
-            </p>
           </div>
         </NuxtLink>
 

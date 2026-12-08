@@ -1,4 +1,9 @@
 import {
+  BulkCreateCertificationsBodySchema,
+  BulkCreateEducationBodySchema,
+  BulkCreateProjectsBodySchema,
+  BulkCreateSkillsBodySchema,
+  BulkCreateWorkExperiencesBodySchema,
   CreateCertificationBodySchema,
   CreateEducationBodySchema,
   CreateProjectBodySchema,
@@ -11,7 +16,13 @@ import {
   UpdateProjectBodySchema,
   UpdateSkillBodySchema,
   UpdateWorkExperienceBodySchema,
+  SKILL_FEATURED_MAX,
   UuidParamSchema,
+  type BulkCreateCertificationsBody,
+  type BulkCreateEducationBody,
+  type BulkCreateProjectsBody,
+  type BulkCreateSkillsBody,
+  type BulkCreateWorkExperiencesBody,
   type CertificationDto,
   type CreateCertificationBody,
   type CreateEducationBody,
@@ -50,6 +61,7 @@ import {
 import { invalidatePublicPortfolioCache } from './portfolio.cache.js';
 import {
   CERTIFICATION_WITH_IMAGE_INCLUDE,
+  EDUCATION_WITH_LOGO_INCLUDE,
   mapCertificationDto,
   mapEducationDto,
   mapProfileDto,
@@ -130,13 +142,276 @@ function buildProjectMediaRequirements(input: {
   return requirements;
 }
 
+/**
+ * Fail a bulk import with a per-item 409 when a DB-unique value already exists
+ * (in-batch duplicates are already rejected by the contract schema).
+ */
+function assertNoExistingUniqueValues<K extends string>(
+  items: Array<Record<K, string>>,
+  field: K,
+  existingValues: string[],
+  entityLabel: string,
+): void {
+  if (existingValues.length === 0) {
+    return;
+  }
+  const existing = new Set(existingValues);
+  const details = items.flatMap((item, index) =>
+    existing.has(item[field])
+      ? [
+          {
+            location: 'body' as const,
+            path: `items.${index}.${field}`,
+            message: `${entityLabel} with ${field} "${item[field]}" already exists.`,
+          },
+        ]
+      : [],
+  );
+  throw AppError.conflict(
+    'CONFLICT',
+    `${details.length} item(s) conflict with existing records. Nothing was saved.`,
+    details,
+  );
+}
+
+/**
+ * Enforce the Signature / Core Stack limit (DEC-050): at most `SKILL_FEATURED_MAX`
+ * featured skills per owner, counting DRAFT ones too so the Admin counter matches.
+ */
+async function assertFeaturedSkillCapacity(
+  tx: Prisma.TransactionClient,
+  ownerId: string,
+  adding: number,
+): Promise<void> {
+  if (adding <= 0) return;
+  const current = await tx.skill.count({ where: { ownerId, featured: true } });
+  if (current + adding > SKILL_FEATURED_MAX) {
+    throw AppError.conflict(
+      'FEATURED_LIMIT_REACHED',
+      `At most ${SKILL_FEATURED_MAX} skills can be featured (currently ${current}). Unfeature one first.`,
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Entity creation inside a transaction — shared by single and bulk create routes.
+// Each call writes the row and its `CREATED` PortfolioRevision.
+// ---------------------------------------------------------------------------
+
+async function createSkillInTx(
+  tx: Prisma.TransactionClient,
+  ownerId: string,
+  body: CreateSkillBody,
+): Promise<SkillDto> {
+  const created = await tx.skill.create({
+    data: {
+      ownerId,
+      name: body.name,
+      category: body.category,
+      proficiency: body.proficiency,
+      status: body.status,
+      sortOrder: body.sortOrder,
+      featured: body.featured,
+    },
+  });
+
+  const afterDto = mapSkillDto(created);
+  await recordPortfolioRevision(tx, {
+    ownerId,
+    entityType: 'SKILL',
+    entityId: created.id,
+    action: 'CREATED',
+    summary: `Created skill "${created.name}"`,
+    beforeJson: null,
+    afterJson: afterDto,
+  });
+  return afterDto;
+}
+
+async function createWorkExperienceInTx(
+  tx: Prisma.TransactionClient,
+  ownerId: string,
+  body: CreateWorkExperienceBody,
+): Promise<WorkExperienceDto> {
+  const created = await tx.workExperience.create({
+    data: {
+      ownerId,
+      company: body.company,
+      role: body.role,
+      location: body.location ?? null,
+      workMode: body.workMode ?? null,
+      startDate: new Date(body.startDate),
+      endDate: body.isCurrent ? null : body.endDate ? new Date(body.endDate) : null,
+      isCurrent: body.isCurrent,
+      summary: body.summary,
+      achievements: body.achievements,
+      techStack: body.techStack,
+      status: body.status,
+      sortOrder: body.sortOrder,
+    },
+  });
+
+  const afterDto = mapWorkExperienceDto(created);
+  await recordPortfolioRevision(tx, {
+    ownerId,
+    entityType: 'WORK_EXPERIENCE',
+    entityId: created.id,
+    action: 'CREATED',
+    summary: `Created work experience "${created.role} at ${created.company}"`,
+    beforeJson: null,
+    afterJson: afterDto,
+  });
+  return afterDto;
+}
+
+async function createProjectInTx(
+  tx: Prisma.TransactionClient,
+  ownerId: string,
+  body: CreateProjectBody,
+): Promise<{ dto: ProjectDto; removedStorageKeys: string[] }> {
+  const created = await tx.project.create({
+    data: {
+      ownerId,
+      title: body.title,
+      slug: body.slug,
+      summary: body.summary,
+      description: body.description,
+      role: body.role ?? null,
+      techStack: body.techStack,
+      repoUrl: body.repoUrl ?? null,
+      liveUrl: body.liveUrl ?? null,
+      videoUrl: body.videoUrl ?? null,
+      thumbnailId: body.thumbnailId ?? null,
+      videoThumbnailId: body.videoThumbnailId ?? null,
+      featured: body.featured,
+      status: body.status,
+      sortOrder: body.sortOrder,
+      ...(body.gallery && body.gallery.length > 0
+        ? {
+            gallery: {
+              create: body.gallery.map((item) => ({
+                mediaAssetId: item.mediaAssetId,
+                caption: item.caption ?? null,
+                sortOrder: item.sortOrder,
+              })),
+            },
+          }
+        : {}),
+    },
+    include: PROJECT_WITH_MEDIA_INCLUDE,
+  });
+
+  const attachIds = [
+    created.thumbnailId,
+    created.videoThumbnailId,
+    ...created.gallery.map((item) => item.mediaAssetId),
+  ];
+  const removedStorageKeys = await finalizeMediaAttachmentsInTx(tx, ownerId, { attachIds });
+
+  const afterDto = mapProjectDto(created);
+  await recordPortfolioRevision(tx, {
+    ownerId,
+    entityType: 'PROJECT',
+    entityId: created.id,
+    action: 'CREATED',
+    summary: `Created project "${created.title}"`,
+    beforeJson: null,
+    afterJson: afterDto,
+  });
+  return { dto: afterDto, removedStorageKeys };
+}
+
+async function createEducationInTx(
+  tx: Prisma.TransactionClient,
+  ownerId: string,
+  body: CreateEducationBody,
+): Promise<{ dto: EducationDto; removedStorageKeys: string[] }> {
+  const created = await tx.education.create({
+    data: {
+      ownerId,
+      institution: body.institution,
+      degree: body.degree,
+      fieldOfStudy: body.fieldOfStudy ?? null,
+      startDate: new Date(body.startDate),
+      endDate: body.isCurrent ? null : body.endDate ? new Date(body.endDate) : null,
+      isCurrent: body.isCurrent,
+      highlights: body.highlights,
+      logoId: body.logoId ?? null,
+      status: body.status,
+      sortOrder: body.sortOrder,
+    },
+    include: EDUCATION_WITH_LOGO_INCLUDE,
+  });
+
+  const removedStorageKeys = await finalizeMediaAttachmentsInTx(tx, ownerId, {
+    attachIds: [created.logoId],
+  });
+
+  const afterDto = mapEducationDto(created);
+  await recordPortfolioRevision(tx, {
+    ownerId,
+    entityType: 'EDUCATION',
+    entityId: created.id,
+    action: 'CREATED',
+    summary: `Created education "${created.degree} at ${created.institution}"`,
+    beforeJson: null,
+    afterJson: afterDto,
+  });
+  return { dto: afterDto, removedStorageKeys };
+}
+
+async function createCertificationInTx(
+  tx: Prisma.TransactionClient,
+  ownerId: string,
+  body: CreateCertificationBody,
+): Promise<{ dto: CertificationDto; removedStorageKeys: string[] }> {
+  const created = await tx.certification.create({
+    data: {
+      ownerId,
+      name: body.name,
+      issuer: body.issuer,
+      issueDate: new Date(body.issueDate),
+      expiryDate: body.expiryDate ? new Date(body.expiryDate) : null,
+      credentialId: body.credentialId ?? null,
+      credentialUrl: body.credentialUrl ?? null,
+      imageId: body.imageId ?? null,
+      status: body.status,
+      sortOrder: body.sortOrder,
+    },
+    include: CERTIFICATION_WITH_IMAGE_INCLUDE,
+  });
+
+  const removedStorageKeys = await finalizeMediaAttachmentsInTx(tx, ownerId, {
+    attachIds: [created.imageId],
+  });
+
+  const afterDto = mapCertificationDto(created);
+  await recordPortfolioRevision(tx, {
+    ownerId,
+    entityType: 'CERTIFICATION',
+    entityId: created.id,
+    action: 'CREATED',
+    summary: `Created certification "${created.name}"`,
+    beforeJson: null,
+    afterJson: afterDto,
+  });
+  return { dto: afterDto, removedStorageKeys };
+}
+
+/**
+ * Bulk imports write up to `PORTFOLIO_BULK_MAX_ITEMS` rows plus one revision each in a
+ * single all-or-nothing transaction, which can outlast Prisma's 5s interactive default.
+ */
+const BULK_TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 30_000 } as const;
+
 async function runPortfolioMutation<T>(
   ownerId: string,
   fn: (
     tx: Prisma.TransactionClient,
   ) => Promise<{ result: T; removedStorageKeys?: string[] }>,
+  options?: { maxWait?: number; timeout?: number },
 ): Promise<T> {
-  const { result, removedStorageKeys = [] } = await prisma.$transaction(fn);
+  const { result, removedStorageKeys = [] } = await prisma.$transaction(fn, options);
   await cleanupRemovedMediaObjectsAfterCommit(removedStorageKeys);
   invalidatePublicPortfolioCache(ownerId);
   return result;
@@ -276,32 +551,46 @@ adminPortfolioRouter.post(
     const body = req.validated!.body as CreateSkillBody;
 
     const dto = await runPortfolioMutation(ownerId, async (tx) => {
-      const created = await tx.skill.create({
-        data: {
-          ownerId,
-          name: body.name,
-          category: body.category,
-          proficiency: body.proficiency,
-          status: body.status,
-          sortOrder: body.sortOrder,
-        },
-      });
-
-      const afterDto = mapSkillDto(created);
-      await recordPortfolioRevision(tx, {
-        ownerId,
-        entityType: 'SKILL',
-        entityId: created.id,
-        action: 'CREATED',
-        summary: `Created skill "${created.name}"`,
-        beforeJson: null,
-        afterJson: afterDto,
-      });
-
-      return { result: afterDto };
+      await assertFeaturedSkillCapacity(tx, ownerId, body.featured ? 1 : 0);
+      return { result: await createSkillInTx(tx, ownerId, body) };
     });
 
     sendSuccess<SkillDto>(res, dto, 201);
+  },
+);
+
+adminPortfolioRouter.post(
+  '/skills/bulk',
+  csrfOriginCheck,
+  validateRequest({ body: BulkCreateSkillsBodySchema }),
+  async (req, res) => {
+    const ownerId = req.auth!.ownerId;
+    const { items } = req.validated!.body as BulkCreateSkillsBody;
+
+    const dtos = await runPortfolioMutation(
+      ownerId,
+      async (tx) => {
+        const existing = await tx.skill.findMany({
+          where: { ownerId, name: { in: items.map((item) => item.name) } },
+          select: { name: true },
+        });
+        assertNoExistingUniqueValues(items, 'name', existing.map((row) => row.name), 'Skill');
+        await assertFeaturedSkillCapacity(
+          tx,
+          ownerId,
+          items.filter((item) => item.featured).length,
+        );
+
+        const result: SkillDto[] = [];
+        for (const item of items) {
+          result.push(await createSkillInTx(tx, ownerId, item));
+        }
+        return { result };
+      },
+      BULK_TRANSACTION_OPTIONS,
+    );
+
+    sendSuccess<SkillDto[]>(res, dtos, 201);
   },
 );
 
@@ -320,6 +609,10 @@ adminPortfolioRouter.patch(
         throw AppError.notFound('NOT_FOUND', 'Skill not found.');
       }
 
+      if (body.featured === true && !existing.featured) {
+        await assertFeaturedSkillCapacity(tx, ownerId, 1);
+      }
+
       const beforeDto = mapSkillDto(existing);
       const updated = await tx.skill.update({
         where: { id: existing.id },
@@ -329,6 +622,7 @@ adminPortfolioRouter.patch(
           ...(body.proficiency !== undefined ? { proficiency: body.proficiency } : {}),
           ...(body.status !== undefined ? { status: body.status } : {}),
           ...(body.sortOrder !== undefined ? { sortOrder: body.sortOrder } : {}),
+          ...(body.featured !== undefined ? { featured: body.featured } : {}),
         },
       });
 
@@ -405,40 +699,35 @@ adminPortfolioRouter.post(
     const ownerId = req.auth!.ownerId;
     const body = req.validated!.body as CreateWorkExperienceBody;
 
-    const dto = await runPortfolioMutation(ownerId, async (tx) => {
-      const created = await tx.workExperience.create({
-        data: {
-          ownerId,
-          company: body.company,
-          role: body.role,
-          location: body.location ?? null,
-          workMode: body.workMode ?? null,
-          startDate: new Date(body.startDate),
-          endDate: body.isCurrent ? null : body.endDate ? new Date(body.endDate) : null,
-          isCurrent: body.isCurrent,
-          summary: body.summary,
-          achievements: body.achievements,
-          techStack: body.techStack,
-          status: body.status,
-          sortOrder: body.sortOrder,
-        },
-      });
-
-      const afterDto = mapWorkExperienceDto(created);
-      await recordPortfolioRevision(tx, {
-        ownerId,
-        entityType: 'WORK_EXPERIENCE',
-        entityId: created.id,
-        action: 'CREATED',
-        summary: `Created work experience "${created.role} at ${created.company}"`,
-        beforeJson: null,
-        afterJson: afterDto,
-      });
-
-      return { result: afterDto };
-    });
+    const dto = await runPortfolioMutation(ownerId, async (tx) => ({
+      result: await createWorkExperienceInTx(tx, ownerId, body),
+    }));
 
     sendSuccess<WorkExperienceDto>(res, dto, 201);
+  },
+);
+
+adminPortfolioRouter.post(
+  '/experiences/bulk',
+  csrfOriginCheck,
+  validateRequest({ body: BulkCreateWorkExperiencesBodySchema }),
+  async (req, res) => {
+    const ownerId = req.auth!.ownerId;
+    const { items } = req.validated!.body as BulkCreateWorkExperiencesBody;
+
+    const dtos = await runPortfolioMutation(
+      ownerId,
+      async (tx) => {
+        const result: WorkExperienceDto[] = [];
+        for (const item of items) {
+          result.push(await createWorkExperienceInTx(tx, ownerId, item));
+        }
+        return { result };
+      },
+      BULK_TRANSACTION_OPTIONS,
+    );
+
+    sendSuccess<WorkExperienceDto[]>(res, dtos, 201);
   },
 );
 
@@ -585,63 +874,42 @@ adminPortfolioRouter.post(
     await verifyMediaAssetsBeforeTx(ownerId, buildProjectMediaRequirements(body));
 
     const dto = await runPortfolioMutation(ownerId, async (tx) => {
-      const created = await tx.project.create({
-        data: {
-          ownerId,
-          title: body.title,
-          slug: body.slug,
-          summary: body.summary,
-          description: body.description,
-          role: body.role ?? null,
-          techStack: body.techStack,
-          repoUrl: body.repoUrl ?? null,
-          liveUrl: body.liveUrl ?? null,
-          videoUrl: body.videoUrl ?? null,
-          thumbnailId: body.thumbnailId ?? null,
-          videoThumbnailId: body.videoThumbnailId ?? null,
-          featured: body.featured,
-          status: body.status,
-          sortOrder: body.sortOrder,
-          ...(body.gallery && body.gallery.length > 0
-            ? {
-                gallery: {
-                  create: body.gallery.map((item) => ({
-                    mediaAssetId: item.mediaAssetId,
-                    caption: item.caption ?? null,
-                    sortOrder: item.sortOrder,
-                  })),
-                },
-              }
-            : {}),
-        },
-        include: PROJECT_WITH_MEDIA_INCLUDE,
-      });
-
-      const attachIds = [
-        created.thumbnailId,
-        created.videoThumbnailId,
-        ...created.gallery.map((item) => item.mediaAssetId),
-      ];
-
-      const removedStorageKeys = await finalizeMediaAttachmentsInTx(tx, ownerId, {
-        attachIds,
-      });
-
-      const afterDto = mapProjectDto(created);
-      await recordPortfolioRevision(tx, {
-        ownerId,
-        entityType: 'PROJECT',
-        entityId: created.id,
-        action: 'CREATED',
-        summary: `Created project "${created.title}"`,
-        beforeJson: null,
-        afterJson: afterDto,
-      });
-
-      return { result: afterDto, removedStorageKeys };
+      const { dto: result, removedStorageKeys } = await createProjectInTx(tx, ownerId, body);
+      return { result, removedStorageKeys };
     });
 
     sendSuccess<ProjectDto>(res, dto, 201);
+  },
+);
+
+adminPortfolioRouter.post(
+  '/projects/bulk',
+  csrfOriginCheck,
+  validateRequest({ body: BulkCreateProjectsBodySchema }),
+  async (req, res) => {
+    const ownerId = req.auth!.ownerId;
+    const { items } = req.validated!.body as BulkCreateProjectsBody;
+
+    // Import items carry no media references, so no media verification/attachment runs.
+    const dtos = await runPortfolioMutation(
+      ownerId,
+      async (tx) => {
+        const existing = await tx.project.findMany({
+          where: { ownerId, slug: { in: items.map((item) => item.slug) } },
+          select: { slug: true },
+        });
+        assertNoExistingUniqueValues(items, 'slug', existing.map((row) => row.slug), 'Project');
+
+        const result: ProjectDto[] = [];
+        for (const item of items) {
+          result.push((await createProjectInTx(tx, ownerId, item)).dto);
+        }
+        return { result };
+      },
+      BULK_TRANSACTION_OPTIONS,
+    );
+
+    sendSuccess<ProjectDto[]>(res, dtos, 201);
   },
 );
 
@@ -799,6 +1067,7 @@ adminPortfolioRouter.get('/education', async (req, res) => {
   const rows = await prisma.education.findMany({
     where: { ownerId },
     orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+    include: EDUCATION_WITH_LOGO_INCLUDE,
   });
   sendSuccess<EducationDto[]>(res, rows.map(mapEducationDto));
 });
@@ -811,37 +1080,42 @@ adminPortfolioRouter.post(
     const ownerId = req.auth!.ownerId;
     const body = req.validated!.body as CreateEducationBody;
 
+    if (body.logoId) {
+      await verifyMediaAssetsBeforeTx(ownerId, [
+        { id: body.logoId, allowedPurposes: ['EDUCATION_LOGO'] },
+      ]);
+    }
+
     const dto = await runPortfolioMutation(ownerId, async (tx) => {
-      const created = await tx.education.create({
-        data: {
-          ownerId,
-          institution: body.institution,
-          degree: body.degree,
-          fieldOfStudy: body.fieldOfStudy ?? null,
-          startDate: new Date(body.startDate),
-          endDate: body.isCurrent ? null : body.endDate ? new Date(body.endDate) : null,
-          isCurrent: body.isCurrent,
-          highlights: body.highlights,
-          status: body.status,
-          sortOrder: body.sortOrder,
-        },
-      });
-
-      const afterDto = mapEducationDto(created);
-      await recordPortfolioRevision(tx, {
-        ownerId,
-        entityType: 'EDUCATION',
-        entityId: created.id,
-        action: 'CREATED',
-        summary: `Created education "${created.degree} at ${created.institution}"`,
-        beforeJson: null,
-        afterJson: afterDto,
-      });
-
-      return { result: afterDto };
+      const { dto: result, removedStorageKeys } = await createEducationInTx(tx, ownerId, body);
+      return { result, removedStorageKeys };
     });
 
     sendSuccess<EducationDto>(res, dto, 201);
+  },
+);
+
+adminPortfolioRouter.post(
+  '/education/bulk',
+  csrfOriginCheck,
+  validateRequest({ body: BulkCreateEducationBodySchema }),
+  async (req, res) => {
+    const ownerId = req.auth!.ownerId;
+    const { items } = req.validated!.body as BulkCreateEducationBody;
+
+    const dtos = await runPortfolioMutation(
+      ownerId,
+      async (tx) => {
+        const result: EducationDto[] = [];
+        for (const item of items) {
+          result.push((await createEducationInTx(tx, ownerId, item)).dto);
+        }
+        return { result };
+      },
+      BULK_TRANSACTION_OPTIONS,
+    );
+
+    sendSuccess<EducationDto[]>(res, dtos, 201);
   },
 );
 
@@ -854,8 +1128,17 @@ adminPortfolioRouter.patch(
     const { id } = req.validated!.params as UuidParam;
     const body = req.validated!.body as UpdateEducationBody;
 
+    if (body.logoId) {
+      await verifyMediaAssetsBeforeTx(ownerId, [
+        { id: body.logoId, allowedPurposes: ['EDUCATION_LOGO'] },
+      ]);
+    }
+
     const dto = await runPortfolioMutation(ownerId, async (tx) => {
-      const existing = await tx.education.findFirst({ where: { id, ownerId } });
+      const existing = await tx.education.findFirst({
+        where: { id, ownerId },
+        include: EDUCATION_WITH_LOGO_INCLUDE,
+      });
       if (!existing) {
         throw AppError.notFound('NOT_FOUND', 'Education entry not found.');
       }
@@ -884,9 +1167,21 @@ adminPortfolioRouter.patch(
           endDate: nextEndDate,
           isCurrent: nextIsCurrent,
           ...(body.highlights !== undefined ? { highlights: body.highlights } : {}),
+          ...(body.logoId !== undefined ? { logoId: body.logoId } : {}),
           ...(body.status !== undefined ? { status: body.status } : {}),
           ...(body.sortOrder !== undefined ? { sortOrder: body.sortOrder } : {}),
         },
+        include: EDUCATION_WITH_LOGO_INCLUDE,
+      });
+
+      const candidateCleanupIds =
+        existing.logoId && body.logoId !== undefined && body.logoId !== existing.logoId
+          ? [existing.logoId]
+          : [];
+
+      const removedStorageKeys = await finalizeMediaAttachmentsInTx(tx, ownerId, {
+        attachIds: [updated.logoId],
+        candidateCleanupIds,
       });
 
       const afterDto = mapEducationDto(updated);
@@ -900,7 +1195,7 @@ adminPortfolioRouter.patch(
         afterJson: afterDto,
       });
 
-      return { result: afterDto };
+      return { result: afterDto, removedStorageKeys };
     });
 
     sendSuccess<EducationDto>(res, dto);
@@ -916,13 +1211,20 @@ adminPortfolioRouter.delete(
     const { id } = req.validated!.params as UuidParam;
 
     await runPortfolioMutation(ownerId, async (tx) => {
-      const existing = await tx.education.findFirst({ where: { id, ownerId } });
+      const existing = await tx.education.findFirst({
+        where: { id, ownerId },
+        include: EDUCATION_WITH_LOGO_INCLUDE,
+      });
       if (!existing) {
         throw AppError.notFound('NOT_FOUND', 'Education entry not found.');
       }
 
       const beforeDto = mapEducationDto(existing);
       await tx.education.delete({ where: { id: existing.id } });
+
+      const removedStorageKeys = await finalizeMediaAttachmentsInTx(tx, ownerId, {
+        candidateCleanupIds: [existing.logoId],
+      });
 
       await recordPortfolioRevision(tx, {
         ownerId,
@@ -934,7 +1236,7 @@ adminPortfolioRouter.delete(
         afterJson: null,
       });
 
-      return { result: undefined };
+      return { result: undefined, removedStorageKeys };
     });
 
     res.status(204).send();
@@ -970,41 +1272,39 @@ adminPortfolioRouter.post(
     }
 
     const dto = await runPortfolioMutation(ownerId, async (tx) => {
-      const created = await tx.certification.create({
-        data: {
-          ownerId,
-          name: body.name,
-          issuer: body.issuer,
-          issueDate: new Date(body.issueDate),
-          expiryDate: body.expiryDate ? new Date(body.expiryDate) : null,
-          credentialId: body.credentialId ?? null,
-          credentialUrl: body.credentialUrl ?? null,
-          imageId: body.imageId ?? null,
-          status: body.status,
-          sortOrder: body.sortOrder,
-        },
-        include: CERTIFICATION_WITH_IMAGE_INCLUDE,
-      });
-
-      const removedStorageKeys = await finalizeMediaAttachmentsInTx(tx, ownerId, {
-        attachIds: [created.imageId],
-      });
-
-      const afterDto = mapCertificationDto(created);
-      await recordPortfolioRevision(tx, {
+      const { dto: result, removedStorageKeys } = await createCertificationInTx(
+        tx,
         ownerId,
-        entityType: 'CERTIFICATION',
-        entityId: created.id,
-        action: 'CREATED',
-        summary: `Created certification "${created.name}"`,
-        beforeJson: null,
-        afterJson: afterDto,
-      });
-
-      return { result: afterDto, removedStorageKeys };
+        body,
+      );
+      return { result, removedStorageKeys };
     });
 
     sendSuccess<CertificationDto>(res, dto, 201);
+  },
+);
+
+adminPortfolioRouter.post(
+  '/certifications/bulk',
+  csrfOriginCheck,
+  validateRequest({ body: BulkCreateCertificationsBodySchema }),
+  async (req, res) => {
+    const ownerId = req.auth!.ownerId;
+    const { items } = req.validated!.body as BulkCreateCertificationsBody;
+
+    const dtos = await runPortfolioMutation(
+      ownerId,
+      async (tx) => {
+        const result: CertificationDto[] = [];
+        for (const item of items) {
+          result.push((await createCertificationInTx(tx, ownerId, item)).dto);
+        }
+        return { result };
+      },
+      BULK_TRANSACTION_OPTIONS,
+    );
+
+    sendSuccess<CertificationDto[]>(res, dtos, 201);
   },
 );
 

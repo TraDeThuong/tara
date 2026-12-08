@@ -30,6 +30,8 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/public/portfolio` | None | `{ data: { profile, skills[], experiences[], projects[], education[], certifications[] } }` (all `PUBLISHED`, ordered by `sortOrder`; served via `MemoryCache` with instant invalidation on Admin writes per `DEC-041`) | `404 PROFILE_NOT_FOUND` |
 | `GET` | `/api/v1/public/projects/:slug` | `params.slug` (Zod string) | `{ data: { project (incl. gallery & optional videoUrl/videoThumbnail) } }` | `404 PROJECT_NOT_FOUND` (if missing or `DRAFT`) |
+| `GET` | `/api/v1/public/journal` | None | `{ data: { journalProfile (when isPublished), posts[] (PUBLISHED JournalPostSummaryDto, omitting content) } }` (served via `MemoryCache` with instant invalidation on Admin Journal writes per `DEC-047`) | — |
+| `GET` | `/api/v1/public/journal/posts/:slug` | `params.slug` (Zod string) | `{ data: { post (JournalPostDetailDto incl. coverImage & content) } }` | `404 JOURNAL_POST_NOT_FOUND` (if missing or `DRAFT`) |
 | `POST` | `/api/v1/public/contact` | Body `{ senderName, senderEmail, subject, message }` (Zod length/email limits + rate limit) | `201 { data: { id, createdAt } }` | `400 VALIDATION_ERROR`, `429 RATE_LIMITED` |
 
 ---
@@ -40,11 +42,12 @@
 
 ### 3.1 Profile & Portfolio CRUD
 - `GET / PUT /api/v1/admin/profile` — Get or update `Profile` (including `avatarId` transitioning `MediaAsset` `PENDING` → `ATTACHED`).
-- `GET / POST /api/v1/admin/skills` & `PATCH / DELETE /api/v1/admin/skills/:id` — Manage skills (`proficiency`, `status`, `sortOrder`).
+- `GET / POST /api/v1/admin/skills` & `PATCH / DELETE /api/v1/admin/skills/:id` — Manage skills (`proficiency`, `status`, `sortOrder`, `featured`). Setting `featured: true` beyond 5 featured skills (create, update or bulk) → `409 FEATURED_LIMIT_REACHED` (`DEC-050`).
 - `GET / POST /api/v1/admin/experiences` & `PATCH / DELETE /api/v1/admin/experiences/:id` — Manage `WorkExperience` (`status`, `sortOrder`).
 - `GET / POST /api/v1/admin/projects` & `GET / PATCH / DELETE /api/v1/admin/projects/:id` — Manage `Project`, `thumbnailId`, `videoUrl` (YouTube/Vimeo whitelist), `videoThumbnailId`, and `gallery` (`ProjectMedia` array).
-- `GET / POST /api/v1/admin/education` & `PATCH / DELETE /api/v1/admin/education/:id` — Manage `Education`.
+- `GET / POST /api/v1/admin/education` & `PATCH / DELETE /api/v1/admin/education/:id` — Manage `Education` (including optional `logoId` referencing an `EDUCATION_LOGO` `MediaAsset`, transitioning `PENDING` → `ATTACHED`).
 - `GET / POST /api/v1/admin/certifications` & `PATCH / DELETE /api/v1/admin/certifications/:id` — Manage `Certification` (including optional `imageId` referencing a `CERTIFICATION_IMAGE` `MediaAsset`, transitioning `PENDING` → `ATTACHED`).
+- `POST /api/v1/admin/{skills|experiences|projects|education|certifications}/bulk` (`DEC-049`) — Structured import: body `{ items: [...] }` (1–50 strict `*ImportItem` objects, no media fields, in-batch duplicate skill `name` / project `slug` rejected). All-or-nothing transaction, one `CREATED` revision per item, `201` with the created DTOs in request order. Errors: `400 VALIDATION_ERROR` / `409 CONFLICT` with `details[].path` like `items.3.name`; `413 PAYLOAD_TOO_LARGE` above `2mb`.
 - `GET /api/v1/admin/portfolio/revisions` (`?entityType&entityId&page&limit`) — Read-only append-only `PortfolioRevision` history (`beforeJson`/`afterJson`, `action`, `summary`, `createdAt`) recorded automatically on Admin CMS writes (`DEC-030`).
 - Common Error Cases: `400 VALIDATION_ERROR`, `401 UNAUTHORIZED`, `404 NOT_FOUND` (when ID missing or belongs to another `ownerId`), `409 CONFLICT` (duplicate skill name or project slug).
 
@@ -59,6 +62,12 @@
 - `GET /api/v1/admin/contact-messages/:id` → `{ data: message }`
 - `PATCH /api/v1/admin/contact-messages/:id/read` (`{ isRead: boolean }`) → `{ data: message }`
 - `DELETE /api/v1/admin/contact-messages/:id` → `204`
+
+### 3.4 Personal Journal & Blog (`DEC-047`)
+- `GET / PUT /api/v1/admin/journal/profile` — Get or update singleton `JournalProfile` (`headline`, `subheadline`, `storyMarkdown`, `valuesJson`, `futureMarkdown`, `horizonsJson`, `isPublished`); records `PortfolioRevision` (`JOURNAL_PROFILE`) and invalidates Journal `MemoryCache`.
+- `GET / POST /api/v1/admin/journal/posts` — List all owner `JournalPost` records (incl. `DRAFT`) or create a new post (auto-computes `readingTimeMinutes`, sets `publishedAt` on publish, attaches optional `coverImageId` `JOURNAL_COVER` `MediaAsset` via 3-phase R2 flow, records `PortfolioRevision` `JOURNAL_POST`, invalidates cache).
+- `GET / PATCH / DELETE /api/v1/admin/journal/posts/:id` — Read, update, publish/unpublish, or delete a `JournalPost` (handles R2 cover replacement/cleanup post-commit, records `PortfolioRevision`, invalidates cache).
+- Common Error Cases: `400 VALIDATION_ERROR`, `401 UNAUTHORIZED`, `403 CSRF_ORIGIN_MISMATCH`, `404 NOT_FOUND`, `409 CONFLICT` (duplicate post slug).
 
 ---
 

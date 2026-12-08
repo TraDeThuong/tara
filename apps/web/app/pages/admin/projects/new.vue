@@ -15,6 +15,11 @@ useSeoMeta({
 const toast = useAppToast();
 const portfolio = usePortfolio();
 
+// Single structured-import project handed over from the list page (DEC-049); consumed once.
+const importDraftState = useProjectImportDraft();
+const importDraft = importDraftState.value;
+importDraftState.value = null;
+
 const saving = ref(false);
 const submitError = ref<string | null>(null);
 
@@ -63,6 +68,7 @@ async function handleCreate(payload: CreateProjectBody) {
         :saving="saving"
         :submit-error="submitError"
         submit-label="Create Project"
+        :draft="importDraft"
         @submit="handleCreate"
         @cancel="navigateTo('/admin/projects')"
       />

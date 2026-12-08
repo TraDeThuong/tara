@@ -4,9 +4,11 @@ import {
   CreateProjectBodySchema,
   type CreateProjectBody,
   type ProjectDto,
+  type ProjectImportItem,
 } from '@tara/contracts';
 import gsap from 'gsap';
 import { slugify } from '~/utils/format';
+import { projectImportConfig } from '~/utils/portfolio-import';
 
 const props = withDefaults(
   defineProps<{
@@ -14,12 +16,15 @@ const props = withDefaults(
     saving?: boolean;
     submitError?: string | null;
     submitLabel?: string;
+    /** Structured-import values applied on top of the create-mode defaults. */
+    draft?: Partial<ProjectImportItem> | null;
   }>(),
   {
     initialProject: null,
     saving: false,
     submitError: null,
     submitLabel: 'Save Project',
+    draft: null,
   },
 );
 
@@ -137,10 +142,26 @@ function hydrate(project: ProjectDto | null | undefined) {
   galleryManagerRef.value?.resetFromGallery(project.gallery);
 }
 
+// Structured import (DEC-049): paste YAML/JSON to replace the matching fields.
+const importOpen = ref(false);
+const importCurrent = computed(() =>
+  props.initialProject ? projectImportConfig.fromSource(formState) : null,
+);
+
+function applyImport(imported: Partial<ProjectImportItem>) {
+  Object.assign(formState, imported);
+  // Keep an imported slug instead of re-deriving it from the imported title.
+  if (imported.slug !== undefined) slugTouched.value = true;
+  techDraft.value = '';
+  importOpen.value = false;
+}
+
 watch(
   () => props.initialProject,
   (project) => {
     hydrate(project);
+    importOpen.value = false;
+    if (!project && props.draft) applyImport(props.draft);
   },
   { immediate: true },
 );
@@ -439,6 +460,7 @@ onUnmounted(() => {
 
         <!-- Completion Meter -->
         <div class="flex items-center gap-3">
+          <AdminImportToggle v-model="importOpen" />
           <div class="text-right">
             <span class="font-mono text-[11px] text-(--ink-muted)">READINESS</span>
             <p class="font-mono text-xs font-bold text-primary-400">{{ completionScore }}%</p>
@@ -450,6 +472,19 @@ onUnmounted(() => {
             />
           </div>
         </div>
+      </div>
+
+      <!-- Structured import panel -->
+      <div
+        v-if="importOpen"
+        class="rounded-2xl border border-(--glass-border-accent) bg-(--glass-bg-strong) p-5 backdrop-blur-xl"
+      >
+        <AdminImportPanel
+          :config="projectImportConfig"
+          :current="importCurrent"
+          @apply="applyImport"
+          @cancel="importOpen = false"
+        />
       </div>
 
       <!-- Error Alert -->

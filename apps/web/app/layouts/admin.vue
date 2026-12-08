@@ -1,8 +1,21 @@
 <script setup lang="ts">
 const route = useRoute();
 const { isAuthenticated } = useAuth();
+const { refreshUnreadCount } = useContact();
 
 const isLoginScreen = computed(() => route.path === '/admin/login' || !isAuthenticated.value);
+
+onMounted(() => {
+  if (!isLoginScreen.value) {
+    void refreshUnreadCount();
+  }
+});
+
+watch(isLoginScreen, (loginMode) => {
+  if (!loginMode && import.meta.client) {
+    void refreshUnreadCount();
+  }
+});
 
 useHead({
   // viewport-fit=cover enables env(safe-area-inset-*) for the mobile bottom nav on iOS

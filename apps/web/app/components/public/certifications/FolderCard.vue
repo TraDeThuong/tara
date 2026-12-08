@@ -14,9 +14,8 @@ const emit = defineEmits<{
 
 const uid = useId();
 const backGradId = `folder-back-${uid}`;
-const backRimId = `folder-back-rim-${uid}`;
+const tabGradId = `folder-tab-${uid}`;
 const frontGradId = `folder-front-${uid}`;
-const frontRimId = `folder-front-rim-${uid}`;
 
 const rootRef = ref<HTMLElement | null>(null);
 const sheetRef = ref<HTMLElement | null>(null);
@@ -44,89 +43,37 @@ function applyState(active: boolean, hovered: boolean, immediate = false) {
   const flap = flapRef.value;
   if (!root || !sheet || !flap) return;
 
-  const dur = immediate || prefersReducedMotion() ? 0 : 0.44;
-  const ease = active ? 'power3.out' : 'power2.out';
+  const reduced = immediate || prefersReducedMotion();
+  const state = active ? 'active' : hovered ? 'hover' : 'idle';
+  const dur = reduced ? 0 : state === 'active' ? 0.42 : 0.28;
+  const ease = state === 'active' ? 'power3.out' : 'power2.out';
 
-  if (active) {
-    gsap.to(root, {
-      scale: 1.04,
-      x: -8,
-      y: 0,
-      opacity: 1,
-      duration: dur,
-      ease,
-      overwrite: 'auto',
-    });
-    gsap.to(sheet, {
-      y: -22,
-      rotation: -1.6,
-      opacity: 1,
-      duration: dur ? 0.5 : 0,
-      ease: 'back.out(1.4)',
-      overwrite: 'auto',
-    });
-    gsap.to(flap, {
-      rotateX: -19,
-      y: 4,
-      duration: dur,
-      ease,
-      overwrite: 'auto',
-    });
-    return;
-  }
+  const presets = {
+    active: {
+      root: { scale: 1, x: -6, y: 0, opacity: 1 },
+      sheet: { y: -12, rotation: -1.2, opacity: 1 },
+      flap: { rotateX: -14, y: 2 },
+    },
+    hover: {
+      root: { scale: 0.985, x: -2, y: -2, opacity: 1 },
+      sheet: { y: -5, rotation: -0.4, opacity: 0.9 },
+      flap: { rotateX: -6, y: 1 },
+    },
+    idle: {
+      root: { scale: 0.97, x: 0, y: 0, opacity: 0.92 },
+      sheet: { y: 4, rotation: 0, opacity: 0.55 },
+      flap: { rotateX: 0, y: 0 },
+    },
+  }[state];
 
-  if (hovered) {
-    gsap.to(root, {
-      scale: 0.99,
-      x: -3,
-      y: -4,
-      opacity: 1,
-      duration: dur ? 0.28 : 0,
-      ease: 'power2.out',
-      overwrite: 'auto',
-    });
-    gsap.to(sheet, {
-      y: -9,
-      rotation: -0.6,
-      opacity: 0.88,
-      duration: dur ? 0.28 : 0,
-      ease: 'power2.out',
-      overwrite: 'auto',
-    });
-    gsap.to(flap, {
-      rotateX: -9,
-      y: 2,
-      duration: dur ? 0.28 : 0,
-      ease: 'power2.out',
-      overwrite: 'auto',
-    });
-    return;
-  }
-
-  gsap.to(root, {
-    scale: 0.96,
-    x: 0,
-    y: 0,
-    opacity: 0.84,
-    duration: dur ? 0.34 : 0,
-    ease: 'power2.out',
-    overwrite: 'auto',
-  });
+  gsap.to(root, { ...presets.root, duration: dur, ease, overwrite: 'auto' });
   gsap.to(sheet, {
-    y: 5,
-    rotation: 0,
-    opacity: 0.4,
-    duration: dur ? 0.34 : 0,
-    ease: 'power2.out',
+    ...presets.sheet,
+    duration: dur,
+    ease: state === 'active' && !reduced ? 'back.out(1.4)' : ease,
     overwrite: 'auto',
   });
-  gsap.to(flap, {
-    rotateX: 0,
-    y: 0,
-    duration: dur ? 0.34 : 0,
-    ease: 'power2.out',
-    overwrite: 'auto',
-  });
+  gsap.to(flap, { ...presets.flap, duration: dur, ease, overwrite: 'auto' });
 }
 
 function onPointerEnter(event: PointerEvent) {
@@ -174,133 +121,106 @@ onBeforeUnmount(() => {
     @pointerenter="onPointerEnter"
     @pointerleave="onPointerLeave"
   >
-    <div class="relative aspect-360/152 w-full">
-      <!-- Layer 1: Sculpted Back Plate with Raised Top-Right Tab -->
+    <div class="relative aspect-360/142 w-full">
+      <!-- Layer 1: Back plate with raised top-right tab -->
       <svg
-        class="folder-back-svg pointer-events-none absolute inset-0 h-full w-full"
-        viewBox="0 0 360 152"
+        class="pointer-events-none absolute inset-0 h-full w-full"
+        viewBox="0 0 360 132"
         fill="none"
         preserveAspectRatio="none"
         aria-hidden="true"
       >
         <defs>
-          <linearGradient :id="backGradId" x1="0%" y1="0%" x2="100%" y2="100%">
+          <linearGradient :id="backGradId" x1="0%" y1="0%" x2="0%" y2="100%">
             <stop offset="0%" class="folder-stop-back-start" />
-            <stop offset="45%" class="folder-stop-back-mid" />
             <stop offset="100%" class="folder-stop-back-end" />
           </linearGradient>
-          <linearGradient :id="backRimId" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stop-color="currentColor" stop-opacity="0.72" />
-            <stop offset="55%" stop-color="currentColor" stop-opacity="0.24" />
-            <stop offset="100%" stop-color="currentColor" stop-opacity="0.58" />
+          <linearGradient :id="tabGradId" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" class="folder-stop-tab-start" />
+            <stop offset="100%" class="folder-stop-tab-end" />
           </linearGradient>
         </defs>
 
-        <!-- Back silhouette: stepped top-right tab -->
         <path
-          d="M 1 28 Q 1 17 12 17 L 222 17 Q 231 17 236 9 Q 241 1 250 1 L 348 1 Q 359 1 359 12 L 359 141 Q 359 151 349 151 L 11 151 Q 1 151 1 141 Z"
+          d="M 1 25 Q 1 16 10 16 L 226 16 Q 234 16 238 8.5 Q 242 1 250 1 L 349 1 Q 359 1 359 11 L 359 123 Q 359 131 351 131 L 9 131 Q 1 131 1 123 Z"
           :fill="`url(#${backGradId})`"
+          vector-effect="non-scaling-stroke"
+          stroke-width="1"
+          class="folder-back-rim"
         />
-        <!-- Outer contour rim -->
+        <!-- Tab highlight: lights up with the accent gradient when active -->
         <path
-          d="M 1 28 Q 1 17 12 17 L 222 17 Q 231 17 236 9 Q 241 1 250 1 L 348 1 Q 359 1 359 12 L 359 141 Q 359 151 349 151 L 11 151 Q 1 151 1 141 Z"
-          :stroke="`url(#${backRimId})`"
-          stroke-width="1.25"
-          class="folder-rim-stroke"
+          d="M 226 16 Q 234 16 238 8.5 Q 242 1 250 1 L 349 1 Q 359 1 359 11 L 359 16 Z"
+          :fill="`url(#${tabGradId})`"
+          class="folder-tab"
         />
-
-        <!-- Top-left directional mark (from reference aesthetic) -->
-        <path
-          d="M 15 26 L 21 32 M 21 26.5 L 21 32 L 15.5 32"
-          stroke="currentColor"
-          stroke-width="1.35"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          class="folder-glyph"
-        />
-
-        <!-- Top-right tab emblem -->
-        <path
-          d="M 336 16 L 342 7 L 348 16 L 343.2 16 L 342 13.4 L 340.8 16 Z"
-          fill="currentColor"
-          class="folder-glyph"
-        />
+        <circle cx="346" cy="8.5" r="2.4" class="folder-tab-dot" />
       </svg>
 
-      <!-- Layer 2: Peeking Credential Document Sheet inside the folder -->
+      <!-- Layer 2: Credential sheet peeking out of the folder -->
       <div
         ref="sheetRef"
         aria-hidden="true"
-        class="folder-sheet pointer-events-none absolute inset-x-3.5 top-3.5 bottom-6 rounded-xl border px-4 py-2.5 backdrop-blur-sm"
+        class="folder-sheet pointer-events-none absolute inset-x-4 top-2.5 bottom-8 rounded-lg border px-3 py-1.5"
       >
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-1.5">
-            <span class="h-1.5 w-1.5 rounded-full bg-(--accent-primary)" />
-            <span class="font-mono text-[9px] uppercase tracking-[0.2em] text-(--accent-primary)">
-              Credential // {{ indexTag }}
-            </span>
-          </div>
-          <span class="h-1 w-10 rounded-full bg-(--accent-primary)/35" />
-        </div>
-        <div class="mt-2 space-y-1.5 opacity-60">
-          <div class="h-1 w-3/4 rounded-full bg-(--ink-muted)/40" />
-          <div class="h-1 w-1/2 rounded-full bg-(--ink-muted)/30" />
+        <div class="flex items-center gap-1.5">
+          <span class="h-1 w-1 rounded-full bg-(--accent-primary)" />
+          <span class="font-mono text-[8.5px] uppercase tracking-[0.2em] text-(--accent-primary)">
+            Credential // {{ indexTag }}
+          </span>
+          <span class="ml-auto h-0.5 w-8 rounded-full bg-(--accent-primary)/30" />
         </div>
       </div>
 
-      <!-- Layer 3: Sculpted Front Flap with Stepped Center-Right Tab -->
+      <!-- Layer 3: Front flap -->
       <div
         ref="flapRef"
         class="folder-flap absolute inset-x-[1.5%] top-[18%] bottom-0 origin-bottom"
       >
         <svg
           class="pointer-events-none absolute inset-0 h-full w-full"
-          viewBox="0 0 348 124"
+          viewBox="0 0 348 107"
           fill="none"
           preserveAspectRatio="none"
           aria-hidden="true"
         >
           <defs>
-            <linearGradient :id="frontGradId" x1="15%" y1="0%" x2="85%" y2="100%">
+            <linearGradient :id="frontGradId" x1="0%" y1="0%" x2="0%" y2="100%">
               <stop offset="0%" class="folder-stop-front-start" />
-              <stop offset="55%" class="folder-stop-front-mid" />
               <stop offset="100%" class="folder-stop-front-end" />
-            </linearGradient>
-            <linearGradient :id="frontRimId" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stop-color="currentColor" stop-opacity="0.35" />
-              <stop offset="50%" stop-color="currentColor" stop-opacity="0.72" />
-              <stop offset="100%" stop-color="currentColor" stop-opacity="0.28" />
             </linearGradient>
           </defs>
 
-          <!-- Front flap silhouette: stepped center-right tab -->
           <path
-            d="M 1 24 Q 1 14 11 14 L 138 14 Q 147 14 152 7 Q 157 1 166 1 L 336 1 Q 347 1 347 12 L 347 114 Q 347 123 338 123 L 10 123 Q 1 123 1 114 Z"
+            d="M 1 21 Q 1 12 10 12 L 132 12 Q 140 12 144 6.5 Q 148 1 156 1 L 338 1 Q 347 1 347 10 L 347 99 Q 347 106 340 106 L 8 106 Q 1 106 1 99 Z"
             :fill="`url(#${frontGradId})`"
-          />
-          <path
-            d="M 1 24 Q 1 14 11 14 L 138 14 Q 147 14 152 7 Q 157 1 166 1 L 336 1 Q 347 1 347 12 L 347 114 Q 347 123 338 123 L 10 123 Q 1 123 1 114 Z"
-            :stroke="`url(#${frontRimId})`"
-            stroke-width="1.2"
+            vector-effect="non-scaling-stroke"
+            stroke-width="1"
             class="folder-front-rim"
+          />
+          <!-- Top sheen line along the flap edge -->
+          <path
+            d="M 10 12.5 L 132 12.5 Q 140 12.5 144 7 Q 148 1.5 156 1.5 L 338 1.5"
+            vector-effect="non-scaling-stroke"
+            stroke-width="1"
+            class="folder-sheen"
           />
         </svg>
 
-        <!-- Flap Label Content -->
-        <div class="relative z-10 flex h-full flex-col justify-between px-5 pt-6 pb-3.5 sm:px-6">
-          <div class="min-w-0 space-y-1">
-            <p class="truncate font-mono text-[10px] uppercase tracking-[0.16em] text-(--folder-subtitle)">
+        <div class="relative z-10 flex h-full flex-col justify-between px-4 pt-5 pb-3 sm:px-5">
+          <div class="min-w-0">
+            <p class="truncate font-mono text-[9px] uppercase tracking-[0.14em] text-(--folder-subtitle)">
               {{ cert.issuer }}
             </p>
             <h3
-              class="line-clamp-2 font-display text-base leading-snug font-bold tracking-tight transition-colors duration-300 sm:text-[1.05rem]"
+              class="mt-1 line-clamp-2 font-display text-[12.5px] leading-snug font-semibold tracking-tight transition-colors duration-300"
               :class="active ? 'text-(--folder-title-active)' : 'text-(--folder-title)'"
             >
               {{ cert.name }}
             </h3>
           </div>
 
-          <div class="flex items-center justify-between gap-2 pt-1 font-mono text-[10px]">
+          <div class="flex items-center justify-between gap-2 font-mono text-[9px]">
             <span
               class="inline-flex items-center gap-1.5 tracking-[0.18em] uppercase transition-colors duration-300"
               :class="active ? 'text-(--accent-primary)' : 'text-(--folder-meta)'"
@@ -313,7 +233,7 @@ onBeforeUnmount(() => {
                     : 'bg-(--folder-meta)/50'
                 "
               />
-              {{ active ? 'OPEN' : `FILE_${indexTag}` }}
+              {{ active ? 'Open' : `File_${indexTag}` }}
             </span>
             <span v-if="issueYear" class="tracking-widest text-(--folder-meta)">
               {{ issueYear }}
@@ -326,76 +246,108 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* Theme-aware palette: light = paper white on steel blue, dark = navy on deep ink. */
 .folder-card {
-  --folder-title: #d7e3f4;
-  --folder-title-active: #ffffff;
-  --folder-subtitle: #92a6c4;
-  --folder-meta: #7f94b2;
+  --folder-back-start: #d6e6f7;
+  --folder-back-end: #bfd5ee;
+  --folder-back-rim: rgba(100, 150, 205, 0.45);
+  --folder-front-start: #ffffff;
+  --folder-front-end: #edf4fc;
+  --folder-front-rim: rgba(148, 190, 232, 0.75);
+  --folder-sheen: rgba(255, 255, 255, 0.95);
+  --folder-tab-idle: #a9c4e4;
+  --folder-sheet-bg: linear-gradient(180deg, #ffffff, #f2f7fd);
+  --folder-sheet-border: rgba(148, 197, 238, 0.6);
+  --folder-title: #1d2f4a;
+  --folder-title-active: #0f1b2d;
+  --folder-subtitle: #647a99;
+  --folder-meta: #7a8fae;
+  --folder-shadow: rgba(15, 27, 45, 0.1);
+
   perspective: 900px;
   transform-style: preserve-3d;
-  filter: drop-shadow(0 12px 24px rgba(2, 6, 23, 0.32));
+  filter: drop-shadow(0 6px 12px var(--folder-shadow));
   transition: filter 0.35s ease;
 }
 
+html.dark .folder-card {
+  --folder-back-start: #15233d;
+  --folder-back-end: #0c1528;
+  --folder-back-rim: rgba(56, 189, 248, 0.22);
+  --folder-front-start: #13203a;
+  --folder-front-end: #0a1222;
+  --folder-front-rim: rgba(125, 211, 252, 0.22);
+  --folder-sheen: rgba(186, 230, 253, 0.18);
+  --folder-tab-idle: #1f3456;
+  --folder-sheet-bg: linear-gradient(180deg, #1a2a4a, #111d36);
+  --folder-sheet-border: rgba(125, 211, 252, 0.3);
+  --folder-title: #c9dbef;
+  --folder-title-active: #f8fbff;
+  --folder-subtitle: #8ca3c4;
+  --folder-meta: #7088aa;
+  --folder-shadow: rgba(0, 0, 0, 0.45);
+}
+
 .folder-card.is-active {
-  filter: drop-shadow(0 18px 34px rgba(2, 6, 23, 0.45)) drop-shadow(0 0 18px var(--accent-glow));
+  filter: drop-shadow(0 10px 20px var(--folder-shadow)) drop-shadow(0 0 14px var(--accent-glow));
 }
 
 .folder-stop-back-start {
-  stop-color: #3a4354;
-}
-.folder-stop-back-mid {
-  stop-color: #1e2532;
+  stop-color: var(--folder-back-start);
 }
 .folder-stop-back-end {
-  stop-color: #131822;
+  stop-color: var(--folder-back-end);
 }
-
 .folder-stop-front-start {
-  stop-color: #262e3d;
-}
-.folder-stop-front-mid {
-  stop-color: #171c26;
+  stop-color: var(--folder-front-start);
 }
 .folder-stop-front-end {
-  stop-color: #0e1219;
+  stop-color: var(--folder-front-end);
+}
+.folder-stop-tab-start,
+.folder-stop-tab-end {
+  stop-color: var(--folder-tab-idle);
+  transition: stop-color 0.35s ease;
+}
+.folder-card.is-active .folder-stop-tab-start {
+  stop-color: var(--accent-primary);
+}
+.folder-card.is-active .folder-stop-tab-end {
+  stop-color: var(--accent-secondary);
 }
 
-.folder-rim-stroke {
-  color: rgba(203, 224, 248, 0.55);
+.folder-back-rim {
+  stroke: var(--folder-back-rim);
+  transition: stroke 0.3s ease;
 }
-
 .folder-front-rim {
-  color: rgba(186, 214, 246, 0.42);
+  stroke: var(--folder-front-rim);
+  transition: stroke 0.3s ease;
 }
-
 .folder-card:hover .folder-front-rim,
-.folder-card.is-active .folder-front-rim {
-  color: var(--accent-primary);
+.folder-card.is-active .folder-front-rim,
+.folder-card.is-active .folder-back-rim {
+  stroke: var(--glass-border-accent);
 }
 
-.folder-card.is-active .folder-rim-stroke {
-  color: var(--accent-primary);
+.folder-sheen {
+  stroke: var(--folder-sheen);
 }
 
-.folder-glyph {
-  color: rgba(215, 227, 244, 0.55);
+.folder-tab-dot {
+  fill: var(--folder-meta);
+  opacity: 0.6;
+  transition: fill 0.3s ease, opacity 0.3s ease;
 }
-
-.folder-card.is-active .folder-glyph {
-  color: var(--accent-primary);
+.folder-card.is-active .folder-tab-dot {
+  fill: #ffffff;
+  opacity: 0.95;
 }
 
 .folder-sheet {
-  border-color: var(--glass-border);
-  background: linear-gradient(155deg, rgba(241, 247, 255, 0.94), rgba(214, 232, 252, 0.86));
-  box-shadow: 0 -4px 16px rgba(15, 27, 45, 0.14);
-}
-
-:global(.dark) .folder-sheet {
-  border-color: rgba(125, 211, 252, 0.38);
-  background: linear-gradient(155deg, rgba(24, 38, 66, 0.96), rgba(14, 23, 43, 0.96));
-  box-shadow: 0 -6px 20px rgba(2, 6, 23, 0.55);
+  border-color: var(--folder-sheet-border);
+  background: var(--folder-sheet-bg);
+  box-shadow: 0 -2px 10px var(--folder-shadow);
 }
 
 .folder-flap {

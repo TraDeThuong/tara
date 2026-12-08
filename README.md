@@ -4,7 +4,7 @@
 
 ## Project Status
 
-- **Current Stage:** Stage 2 (`Done`) → **Stage 3 (`In Progress`: Steps `3.0`–`3.5` `Done`; Next: `3.6` Contact Form & Admin Inbox) — Core Product MVP: Personal Portfolio & Admin CMS**
+- **Current Stage:** Stage 2 (`Done`) → **Stage 3 (`In Progress`: Steps `3.0`–`3.7.2` `Done`; Step `3.8` automated verification & learning notes `Done` — awaiting owner manual browser walkthrough) — Core Product MVP: Personal Portfolio & Admin CMS**
 - **Roadmap:** See [`_ai/journey.md`](_ai/journey.md) for the end-to-end development journey and [`_ai/tasks/stage-3.md`](_ai/tasks/stage-3.md) for active Stage 3 tasks.
 
 ---
@@ -12,8 +12,8 @@
 ## Core Scope
 
 1. **Personal Portfolio & Admin CMS**
-   - Public portfolio showcasing personal profile, technical skills (with proficiency levels), work experience, projects (with optional YouTube/Vimeo video demo), education, certifications, and a contact form.
-   - Dedicated Admin CMS with `DRAFT`/`PUBLISHED` workflow, append-only `PortfolioRevision` history, contact inbox, and Cloudflare R2 media uploads via Presigned URLs.
+   - Public portfolio showcasing personal profile, technical skills (with proficiency levels and up to 5 featured Core Stack highlights), work experience, projects (with optional YouTube/Vimeo video demo), education, certifications, a contact form, and a personal Journal Showcase & Blog (`/journal` & `/journal/[slug]`).
+   - Dedicated Admin CMS with `DRAFT`/`PUBLISHED` workflow, structured YAML/JSON single & bulk import, 2-tab Journal CMS (`/admin/journal`), append-only `PortfolioRevision` history, contact inbox, and Cloudflare R2 media uploads via Presigned URLs.
 2. **AI Career Assistant**
    - Single primary LLM provider in V1 behind an `LLMProvider` abstraction to ingest Job Descriptions (paste, PDF extraction, SSRF-safe URL fetch), run deep 18-section evidence-mapped compatibility analysis with deterministic hybrid scoring, recommend skill growth, and generate/manage multi-version tailored CVs (form edit, 2 ATS templates, Print-to-PDF & Markdown export) without mutating the base profile.
 
@@ -25,7 +25,7 @@
 - **Monorepo & Package Manager:** `pnpm` workspaces (`apps/*`, `packages/*`)
 - **Shared Contracts (`packages/contracts`):** `@tara/contracts` — dual ESM/CJS TypeScript + Zod v4 schemas & DTO types
 - **Frontend (`apps/web`):** Vue 3, Nuxt 4, TypeScript (`vue-tsc`), Tailwind CSS v4 (`@tailwindcss/vite`), `@nuxt/ui` v4 (`/admin/**` scoped), Three.js, GSAP
-- **Backend (`apps/api`):** Node.js, Express 5, TypeScript (CommonJS), `tsx`, `pino`, `express-rate-limit`, Zod + OpenAPI 3.0 (`/api-docs` in dev)
+- **Backend (`apps/api`):** Node.js, Express 5, TypeScript (CommonJS), `tsx`, `pino`, `express-rate-limit`, `nodemailer` (Gmail SMTP notifications), Zod + OpenAPI 3.0 (`/api-docs` in dev)
 - **Database & ORM:** PostgreSQL 16 (Docker Compose in dev), Prisma 7 (`@prisma/adapter-pg`), opaque `HttpOnly` cookie sessions (`scrypt` + SHA-256)
 - **Media Storage:** Cloudflare R2 via `StorageProvider` abstraction (`@aws-sdk/client-s3` Presigned URLs + `HeadObject` verification)
 

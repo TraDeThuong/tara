@@ -1,14 +1,37 @@
 <script setup lang="ts">
 import gsap from 'gsap';
 
-const navLinks = [
-  { id: 'about', label: 'About', code: '01' },
-  { id: 'skills', label: 'Skills', code: '02' },
-  { id: 'experience', label: 'Experience', code: '03' },
-  { id: 'projects', label: 'Projects', code: '04' },
-  { id: 'education', label: 'Education', code: '05' },
-  { id: 'certifications', label: 'Certifications', code: '06' },
-  { id: 'contact', label: 'Contact', code: '07' },
+interface NavLinkItem {
+  id: string;
+  label: string;
+  code: string;
+  to: string;
+  sectionId?: string;
+  routePrefix?: string;
+}
+
+const navLinks: NavLinkItem[] = [
+  { id: 'about', label: 'About', code: '01', to: '/#about', sectionId: 'about' },
+  { id: 'skills', label: 'Skills', code: '02', to: '/#skills', sectionId: 'skills' },
+  { id: 'experience', label: 'Experience', code: '03', to: '/#experience', sectionId: 'experience' },
+  {
+    id: 'projects',
+    label: 'Projects',
+    code: '04',
+    to: '/#projects',
+    sectionId: 'projects',
+    routePrefix: '/projects',
+  },
+  { id: 'education', label: 'Education', code: '05', to: '/#education', sectionId: 'education' },
+  {
+    id: 'certifications',
+    label: 'Certifications',
+    code: '06',
+    to: '/#certifications',
+    sectionId: 'certifications',
+  },
+  { id: 'contact', label: 'Contact', code: '07', to: '/#contact', sectionId: 'contact' },
+  { id: 'journal', label: 'Journal', code: '08', to: '/journal', routePrefix: '/journal' },
 ];
 
 const route = useRoute();
@@ -173,11 +196,24 @@ watch(isMobileMenuOpen, async (open) => {
   }
 });
 
-// IntersectionObserver cho Scroll-Spy
+// Sync active section on `/` or active route prefix on dedicated pages (`/projects`, `/journal`).
 function observeSections() {
   observer?.disconnect();
+
+  const matchedRoute = navLinks.find(
+    (link) => link.routePrefix && route.path.startsWith(link.routePrefix),
+  );
+  if (matchedRoute) {
+    activeId.value = matchedRoute.id;
+    nextTick(() => moveLaserTo(hoveredId.value || activeId.value));
+    return;
+  }
+
   activeId.value = null;
-  if (route.path !== '/') return;
+  if (route.path !== '/') {
+    nextTick(() => moveLaserTo(hoveredId.value || activeId.value));
+    return;
+  }
 
   observer = new IntersectionObserver(
     (entries) => {
@@ -189,7 +225,8 @@ function observeSections() {
   );
 
   for (const link of navLinks) {
-    const el = document.getElementById(link.id);
+    if (!link.sectionId) continue;
+    const el = document.getElementById(link.sectionId);
     if (el) observer.observe(el);
   }
 }
@@ -307,8 +344,8 @@ onBeforeUnmount(() => {
           v-for="link in navLinks"
           :key="link.id"
           :ref="(el) => setLinkRef(el, link.id)"
-          :to="`/#${link.id}`"
-          :aria-current="activeId === link.id ? 'location' : undefined"
+          :to="link.to"
+          :aria-current="activeId === link.id ? (link.routePrefix ? 'page' : 'location') : undefined"
           class="group relative z-10 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium tracking-wide transition-colors duration-200"
           :class="
             activeId === link.id || hoveredId === link.id
@@ -374,7 +411,7 @@ onBeforeUnmount(() => {
         <NuxtLink
           v-for="link in navLinks"
           :key="link.id"
-          :to="`/#${link.id}`"
+          :to="link.to"
           class="mobile-nav-item flex items-center justify-between rounded-lg border px-3 py-2 text-xs font-medium tracking-wider transition-colors"
           :class="
             activeId === link.id

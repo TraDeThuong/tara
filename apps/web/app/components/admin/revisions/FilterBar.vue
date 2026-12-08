@@ -28,6 +28,8 @@ const entityItems: CategoryNavItem[] = [
   { label: 'Projects', value: 'PROJECT', icon: 'i-lucide-layers' },
   { label: 'Education', value: 'EDUCATION', icon: 'i-lucide-graduation-cap' },
   { label: 'Certifications', value: 'CERTIFICATION', icon: 'i-lucide-award' },
+  { label: 'Journal Story', value: 'JOURNAL_PROFILE', icon: 'i-lucide-compass' },
+  { label: 'Journal Posts', value: 'JOURNAL_POST', icon: 'i-lucide-book-open-text' },
 ];
 </script>
 

@@ -1,5 +1,10 @@
 import type {
   ApiSuccessResponse,
+  CertificationImportItem,
+  EducationImportItem,
+  ProjectImportItem,
+  SkillImportItem,
+  WorkExperienceImportItem,
   CertificationDto,
   CreateCertificationBody,
   CreateEducationBody,
@@ -230,6 +235,49 @@ export function usePortfolio() {
     });
   }
 
+  // -------------------------------------------------------------------------
+  // Admin Bulk Import (DEC-049) — all-or-nothing, up to PORTFOLIO_BULK_MAX_ITEMS
+  // -------------------------------------------------------------------------
+
+  async function bulkCreateAdminSkills(items: SkillImportItem[]): Promise<SkillDto[]> {
+    return api.requestData<SkillDto[]>('/api/v1/admin/skills/bulk', {
+      method: 'POST',
+      body: { items },
+    });
+  }
+
+  async function bulkCreateAdminExperiences(
+    items: WorkExperienceImportItem[],
+  ): Promise<WorkExperienceDto[]> {
+    return api.requestData<WorkExperienceDto[]>('/api/v1/admin/experiences/bulk', {
+      method: 'POST',
+      body: { items },
+    });
+  }
+
+  async function bulkCreateAdminProjects(items: ProjectImportItem[]): Promise<ProjectDto[]> {
+    return api.requestData<ProjectDto[]>('/api/v1/admin/projects/bulk', {
+      method: 'POST',
+      body: { items },
+    });
+  }
+
+  async function bulkCreateAdminEducation(items: EducationImportItem[]): Promise<EducationDto[]> {
+    return api.requestData<EducationDto[]>('/api/v1/admin/education/bulk', {
+      method: 'POST',
+      body: { items },
+    });
+  }
+
+  async function bulkCreateAdminCertifications(
+    items: CertificationImportItem[],
+  ): Promise<CertificationDto[]> {
+    return api.requestData<CertificationDto[]>('/api/v1/admin/certifications/bulk', {
+      method: 'POST',
+      body: { items },
+    });
+  }
+
   return {
     getPublicPortfolio,
     getPublicProjectBySlug,
@@ -257,5 +305,10 @@ export function usePortfolio() {
     updateAdminCertification,
     deleteAdminCertification,
     listAdminRevisions,
+    bulkCreateAdminSkills,
+    bulkCreateAdminExperiences,
+    bulkCreateAdminProjects,
+    bulkCreateAdminEducation,
+    bulkCreateAdminCertifications,
   };
 }

@@ -10,6 +10,8 @@ const props = withDefaults(
     label?: string;
     hint?: string;
     aspectClass?: string;
+    /** `contain` keeps logos uncropped; `cover` fills the frame (photos). */
+    fit?: 'cover' | 'contain';
     disabled?: boolean;
   }>(),
   {
@@ -17,6 +19,7 @@ const props = withDefaults(
     label: 'Image',
     hint: 'JPEG, PNG, or WebP up to 5 MB. Uploaded only when you save.',
     aspectClass: 'aspect-video w-full',
+    fit: 'cover',
     disabled: false,
   },
 );
@@ -184,7 +187,8 @@ defineExpose({
         v-if="displayUrl"
         :src="displayUrl"
         :alt="label"
-        class="h-full w-full object-cover"
+        class="h-full w-full"
+        :class="fit === 'contain' ? 'object-contain p-3' : 'object-cover'"
       />
       <div
         v-else

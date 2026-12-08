@@ -18,6 +18,18 @@ const optionalHttpUrl = z.preprocess(
     .optional(),
 );
 
+const optionalEmail = z.preprocess((val) => {
+  if (typeof val !== 'string') return val;
+  const trimmed = val.trim();
+  return trimmed === '' ? undefined : trimmed;
+}, z.email().optional());
+
+const optionalSmtpPassword = z.preprocess((val) => {
+  if (typeof val !== 'string') return undefined;
+  const cleaned = val.replace(/\s+/g, '');
+  return cleaned === '' ? undefined : cleaned;
+}, z.string().min(1).optional());
+
 const trustProxySchema = z
   .string()
   .optional()
@@ -74,6 +86,17 @@ const envSchema = z
     R2_SECRET_ACCESS_KEY: optionalNonEmptyString,
     R2_BUCKET_NAME: optionalNonEmptyString,
     R2_PUBLIC_BASE_URL: optionalHttpUrl,
+    SMTP_HOST: z.preprocess(
+      (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+      z.string().min(1).default('smtp.gmail.com'),
+    ),
+    SMTP_PORT: z.preprocess(
+      (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+      z.coerce.number().int().min(1).max(65535).default(465),
+    ),
+    SMTP_USER: optionalEmail,
+    SMTP_APP_PASSWORD: optionalSmtpPassword,
+    CONTACT_NOTIFY_EMAIL: optionalEmail,
   })
   .superRefine((data, ctx) => {
     const providedCount = R2_ENV_KEYS.filter((key) => Boolean(data[key])).length;
@@ -87,6 +110,15 @@ const envSchema = z
           });
         }
       }
+    }
+
+    if (Boolean(data.SMTP_USER) !== Boolean(data.SMTP_APP_PASSWORD)) {
+      const missingKey = data.SMTP_USER ? 'SMTP_APP_PASSWORD' : 'SMTP_USER';
+      ctx.addIssue({
+        code: 'custom',
+        path: [missingKey],
+        message: `${missingKey} is required when SMTP is partially configured (both SMTP_USER and SMTP_APP_PASSWORD must be set together).`,
+      });
     }
   });
 
@@ -114,4 +146,8 @@ export function isR2Configured(config: Readonly<AppEnv> = env): boolean {
       config.R2_BUCKET_NAME &&
       config.R2_PUBLIC_BASE_URL,
   );
+}
+
+export function isMailConfigured(config: Readonly<AppEnv> = env): boolean {
+  return Boolean(config.SMTP_USER && config.SMTP_APP_PASSWORD);
 }

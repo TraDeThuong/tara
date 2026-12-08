@@ -48,6 +48,12 @@ export const CERTIFICATION_WITH_IMAGE_INCLUDE = {
   },
 } satisfies Prisma.CertificationInclude;
 
+export const EDUCATION_WITH_LOGO_INCLUDE = {
+  logo: {
+    select: MEDIA_SUMMARY_SELECT,
+  },
+} satisfies Prisma.EducationInclude;
+
 export type ProfileWithAvatar = Prisma.ProfileGetPayload<{
   include: typeof PROFILE_WITH_AVATAR_INCLUDE;
 }>;
@@ -60,9 +66,12 @@ export type CertificationWithImage = Prisma.CertificationGetPayload<{
   include: typeof CERTIFICATION_WITH_IMAGE_INCLUDE;
 }>;
 
+export type EducationWithLogo = Prisma.EducationGetPayload<{
+  include: typeof EDUCATION_WITH_LOGO_INCLUDE;
+}>;
+
 type SkillRecord = Prisma.SkillGetPayload<Record<string, never>>;
 type WorkExperienceRecord = Prisma.WorkExperienceGetPayload<Record<string, never>>;
-type EducationRecord = Prisma.EducationGetPayload<Record<string, never>>;
 type PortfolioRevisionRecord = Prisma.PortfolioRevisionGetPayload<Record<string, never>>;
 
 function toSocialLinks(value: Prisma.JsonValue): Record<string, string> {
@@ -123,6 +132,7 @@ export function mapSkillDto(skill: SkillRecord): SkillDto {
     proficiency: skill.proficiency,
     status: skill.status,
     sortOrder: skill.sortOrder,
+    featured: skill.featured,
     createdAt: skill.createdAt.toISOString(),
     updatedAt: skill.updatedAt.toISOString(),
   };
@@ -189,7 +199,7 @@ export function mapProjectDto(project: ProjectWithMedia): ProjectDto {
   };
 }
 
-export function mapEducationDto(education: EducationRecord): EducationDto {
+export function mapEducationDto(education: EducationWithLogo): EducationDto {
   return {
     id: education.id,
     ownerId: education.ownerId,
@@ -200,6 +210,8 @@ export function mapEducationDto(education: EducationRecord): EducationDto {
     endDate: education.endDate ? education.endDate.toISOString() : null,
     isCurrent: education.isCurrent,
     highlights: education.highlights,
+    logoId: education.logoId,
+    logo: mapMediaSummary(education.logo),
     status: education.status,
     sortOrder: education.sortOrder,
     createdAt: education.createdAt.toISOString(),

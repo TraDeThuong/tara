@@ -76,7 +76,7 @@ onBeforeUnmount(() => {
 
     <div
       v-if="activeCert"
-      class="grid items-start gap-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(280px,0.75fr)] lg:gap-10"
+      class="grid items-start gap-8 lg:grid-cols-[minmax(0,1.45fr)_minmax(280px,0.65fr)] lg:gap-10"
     >
       <!-- Left: Large Certification Detail Screen -->
       <div data-reveal class="relative min-w-0">
@@ -100,7 +100,7 @@ onBeforeUnmount(() => {
         role="tablist"
         aria-label="Certifications"
         aria-orientation="vertical"
-        class="flex flex-col gap-4 py-2"
+        class="flex flex-col gap-3 py-1 lg:max-w-[390px]"
         @keydown="handleTablistKeydown"
       >
         <PublicCertificationsFolderCard

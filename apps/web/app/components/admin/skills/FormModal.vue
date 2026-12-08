@@ -3,10 +3,13 @@ import gsap from 'gsap';
 import {
   ContentStatusValues,
   CreateSkillBodySchema,
+  SKILL_FEATURED_MAX,
   SkillProficiencyValues,
   type CreateSkillBody,
   type SkillDto,
+  type SkillImportItem,
 } from '@tara/contracts';
+import { skillImportConfig } from '~/utils/portfolio-import';
 
 const props = defineProps<{
   /** Skill being edited; `null` means create mode. */
@@ -17,6 +20,10 @@ const props = defineProps<{
   defaultSortOrder: number;
   saving: boolean;
   error: string | null;
+  /** Structured-import values applied on top of the create-mode defaults. */
+  draft?: Partial<SkillImportItem> | null;
+  /** Featured skills of the owner, excluding the one being edited (DEC-050). */
+  featuredOthers?: number;
 }>();
 
 const open = defineModel<boolean>('open', { required: true });
@@ -31,7 +38,12 @@ const state = reactive<CreateSkillBody>({
   proficiency: 'PROFICIENT',
   status: 'DRAFT',
   sortOrder: 0,
+  featured: false,
 });
+
+const featureLocked = computed(
+  () => !state.featured && (props.featuredOthers ?? 0) >= SKILL_FEATURED_MAX,
+);
 
 // Template Refs cho GSAP
 const formContainerRef = ref<HTMLElement | null>(null);
@@ -46,6 +58,15 @@ let glareXTo: gsap.QuickToFunc | null = null;
 let glareYTo: gsap.QuickToFunc | null = null;
 let ctx: gsap.Context | null = null;
 
+// Structured import (DEC-049): paste YAML/JSON to replace the matching fields.
+const importOpen = ref(false);
+const importCurrent = computed(() => (props.skill ? skillImportConfig.fromSource(state) : null));
+
+function applyImport(item: Partial<SkillImportItem>) {
+  Object.assign(state, item);
+  importOpen.value = false;
+}
+
 // Khởi tạo animation mỗi khi Modal mở
 watch(open, async (isOpen) => {
   if (!isOpen) {
@@ -59,6 +80,9 @@ watch(open, async (isOpen) => {
   state.proficiency = s?.proficiency ?? 'PROFICIENT';
   state.status = s?.status ?? 'DRAFT';
   state.sortOrder = s?.sortOrder ?? props.defaultSortOrder;
+  state.featured = s?.featured ?? false;
+  importOpen.value = false;
+  if (!s && props.draft) applyImport(props.draft);
 
   await nextTick();
   if (!formContainerRef.value) return;
@@ -198,6 +222,7 @@ function handleSubmit() {
     proficiency: state.proficiency,
     status: state.status,
     sortOrder: Number(state.sortOrder) || 0,
+    featured: state.featured,
   });
 }
 </script>
@@ -228,11 +253,19 @@ function handleSubmit() {
             Auto-commits a <span class="text-(--ink-secondary)">PortfolioRevision</span> snapshot &amp; purges edge cache.
           </p>
         </div>
+        <AdminImportToggle v-model="importOpen" />
       </div>
     </template>
 
     <template #body>
-      <div ref="formContainerRef">
+      <AdminImportPanel
+        v-if="importOpen"
+        :config="skillImportConfig"
+        :current="importCurrent"
+        @apply="applyImport"
+        @cancel="importOpen = false"
+      />
+      <div v-show="!importOpen" ref="formContainerRef">
         <UForm :schema="CreateSkillBodySchema" :state="state" class="space-y-5" @submit="handleSubmit">
           <UAlert
             v-if="error"
@@ -442,6 +475,31 @@ function handleSubmit() {
                 class="w-full"
               />
             </UFormField>
+          </div>
+
+          <!-- FIELD 5: Core Stack (Signature) -->
+          <div
+            class="console-block flex items-center justify-between gap-4 rounded-xl border px-4 py-3 transition-colors"
+            :class="
+              state.featured
+                ? 'border-amber-400/50 bg-amber-400/10'
+                : 'border-(--glass-border) bg-(--surface-subtle)/50'
+            "
+          >
+            <div class="min-w-0">
+              <p class="flex items-center gap-1.5 text-sm font-semibold text-(--ink-primary)">
+                <UIcon name="i-lucide-star" class="h-4 w-4" :class="state.featured ? 'fill-current text-amber-500' : 'text-(--ink-muted)'" />
+                Core Stack
+              </p>
+              <p class="font-mono text-[11px] text-(--ink-muted)">
+                {{
+                  featureLocked
+                    ? `Full (${SKILL_FEATURED_MAX}/${SKILL_FEATURED_MAX}). Remove another skill from the Core Stack first.`
+                    : `Shown in the Hero and the Skills header (max ${SKILL_FEATURED_MAX}, published only).`
+                }}
+              </p>
+            </div>
+            <USwitch v-model="state.featured" :disabled="featureLocked" color="warning" />
           </div>
 
           <!-- ACTION FOOTER -->

@@ -151,22 +151,37 @@ export async function deleteMediaAsset(ownerId: string, mediaId: string): Promis
       throw AppError.notFound('MEDIA_NOT_FOUND', 'Media asset not found.');
     }
 
-    const [profileRefs, projectThumbRefs, projectVideoThumbRefs, galleryRefs, certificationRefs] =
-      await Promise.all([
-        tx.profile.count({ where: { ownerId, avatarId: mediaId } }),
-        tx.project.count({ where: { ownerId, thumbnailId: mediaId } }),
-        tx.project.count({ where: { ownerId, videoThumbnailId: mediaId } }),
-        tx.projectMedia.count({
-          where: {
-            mediaAssetId: mediaId,
-            project: { ownerId },
-          },
-        }),
-        tx.certification.count({ where: { ownerId, imageId: mediaId } }),
-      ]);
+    const [
+      profileRefs,
+      projectThumbRefs,
+      projectVideoThumbRefs,
+      galleryRefs,
+      certificationRefs,
+      educationRefs,
+      journalCoverRefs,
+    ] = await Promise.all([
+      tx.profile.count({ where: { ownerId, avatarId: mediaId } }),
+      tx.project.count({ where: { ownerId, thumbnailId: mediaId } }),
+      tx.project.count({ where: { ownerId, videoThumbnailId: mediaId } }),
+      tx.projectMedia.count({
+        where: {
+          mediaAssetId: mediaId,
+          project: { ownerId },
+        },
+      }),
+      tx.certification.count({ where: { ownerId, imageId: mediaId } }),
+      tx.education.count({ where: { ownerId, logoId: mediaId } }),
+      tx.journalPost.count({ where: { ownerId, coverImageId: mediaId } }),
+    ]);
 
     if (
-      profileRefs + projectThumbRefs + projectVideoThumbRefs + galleryRefs + certificationRefs >
+      profileRefs +
+        projectThumbRefs +
+        projectVideoThumbRefs +
+        galleryRefs +
+        certificationRefs +
+        educationRefs +
+        journalCoverRefs >
       0
     ) {
       throw AppError.conflict(

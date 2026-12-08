@@ -23,7 +23,7 @@ tara/
 ## 2. Architectural Direction
 
 - **Initial Architecture:** **Modular Monolith** inside `apps/api`.
-  - Domain modules are self-contained (`auth`, `portfolio`, `media`, `contact`, `career-ai`) with shared cross-cutting primitives in `shared/`.
+  - Domain modules are self-contained (`auth`, `portfolio`, `media`, `contact`, `journal`, `career-ai`) with shared cross-cutting primitives in `shared/`.
   - Cross-module reads go through explicit service interfaces (e.g., `career-ai` reads owner portfolio snapshots via `profile-snapshot.port.ts`) rather than reaching into internal tables or mutating another module's data.
 - **Multi-User / SaaS Readiness (Without V1 Scope Creep):**
   - V1 serves a single owner in production, but every user-owned domain record carries `ownerId` and all Admin/AI service queries enforce `ownerId = req.auth.userId` at the backend boundary.
@@ -56,7 +56,8 @@ apps/api/src/
     ├── auth/                # Login, logout, current user, DB-backed Session guard
     ├── portfolio/           # Public (PUBLISHED only) + Admin CRUD (Profile, Skill, Exp, Project, Edu, Cert)
     ├── media/               # StorageProvider, R2StorageProvider, presign/delete (images only)
-    ├── contact/             # Public submit + Admin inbox (list, detail, read, delete)
+    ├── contact/             # Public submit + Admin inbox (list, detail, read, delete) + Gmail SMTP notify
+    ├── journal/             # Public showcase & articles + Admin 2-tab JournalProfile & JournalPost CMS
     └── career-ai/           # Ingestion (PDF/URL/SSRF), LLMProvider, hybrid scoring, CV versions
 ```
 
@@ -100,14 +101,14 @@ apps/api/src/
 4. **Phase 4D — Tailored CV Builder & Export:** Grounded CV generator, monotonic versioning (`prisma.$transaction`), split Form Editor + 2 ATS Live Preview templates, Print-to-PDF `@media print` view + Copy Markdown.
 5. **Phase 4E — AI Evaluation & Hardening (Leads into Stage 5):** Automated tests for SSRF, prompt injection, grounding, concurrency, and acceptance gates.
 
-## 6. Current Technical Baseline (Stage 3 Steps `3.0`–`3.5` Completed)
+## 6. Current Technical Baseline (Stage 3 Steps `3.0`–`3.7.2` Completed)
 
 - **Shared Workspace (`packages/contracts`):** `@tara/contracts` (`zod ^4.6.7`, dual `dist/esm` + `dist/cjs` builds)
-- **Frontend (`apps/web`):** Nuxt `^4.7.1`, Vue `^3.5.46`, TypeScript `~5.9.3` + `vue-tsc ^3.2.5`, Tailwind CSS `^4.3.5`, `@nuxt/ui ^4.13.1` (`<UApp>` scoped to `layouts/admin.vue`; unified `@nuxtjs/color-mode`), `marked`, `sanitize-html`, `gsap`, `three` (`<ClientOnly>` scenes)
-- **Backend (`apps/api`):** Express `^5.3.0`, TypeScript `^7.0.2` (`"type": "commonjs"`, `"module": "nodenext"`), Prisma `7.10.1` (`@prisma/adapter-pg` + `pg`), `pino` + `pino-http`, `cors`, `helmet`, `express-rate-limit`, `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`, `@asteasolutions/zod-to-openapi` + `swagger-ui-express` (dev-only)
-- **Local Infrastructure:** Docker Compose PostgreSQL 16 (`127.0.0.1:5434`) with verified migrations and idempotent seed script
+- **Frontend (`apps/web`):** Nuxt `^4.7.1`, Vue `^3.5.46`, TypeScript `~5.9.3` + `vue-tsc ^3.2.5`, Tailwind CSS `^4.3.5`, `@nuxt/ui ^4.13.1` (`<UApp>` scoped to `layouts/admin.vue`; unified `@nuxtjs/color-mode`), `marked`, `sanitize-html`, `yaml`, `gsap`, `three` (`<ClientOnly>` scenes)
+- **Backend (`apps/api`):** Express `^5.3.0`, TypeScript `^7.0.2` (`"type": "commonjs"`, `"module": "nodenext"`), Prisma `7.10.1` (`@prisma/adapter-pg` + `pg`), `pino` + `pino-http`, `cors`, `helmet`, `express-rate-limit`, `nodemailer`, `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`, `@asteasolutions/zod-to-openapi` + `swagger-ui-express` (dev-only)
+- **Local Infrastructure:** Docker Compose PostgreSQL 16 (`127.0.0.1:5434`) with verified migrations and owner-only seed script (`DEC-048`)
 - **Planned (Stage 4+):** LLM API adapter behind `LLMProvider` (provisional OpenAI candidate pending Evaluation Dataset benchmark)
 
 ## 7. Architecture Status
 
-Stages 0, 1, and 2 plus Stage 3 Steps `3.0`–`3.5` (Foundation & Architectural Audit, Auth, Design System, Portfolio APIs & CMS UI, Cloudflare R2 media — `DEC-001`–`DEC-044`) are **complete and verified**. Implemented `apps/api` modules: `auth`, `portfolio`, `media`; `contact` (Step `3.6`) and `career-ai` (Stage 4) are planned. Active work continues in [_ai/tasks/stage-3.md](../_ai/tasks/stage-3.md).
+Stages 0, 1, and 2 plus Stage 3 Steps `3.0`–`3.7.2` and Step `3.8` automated verification (`DEC-001`–`DEC-050`) are **complete and verified**. Implemented `apps/api` modules: `auth`, `portfolio`, `media`, `contact`, and `journal`; Stage 3 awaits only the owner's manual browser walkthrough before `career-ai` begins in Stage 4. Active work continues in [_ai/tasks/stage-3.md](../_ai/tasks/stage-3.md).

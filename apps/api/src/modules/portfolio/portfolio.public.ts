@@ -12,6 +12,7 @@ import { sendSuccess } from '../../shared/types/api.js';
 import { getPublicPortfolioCacheKey, publicPortfolioCache } from './portfolio.cache.js';
 import {
   CERTIFICATION_WITH_IMAGE_INCLUDE,
+  EDUCATION_WITH_LOGO_INCLUDE,
   mapCertificationDto,
   mapEducationDto,
   mapProfileDto,
@@ -75,6 +76,7 @@ export async function getPublicPortfolio(): Promise<PublicPortfolioData> {
       prisma.education.findMany({
         where: { ownerId, status: 'PUBLISHED' },
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+        include: EDUCATION_WITH_LOGO_INCLUDE,
       }),
       prisma.certification.findMany({
         where: { ownerId, status: 'PUBLISHED' },

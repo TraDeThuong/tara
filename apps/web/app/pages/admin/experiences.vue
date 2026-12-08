@@ -1,8 +1,14 @@
 <script setup lang="ts">
 import type { CategoryNavItem } from '~/components/ui/CategoryNav.vue';
-import type { ContentStatus, CreateWorkExperienceBody, WorkExperienceDto } from '@tara/contracts';
+import type {
+  ContentStatus,
+  CreateWorkExperienceBody,
+  WorkExperienceDto,
+  WorkExperienceImportItem,
+} from '@tara/contracts';
 import { ApiClientError } from '~/types/api';
 import { publishRatioOf } from '~/utils/format';
+import { workExperienceImportConfig } from '~/utils/portfolio-import';
 
 /**
  * Work Experiences CMS page — data loading and CRUD orchestration only.
@@ -56,8 +62,29 @@ const formError = ref<string | null>(null);
 
 function openCreateModal() {
   editingItem.value = null;
+  importDraft.value = null;
   formError.value = null;
   modalOpen.value = true;
+}
+
+// --- Structured import (DEC-049) ---
+const importOpen = ref(false);
+const importDraft = ref<Partial<WorkExperienceImportItem> | null>(null);
+
+/** One pasted entry → open the create form pre-filled for review. */
+function handleImportApply(item: Partial<WorkExperienceImportItem>) {
+  editingItem.value = null;
+  importDraft.value = item;
+  formError.value = null;
+  modalOpen.value = true;
+}
+
+async function handleImportCreated(count: number) {
+  await refresh();
+  toast.success(
+    `${count} ${count === 1 ? 'experience' : 'experiences'} created`,
+    'Saved as one batch with revision history.',
+  );
 }
 
 function openEditModal(item: WorkExperienceDto) {
@@ -137,7 +164,9 @@ async function handleDelete(item: WorkExperienceDto) {
       action-icon="i-lucide-plus"
       :publish-ratio="publishRatioOf(experiences)"
       @action="openCreateModal"
-    />
+    >
+      <AdminImportButton @click="importOpen = true" />
+    </AdminPageHeader>
 
     <AdminExperiencesStats :experiences="experiences ?? []" />
 
@@ -216,7 +245,16 @@ async function handleDelete(item: WorkExperienceDto) {
       :default-sort-order="(experiences?.length ?? 0) * 10"
       :saving="saving"
       :error="formError"
+      :draft="importDraft"
       @submit="handleSubmit"
+    />
+
+    <AdminImportModal
+      v-model:open="importOpen"
+      :config="workExperienceImportConfig"
+      :bulk-create="portfolio.bulkCreateAdminExperiences"
+      @apply="handleImportApply"
+      @created="handleImportCreated"
     />
   </div>
 </template>
