@@ -31,12 +31,43 @@ withDefaults(
       class="absolute left-0 top-1.5 h-4 w-4 rotate-45 border border-(--accent-primary) bg-(--surface-canvas)"
     />
     <div class="glass-panel glass-hud-frame rounded-xl p-4">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <p class="font-display text-sm font-bold text-(--ink-primary)">{{ title }}</p>
-        <span class="font-mono text-[11px] text-(--accent-primary)">{{ period }}</span>
+      <div
+        v-if="$slots.actions"
+        class="flex flex-col justify-between gap-3 md:flex-row md:items-start"
+      >
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+            <span class="text-(--accent-primary)">{{ period }}</span>
+            <slot name="period-meta" />
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <p class="font-display text-sm font-bold text-(--ink-primary)">{{ title }}</p>
+            <slot name="badges" />
+          </div>
+          <p class="font-mono text-xs text-(--ink-muted)">{{ subtitle }}</p>
+        </div>
+
+        <div class="shrink-0">
+          <slot name="actions" />
+        </div>
       </div>
-      <p class="mt-0.5 font-mono text-xs text-(--ink-muted)">{{ subtitle }}</p>
+
+      <template v-else>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <p class="font-display text-sm font-bold text-(--ink-primary)">{{ title }}</p>
+            <slot name="badges" />
+          </div>
+          <div class="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+            <span class="text-(--accent-primary)">{{ period }}</span>
+            <slot name="period-meta" />
+          </div>
+        </div>
+        <p class="mt-0.5 font-mono text-xs text-(--ink-muted)">{{ subtitle }}</p>
+      </template>
+
       <p class="mt-2 text-xs leading-relaxed text-(--ink-secondary)">{{ description }}</p>
+      <slot />
       <div v-if="tags.length" class="mt-3 flex flex-wrap gap-1.5">
         <span
           v-for="tag in tags"
@@ -50,16 +81,24 @@ withDefaults(
   </div>
 
   <div v-else-if="styleVariant === 'glass-step'" class="glass-crystal rounded-2xl p-5">
-    <div class="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-      <div>
-        <h4 class="font-display text-sm font-bold text-(--ink-primary)">{{ title }}</h4>
+    <div class="flex flex-col justify-between gap-3 md:flex-row md:items-start">
+      <div class="space-y-0.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <h4 class="font-display text-sm font-bold text-(--ink-primary)">{{ title }}</h4>
+          <slot name="badges" />
+        </div>
         <p class="text-xs font-medium text-(--accent-primary)">{{ subtitle }}</p>
       </div>
-      <span class="self-start rounded-full border border-(--glass-border) bg-(--surface-subtle)/70 px-3 py-1 font-mono text-[11px] text-(--ink-muted) sm:self-center">
-        {{ period }}
-      </span>
+      <div class="flex flex-wrap items-center gap-2 self-start md:self-auto">
+        <span class="rounded-full border border-(--glass-border) bg-(--surface-subtle)/70 px-3 py-1 font-mono text-[11px] text-(--ink-muted)">
+          {{ period }}
+        </span>
+        <slot name="period-meta" />
+        <slot name="actions" />
+      </div>
     </div>
     <p class="mt-3 text-xs leading-relaxed text-(--ink-secondary)">{{ description }}</p>
+    <slot />
     <div v-if="tags.length" class="mt-3 flex flex-wrap gap-1.5">
       <span
         v-for="tag in tags"
@@ -85,16 +124,30 @@ withDefaults(
     </span>
 
     <div class="space-y-1.5">
-      <span class="font-mono text-[11px] font-medium uppercase tracking-wider text-(--accent-primary)">
-        {{ period }}
-      </span>
-      <h4 class="font-display text-base font-bold text-(--ink-primary)">
-        {{ title }}
-      </h4>
-      <p class="text-xs font-medium text-(--ink-muted)">{{ subtitle }}</p>
+      <div class="flex flex-col justify-between gap-3 md:flex-row md:items-start">
+        <div class="space-y-1">
+          <div class="flex flex-wrap items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-wider">
+            <span class="text-(--accent-primary)">{{ period }}</span>
+            <slot name="period-meta" />
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h4 class="font-display text-base font-bold text-(--ink-primary)">
+              {{ title }}
+            </h4>
+            <slot name="badges" />
+          </div>
+          <p class="text-xs font-medium text-(--ink-muted)">{{ subtitle }}</p>
+        </div>
+
+        <div v-if="$slots.actions" class="shrink-0">
+          <slot name="actions" />
+        </div>
+      </div>
+
       <p class="max-w-prose text-sm leading-relaxed text-(--ink-secondary)">
         {{ description }}
       </p>
+      <slot />
       <div v-if="tags.length" class="flex flex-wrap gap-1.5 pt-1">
         <span
           v-for="tag in tags"

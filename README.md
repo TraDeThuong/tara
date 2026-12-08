@@ -4,7 +4,7 @@
 
 ## Project Status
 
-- **Current Stage:** Stage 2 (`Done`) → **Stage 3 (`In Progress`: Steps `3.0`, `3.1`, `3.2` `Done`) — Core Product MVP: Personal Portfolio & Admin CMS**
+- **Current Stage:** Stage 2 (`Done`) → **Stage 3 (`In Progress`: Steps `3.0`–`3.5` `Done`; Next: `3.6` Contact Form & Admin Inbox) — Core Product MVP: Personal Portfolio & Admin CMS**
 - **Roadmap:** See [`_ai/journey.md`](_ai/journey.md) for the end-to-end development journey and [`_ai/tasks/stage-3.md`](_ai/tasks/stage-3.md) for active Stage 3 tasks.
 
 ---
@@ -27,9 +27,9 @@
 - **Frontend (`apps/web`):** Vue 3, Nuxt 4, TypeScript (`vue-tsc`), Tailwind CSS v4 (`@tailwindcss/vite`), `@nuxt/ui` v4 (`/admin/**` scoped), Three.js, GSAP
 - **Backend (`apps/api`):** Node.js, Express 5, TypeScript (CommonJS), `tsx`, `pino`, `express-rate-limit`, Zod + OpenAPI 3.0 (`/api-docs` in dev)
 - **Database & ORM:** PostgreSQL 16 (Docker Compose in dev), Prisma 7 (`@prisma/adapter-pg`), opaque `HttpOnly` cookie sessions (`scrypt` + SHA-256)
+- **Media Storage:** Cloudflare R2 via `StorageProvider` abstraction (`@aws-sdk/client-s3` Presigned URLs + `HeadObject` verification)
 
-### Planned (Stage 3.5+ & Stage 4+)
-- **Media Storage:** Cloudflare R2 via `StorageProvider` abstraction (`@aws-sdk/client-s3` Presigned URLs)
+### Planned (Stage 4+)
 - **AI Integration:** Single primary LLM provider behind `LLMProvider` (benchmarked in Stage 4)
 - **Infrastructure & Deployment:** Production Dockerfiles, Nginx reverse proxy, CI/CD
 - **Future v2 Expansion:** Python + FastAPI AI service, RAG / Embeddings, and custom ML/DL workflows

@@ -1,4 +1,9 @@
-import type { AuthSessionData, AuthUser, LoginPayload } from '@tara/contracts';
+import type {
+  AuthSessionData,
+  AuthUser,
+  ChangePasswordPayload,
+  LoginPayload,
+} from '@tara/contracts';
 import { ApiClientError } from '~/types/api';
 
 /**
@@ -38,6 +43,20 @@ export function useAuth() {
     return data.user;
   }
 
+  /**
+   * Change the password. The API revokes every session and sets a rotated cookie,
+   * which the browser stores automatically, so this tab stays signed in.
+   */
+  async function changePassword(payload: ChangePasswordPayload): Promise<AuthUser> {
+    const data = await api.requestData<AuthSessionData>('/api/v1/admin/auth/change-password', {
+      method: 'POST',
+      body: payload,
+    });
+    user.value = data.user;
+    initialized.value = true;
+    return data.user;
+  }
+
   async function logout(): Promise<void> {
     try {
       await api.requestRaw<void>('/api/v1/admin/auth/logout', {
@@ -57,6 +76,7 @@ export function useAuth() {
     isAuthenticated,
     fetchMe,
     login,
+    changePassword,
     logout,
   };
 }

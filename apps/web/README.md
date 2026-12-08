@@ -1,75 +1,19 @@
-# Nuxt Minimal Starter
+# @tara/web — Nuxt 4 Frontend
 
-Look at the [Nuxt documentation](https://nuxt.com/docs/getting-started/introduction) to learn more.
+Public Portfolio (`/`, `/projects/[slug]`) and Admin CMS (`/admin/**`) for TARA.
 
-## Setup
+- **Stack:** Nuxt 4, Vue 3, TypeScript (`vue-tsc`), Tailwind CSS v4, `@nuxt/ui` v4 (scoped to `layouts/admin.vue`), GSAP, Three.js
+- **Shared types & schemas:** `@tara/contracts` (`packages/contracts`)
+- **Design system:** see [`docs/design-system.md`](../../docs/design-system.md); live gallery at `/design-system` (dev)
 
-Make sure to install dependencies:
+## Commands
 
-```bash
-# npm
-npm install
-
-# pnpm
-pnpm install
-
-# yarn
-yarn install
-
-# bun
-bun install
-```
-
-## Development Server
-
-Start the development server on `http://localhost:3000`:
+Run from the repository root (these build `@tara/contracts` first):
 
 ```bash
-# npm
-npm run dev
-
-# pnpm
-pnpm dev
-
-# yarn
-yarn dev
-
-# bun
-bun run dev
+pnpm dev:web      # Nuxt dev server on http://localhost:3000 (expects the API on :4000)
+pnpm typecheck    # contracts + api + web (nuxt typecheck / vue-tsc)
+pnpm build        # contracts + api + web (Nitro production bundle)
 ```
 
-## Production
-
-Build the application for production:
-
-```bash
-# npm
-npm run build
-
-# pnpm
-pnpm build
-
-# yarn
-yarn build
-
-# bun
-bun run build
-```
-
-Locally preview production build:
-
-```bash
-# npm
-npm run preview
-
-# pnpm
-pnpm preview
-
-# yarn
-yarn preview
-
-# bun
-bun run preview
-```
-
-Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
+Full setup (database, environment, API) is described in the root [`README.md`](../../README.md).

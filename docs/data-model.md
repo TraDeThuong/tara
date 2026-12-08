@@ -1,6 +1,6 @@
 # TARA — Data Model Specification (V1)
 
-> **Status:** Active Data Model Specification (Implemented in `apps/api/prisma/schema.prisma`, including Stage 2 initial migration and Stage 3.0 audit refinements `DEC-041`–`DEC-042`).
+> **Status:** Active Data Model Specification (Implemented in `apps/api/prisma/schema.prisma`, including Stage 2 initial migration, Stage 3.0 audit refinements `DEC-041`–`DEC-042`, and `20261206222110_add_certification_image`).
 
 ---
 
@@ -22,7 +22,7 @@
 | `UserRole` | `OWNER`, `USER` | `User.role` (V1 seeds `OWNER`; `USER` reserved for SaaS) |
 | `ContentStatus` | `DRAFT`, `PUBLISHED` | `Skill`, `WorkExperience`, `Project`, `Education`, `Certification` |
 | `SkillProficiency` | `CORE`, `PROFICIENT`, `EXPLORING` | `Skill.proficiency` |
-| `MediaPurpose` | `AVATAR`, `PROJECT_THUMBNAIL`, `PROJECT_GALLERY`, `VIDEO_THUMBNAIL` | `MediaAsset.purpose` |
+| `MediaPurpose` | `AVATAR`, `PROJECT_THUMBNAIL`, `PROJECT_GALLERY`, `VIDEO_THUMBNAIL`, `CERTIFICATION_IMAGE` | `MediaAsset.purpose` |
 | `MediaStatus` | `PENDING`, `ATTACHED` | `MediaAsset.status` |
 | `JdSourceType` | `PASTE`, `PDF`, `URL` | `JobDescription.sourceType` |
 | `JdProcessingStatus` | `PENDING`, `PROCESSING`, `NEEDS_REVIEW`, `READY`, `FAILED` | `JobDescription.processingStatus` |
@@ -181,6 +181,7 @@
 | `expiryDate` | `DateTime?` | Optional expiration |
 | `credentialId` | `String?` | Credential ID |
 | `credentialUrl` | `String?` | Verification link |
+| `imageId` | `UUID?` FK → `MediaAsset.id` (`onDelete: SetNull`) | Optional verification image/screenshot |
 | `status` | `ContentStatus` (default `DRAFT`) | Visibility |
 | `sortOrder` | `Int` (default `0`) | Display order |
 | `createdAt`, `updatedAt` | `DateTime` | Audit timestamps |
@@ -204,7 +205,7 @@
 - **Indexes:** `UNIQUE(storageKey)`, `(ownerId, status, createdAt)`.
 - **Verification & Deletion Rules (`DEC-041`):**
   1. Before transitioning `PENDING` → `ATTACHED`, backend verifies object existence and `ContentLength <= 5MB` on R2 via `HeadObjectCommand` (outside any DB transaction).
-  2. When an entity update replaces or removes an existing `MediaAsset` (`avatarId`, `thumbnailId`, `videoThumbnailId`, or `ProjectMedia` gallery item) or deletes the asset explicitly, backend removes DB rows inside `prisma.$transaction` first and calls `StorageProvider.deleteObject(storageKey)` post-commit so R2 never accumulates hidden orphan binaries.
+  2. When an entity update replaces or removes an existing `MediaAsset` (`avatarId`, `thumbnailId`, `videoThumbnailId`, `Certification.imageId`, or `ProjectMedia` gallery item) or deletes the asset explicitly, backend removes DB rows inside `prisma.$transaction` first and calls `StorageProvider.deleteObject(storageKey)` post-commit so R2 never accumulates hidden orphan binaries.
   3. Stale `PENDING` assets (`>24h`) are purged periodically by `shared/jobs/maintenance.ts`.
 
 #### `PortfolioRevision` *(Append-Only Change Timeline — `DEC-030`)*

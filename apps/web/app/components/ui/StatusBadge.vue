@@ -19,19 +19,19 @@ const toneStyle = computed(() => {
   switch (props.tone) {
     case 'success':
       return {
-        badge: 'border-emerald-500/30 bg-emerald-500/10 text-(--status-success)',
+        badge: 'border-(--status-success)/30 bg-(--status-success)/10 text-(--status-success)',
         text: 'text-(--status-success)',
         dot: 'bg-(--status-success)',
       };
     case 'warning':
       return {
-        badge: 'border-amber-500/30 bg-amber-500/10 text-(--status-warning)',
+        badge: 'border-(--status-warning)/30 bg-(--status-warning)/10 text-(--status-warning)',
         text: 'text-(--status-warning)',
         dot: 'bg-(--status-warning)',
       };
     case 'danger':
       return {
-        badge: 'border-rose-500/30 bg-rose-500/10 text-(--status-danger)',
+        badge: 'border-(--status-danger)/30 bg-(--status-danger)/10 text-(--status-danger)',
         text: 'text-(--status-danger)',
         dot: 'bg-(--status-danger)',
       };

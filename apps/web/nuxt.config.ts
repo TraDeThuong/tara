@@ -4,6 +4,14 @@ export default defineNuxtConfig({
   devtools: { enabled: true },
   modules: ['@nuxt/ui'],
   css: ['~/assets/css/main.css'],
+  build: {
+    transpile: ['@tara/contracts', 'zod'],
+  },
+  nitro: {
+    externals: {
+      inline: ['@tara/contracts', 'zod'],
+    },
+  },
   colorMode: {
     preference: 'light',
     fallback: 'light',

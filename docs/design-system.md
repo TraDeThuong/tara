@@ -28,21 +28,29 @@ All surface, glass, ink, border, and accent styles flow through semantic CSS var
 
 | Token | Crystal Light (`:root` Default) | Cosmic Ice (`.dark`) | Role |
 | :--- | :--- | :--- | :--- |
-| `--surface-canvas` | `#F3F8FD` | `#070C18` | Base page background canvas |
-| `--surface-subtle` | `#E6F0FA` | `#0E172B` | Secondary band / elevated canvas backdrop |
-| `--glass-bg` | `rgba(255, 255, 255, 0.62)` | `rgba(15, 24, 46, 0.58)` | Standard translucent glass card surface |
-| `--glass-bg-strong` | `rgba(255, 255, 255, 0.82)` | `rgba(19, 31, 58, 0.78)` | Elevated overlays, nav bar, modals, Admin panels |
-| `--glass-border` | `rgba(148, 197, 238, 0.45)` | `rgba(125, 211, 252, 0.18)` | Crisp 1px frosted border |
-| `--glass-border-accent` | `rgba(56, 189, 248, 0.55)` | `rgba(103, 232, 249, 0.42)` | Active/hover HUD edge & specular highlight |
-| `--ink-primary` | `#0F1B2D` | `#EEF5FF` | Primary headings & high-contrast body text |
-| `--ink-secondary` | `#334766` | `#B8CBE3` | Supporting descriptions & card summaries |
-| `--ink-muted` | `#647A99` | `#7A90B2` | Captions, dates, metadata, HUD micro-labels |
-| `--accent-primary` | `#0284C7` *(Ice Cyan-Blue)* | `#38BDF8` *(Hologram Cyan)* | Primary actions, active indicators, links |
-| `--accent-secondary` | `#6366F1` *(Iridescent Indigo)* | `#A78BFA` *(Cosmic Violet)* | Secondary gradient stop & crystal prism accents |
-| `--accent-glow` | `rgba(56, 189, 248, 0.24)` | `rgba(56, 189, 248, 0.30)` | Ambient halo & hover luminescence |
-| `--status-success` | `#059669` | `#34D399` | `PUBLISHED`, `CORE`, healthy states |
-| `--status-warning` | `#D97706` | `#FBBF24` | `DRAFT`, `EXPLORING`, caution states |
-| `--status-danger` | `#DC2626` | `#F87171` | Validation errors & destructive actions |
+| `--surface-canvas` | `#F3F8FD` | `#030712` | Base page background canvas |
+| `--surface-subtle` | `#E6F0FA` | `#091122` | Secondary band / elevated canvas backdrop |
+| `--glass-bg` | `rgba(255, 255, 255, 0.62)` | `rgba(10, 17, 34, 0.72)` | Standard translucent glass card surface |
+| `--glass-bg-strong` | `rgba(255, 255, 255, 0.82)` | `rgba(13, 22, 43, 0.88)` | Elevated overlays, nav bar, modals, Admin panels |
+| `--glass-border` | `rgba(148, 197, 238, 0.45)` | `rgba(56, 189, 248, 0.24)` | Crisp 1px frosted border |
+| `--glass-border-accent` | `rgba(56, 189, 248, 0.55)` | `rgba(41, 199, 255, 0.58)` | Active/hover HUD edge & specular highlight |
+| `--ink-primary` | `#0F1B2D` | `#F8FBFF` | Primary headings & high-contrast body text |
+| `--ink-secondary` | `#334766` | `#C9DBEF` | Supporting descriptions & card summaries |
+| `--ink-muted` | `#647A99` | `#8CA3C4` | Captions, dates, metadata, HUD micro-labels |
+| `--accent-primary` | `#0284C7` *(Ice Cyan-Blue)* | `#29C7FF` *(Hologram Cyan)* | Primary actions, active indicators, links |
+| `--accent-secondary` | `#6366F1` *(Iridescent Indigo)* | `#9171FF` *(Cosmic Violet)* | Secondary gradient stop & crystal prism accents |
+| `--accent-tertiary` | `#0891B2` | `#22D3EE` | Third decorative stop (ambient orbs, holo ring, lamp glow) |
+| `--accent-glow` | `rgba(56, 189, 248, 0.24)` | `rgba(41, 199, 255, 0.36)` | Ambient halo & hover luminescence |
+| `--status-success` | `#059669` | `#22E59B` | `PUBLISHED`, `CORE`, healthy states |
+| `--status-warning` | `#D97706` | `#FACC15` | `DRAFT`, `EXPLORING`, caution states |
+| `--status-danger` | `#DC2626` | `#FF5E7E` | Validation errors & destructive actions |
+| `--glass-sheen` | `rgba(255, 255, 255, 0.34)` | `rgba(255, 255, 255, 0.24)` | Specular spotlight / shimmer sweep on buttons |
+| `--glow-core` | `#FFFFFF` | `#F0F9FF` | Hot white core of light emitters (lamp tube, dust motes) |
+| `--overlay-scrim` | `rgba(15, 27, 45, 0.45)` | `rgba(2, 6, 18, 0.78)` | Modal / lightbox / blocking-loader backdrop |
+| `--surface-media` | `#050A14` | *(inherits)* | Dark letterbox behind video & media (both modes) |
+| `--ink-on-media` | `#F8FBFF` | *(inherits)* | Text/icons placed on `--surface-media` or `--overlay-scrim` |
+
+> Components must not use raw hex/rgba values or Tailwind palette classes (`bg-slate-*`, `text-sky-*`, `bg-white/*`…). Use tokens via `bg-(--token)`, `bg-(--token)/<alpha>` or `color-mix(in srgb, var(--token) N%, transparent)`. Alpha-only masks (`#000`/`#fff` in `mask-image`) are exempt.
 
 ### 2.2 `@nuxt/ui` v4 Synchronization (`app/app.config.ts`)
 - Admin CMS (`/admin/**` scoped inside `<UApp>` in `layouts/admin.vue`) aligns `@nuxt/ui` theme tokens with the same palette:
@@ -91,35 +99,62 @@ Strict separation into 4 composable layers ensures individual sections can be re
 ```text
 apps/web/app/
 ├── app.config.ts                # @nuxt/ui theme colors (sky + slate)
-├── assets/css/main.css          # Semantic tokens (:root + .dark), font tokens, glass utilities
+├── assets/css/
+│   ├── main.css                 # Semantic tokens (:root + .dark), font tokens, glass utilities, .tara-prose
+│   └── crystal-cursor.css       # Custom crystal cursor states (default / pointer / text / grab)
 ├── composables/
 │   ├── useApi.ts                # Typed HTTP + SSR cookie forwarding
-│   ├── useAuth.ts               # Admin auth state (Stage 3.1)
+│   ├── useAuth.ts               # Admin auth state + changePassword (Stage 3.1)
 │   ├── usePortfolio.ts          # Public & Admin Portfolio APIs (Stage 3.3/3.4)
 │   ├── useMediaUpload.ts        # R2 Presigned Upload-on-Save (Stage 3.5)
-│   ├── useContact.ts            # Public contact & Admin inbox (Stage 3.6)
+│   ├── useContact.ts            # Public contact & Admin inbox (Stage 3.6 — planned)
+│   ├── useAdminNav.ts           # Single nav source for admin Sidebar + MobileNav
+│   ├── useContentFilters.ts     # Client-side status / rail / search filtering for admin lists
+│   ├── useAppToast.ts           # Global toast queue (tones, auto-dismiss, ApiClientError mapping)
+│   ├── useConfirm.ts            # Promise-based confirm dialog with async onConfirm loading lock
+│   ├── useLoadingOverlay.ts     # Global blocking overlay with nested show/hide counter
+│   ├── useToastMotion.ts        # GSAP enter/leave motion for toast cards
+│   ├── useCrystalCursor.ts      # Custom cursor tracking (disabled on touch & reduced motion)
 │   └── useGsap.ts               # SSR-safe GSAP + ScrollTrigger context helper
 ├── layouts/
-│   ├── default.vue              # Public Portfolio shell (pure Tailwind + ambient backdrop, zero <UApp>)
-│   ├── admin.vue                # Admin CMS shell (<UApp> scoped here + glass sidebar/topbar)
+│   ├── default.vue              # Public shell: AmbientBackdrop + SiteHeader + SiteFooter + SystemFeedback (zero <UApp>)
+│   ├── admin.vue                # Admin CMS shell (<UApp> scoped here + Sidebar / Topbar / MobileNav)
+│   ├── design-system.vue        # /design-system gallery & studio shell
 │   └── print.vue                # Bare ATS Print-to-PDF layout (Stage 4, zero glass/3D/GSAP)
 ├── components/
 │   ├── ui/                      # Layer 2: Reusable Design System Primitives
-│   │   ├── GlassCard.vue        # Variants: 'soft' | 'hud' | 'subtle', interactive pointer sheen
+│   │   ├── GlassCard.vue        # Glass surface variants, interactive pointer sheen
 │   │   ├── CrystalButton.vue    # Variants: 'primary' | 'glass' | 'ghost', sizes, NuxtLink/button polymorphic
+│   │   │                        #   (+ CrystalButtonEffects.vue, utils/crystal-button-styles.ts)
 │   │   ├── SectionFrame.vue     # Consistent max-width container, spacing rhythm, anchor id
 │   │   ├── SectionHeader.vue    # HUD eyebrow, display title, optional subtitle
 │   │   ├── SkillChip.vue        # Visualizes CORE / PROFICIENT / EXPLORING tiers
 │   │   ├── StatusBadge.vue      # Semantic PUBLISHED / DRAFT / availability badge
+│   │   ├── StatMetric.vue · TimelineItem.vue · Tabs.vue · InputField.vue · Divider.vue · CategoryNav.vue
+│   │   ├── NavbarFrame.vue · LampBar.vue  # Top bar shells (LampBar: ceiling-lamp look, lit in dark mode ≥1024px)
+│   │   ├── ModalSurface.vue     # Shared glass modal surface
 │   │   ├── ThemeToggle.vue      # Crystal Light <-> Cosmic Ice toggle via useColorMode()
-│   │   └── EmptyState.vue       # Consistent empty/fallback presentation
+│   │   ├── EmptyState.vue · Skeleton.vue · Loading.vue
+│   │   ├── CrystalCursor.vue    # App-wide custom cursor (useCrystalCursor + crystal-cursor.css)
+│   │   └── SystemFeedback.vue   # <ClientOnly> host for ToastContainer + ConfirmHost + LoadingOverlayHost
+│   │                            #   (ToastCard / ToastIcon / ConfirmModal are their building blocks)
 │   ├── three/                   # Layer 3: Client-Only Lazy Three.js Scenes
 │   │   ├── CosmicCanvas.vue     # Shared WebGL lifecycle wrapper (DPR cap, IntersectionObserver, disposal)
-│   │   └── CrystalOrbScene.vue  # Hero interactive icosahedron/orb + orbital rings (theme-reactive)
+│   │   ├── CrystalOrbScene.vue  # Hero interactive orb + orbital rings (theme-reactive; hero fallback without avatar)
+│   │   └── InteractiveCosmicOrb.vue · MetallicPedestalScene.vue · NebulaPedestalScene.vue  # /admin/login scenes
 │   ├── public/                  # Layer 4A: Public Portfolio Domain Sections (re-designable per section)
-│   └── admin/                   # Layer 4B: Admin CMS Domain Components (re-designable per screen)
+│   │                            #   SiteHeader, SiteFooter, AmbientBackdrop, Hero* (BioSection, Visual, StatusRow,
+│   │                            #   SocialLinks, BioDeepDive), Skills*, Experience*, Projects* (projects/Orbit*),
+│   │                            #   EducationCertsSection / CertificationItem (Lightbox), ContactSection, PortfolioError
+│   ├── admin/                   # Layer 4B: Admin CMS Domain Components (re-designable per screen)
+│   │                            #   layout/ (Sidebar, Topbar, MobileNav, LoginHeader), shared FilterBar, PageHeader,
+│   │                            #   RowActions, StatusBadge, ViewSwitcher, ImageUploadField, and per-entity folders
+│   │                            #   (overview, skills, experiences, projects, education, certifications, revisions, login)
+│   └── design-system/           # /design-system gallery & studio sections
 └── pages/                       # Route entries connecting layouts, composables, and sections
 ```
+
+**System Feedback Rule:** Admin pages surface results through `useAppToast()` (`toast.success(...)`, `toast.fromError(err, title, fallback)`), destructive actions through `await useConfirm().open({...})`, and long blocking operations through `useLoadingOverlay()`. The hosts render once via `<UiSystemFeedback />` in each layout (`default`, `admin`, `design-system`), so pages never mount their own toast/modal containers.
 
 ---
 
@@ -163,6 +198,8 @@ During **Stage 3**, all sections launch cleanly on the **Phase 1 Unified Baselin
 | **Public Hero & Nav** | Clean split/centered Hero + `CrystalOrbScene` 3D orb + sticky glass nav + `ThemeToggle` | Custom Hero composition, interactive HUD telemetry, bespoke 3D focal behavior |
 | **Public Skills** | Category-grouped `GlassCard` panels with `CORE` / `PROFICIENT` / `EXPLORING` `SkillChip`s | Custom proficiency visualization (e.g., orbital/radar/matrix layout) |
 | **Public Experience** | Clean vertical timeline with holographic node markers & expandable tech tags | Custom interactive timeline / role showcase |
-| **Public Projects & Detail** | Featured spotlight + 3-column glass grid + `/projects/[slug]` Markdown, gallery & conditional video | Custom case-study storytelling layout & interactive media showcase |
+| **Public Projects & Detail** | Featured spotlight + 3-column glass grid + `/projects/[slug]` Markdown, gallery & conditional video | **Done (2026-12-08):** HUD orbit ring (left, cards on the ring, focus slot at 3 o'clock, gear-style counter-rotating GSAP rings, half-ring "D" + ▲/▼ above 8 projects) + full detail screen (right); 10s auto-cycle paused while hovering the panel |
 | **Public Education, Certs & Contact** | Clean 2-column Education/Certs glass cards + validated Contact form | Custom credential showcase & interactive contact card |
 | **Admin CMS (`/admin/**`)** | Clean `@nuxt/ui` v4 workspace inside `layouts/admin.vue` themed to Crystal/Cosmic tokens | Custom-designed Admin dashboard, visual editors, and Career AI Workspace layouts |
+
+**Progress (2026-12-07):** Phase 2 has started on **Public Hero & Nav** (`SiteHeader` laser-pill nav, `AmbientBackdrop`, split `Hero*` components with avatar/orb `HeroVisual`) and on the **Admin CMS** (per-entity list/card/stats components, shared `FilterBar`, `MobileNav`, `LampBar` topbar, global System Feedback). Other public sections remain on the Phase 1 baseline.

@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import { authRouter } from '../modules/auth/index.js';
+import { mediaRouter } from '../modules/media/index.js';
+import { adminPortfolioRouter, publicPortfolioRouter } from '../modules/portfolio/index.js';
 
 export const v1Router = Router();
 
+v1Router.use('/public', publicPortfolioRouter);
 v1Router.use('/admin/auth', authRouter);
+v1Router.use('/admin/media', mediaRouter);
+v1Router.use('/admin', adminPortfolioRouter);

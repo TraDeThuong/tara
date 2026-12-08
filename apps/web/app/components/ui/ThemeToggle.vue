@@ -18,12 +18,7 @@ function toggleTheme() {
     >
       <span
         aria-hidden="true"
-        class="h-2.5 w-2.5 rounded-full transition-colors"
-        :class="
-          isDark
-            ? 'bg-sky-300 shadow-[0_0_10px_rgba(103,232,249,0.9)]'
-            : 'bg-sky-600 shadow-[0_0_8px_rgba(2,132,199,0.5)]'
-        "
+        class="h-2.5 w-2.5 rounded-full bg-(--accent-primary) shadow-[0_0_10px_var(--accent-glow)] transition-colors"
       />
       <span class="font-mono tracking-tight">
         {{ isDark ? 'Cosmic' : 'Crystal' }}

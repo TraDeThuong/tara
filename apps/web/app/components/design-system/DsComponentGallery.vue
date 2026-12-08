@@ -87,9 +87,43 @@ const tabItems = [
   { id: 'history', label: 'History' },
 ];
 
+import type { ConfirmTone } from '~/composables/useConfirm';
+
+const toast = useAppToast();
+const confirm = useConfirm();
+const loadingOverlay = useLoadingOverlay();
+
 function openModalPreview(style: ModalSurfaceStyle) {
   modalVariant.value = style;
   modalOpen.value = true;
+}
+
+async function triggerConfirmPreview(tone: ConfirmTone) {
+  const confirmed = await confirm.open({
+    eyebrow: `Confirm // ${tone.toUpperCase()}`,
+    title: `Sample ${tone} confirmation`,
+    description: 'Simulates a 900ms async operation with automatic loading lock.',
+    confirmLabel: tone === 'danger' ? 'Delete Item' : 'Proceed',
+    tone,
+    onConfirm: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 900));
+    },
+  });
+  if (confirmed) {
+    toast.success('Confirmed', `Completed ${tone} confirmation action.`);
+  }
+}
+
+async function triggerOverlayPreview() {
+  await loadingOverlay.withLoading(
+    () => new Promise((resolve) => setTimeout(resolve, 1500)),
+    {
+      eyebrow: 'Global Overlay',
+      label: 'Synchronizing telemetry...',
+      description: 'Blocking actions lock interaction cleanly until resolved.',
+    },
+  );
+  toast.info('Overlay completed', 'Global loading lock released.');
 }
 </script>
 
@@ -402,6 +436,88 @@ function openModalPreview(style: ModalSurfaceStyle) {
         </div>
       </UiGlassCard>
     </div>
+
+    <!-- 13. System Feedback Primitives (Toast, Confirm, Loading, Skeleton) -->
+    <UiGlassCard variant="crystal" padding="lg">
+      <div class="space-y-6">
+        <div>
+          <h3 class="font-display text-base font-bold text-(--ink-primary)">
+            13. System Feedback Primitives (UiToast, UiConfirmModal, UiLoading, UiSkeleton)
+          </h3>
+          <p class="mt-1 text-xs text-(--ink-secondary)">
+            Portal-free feedback system shared across Public Portfolio, Admin CMS, and Design System.
+          </p>
+        </div>
+
+        <div class="grid gap-6 lg:grid-cols-3">
+          <div class="space-y-2.5">
+            <p class="font-mono text-[11px] uppercase tracking-wider text-(--ink-muted)">
+              useAppToast()
+            </p>
+            <div class="flex flex-wrap gap-2">
+              <UiCrystalButton variant="glass" size="sm" @click="toast.success('Saved', 'Changes synced to cache.')">
+                Success
+              </UiCrystalButton>
+              <UiCrystalButton variant="glass" size="sm" @click="toast.error('Request Failed', 'Validation rejected payload.')">
+                Error
+              </UiCrystalButton>
+              <UiCrystalButton variant="glass" size="sm" @click="toast.warning('Draft Mode', 'Not visible on public site.')">
+                Warning
+              </UiCrystalButton>
+              <UiCrystalButton variant="glass" size="sm" @click="toast.info('Syncing', 'Refreshing revision history.')">
+                Info
+              </UiCrystalButton>
+            </div>
+          </div>
+
+          <div class="space-y-2.5">
+            <p class="font-mono text-[11px] uppercase tracking-wider text-(--ink-muted)">
+              useConfirm()
+            </p>
+            <div class="flex flex-wrap gap-2">
+              <UiCrystalButton variant="glass" size="sm" @click="triggerConfirmPreview('danger')">
+                Danger
+              </UiCrystalButton>
+              <UiCrystalButton variant="glass" size="sm" @click="triggerConfirmPreview('warning')">
+                Warning
+              </UiCrystalButton>
+              <UiCrystalButton variant="glass" size="sm" @click="triggerConfirmPreview('primary')">
+                Primary
+              </UiCrystalButton>
+            </div>
+          </div>
+
+          <div class="space-y-2.5">
+            <p class="font-mono text-[11px] uppercase tracking-wider text-(--ink-muted)">
+              useLoadingOverlay() &amp; Inline
+            </p>
+            <div class="flex flex-wrap items-center gap-3">
+              <UiCrystalButton variant="crystal" size="sm" @click="triggerOverlayPreview">
+                Trigger Overlay (1.5s)
+              </UiCrystalButton>
+              <UiLoading variant="inline" label="Inline sync" />
+            </div>
+          </div>
+        </div>
+
+        <div class="grid gap-6 border-t border-(--glass-border) pt-5 lg:grid-cols-2">
+          <div class="rounded-2xl border border-(--glass-border) bg-(--glass-bg)/50 px-4">
+            <UiLoading
+              variant="section"
+              eyebrow="Section Loader"
+              label="Loading portfolio modules..."
+              description="Dual-ring crystal orbital indicator"
+            />
+          </div>
+          <div class="rounded-2xl border border-(--glass-border) bg-(--glass-bg)/50 p-4">
+            <p class="mb-3 font-mono text-[10px] uppercase tracking-wider text-(--ink-muted)">
+              UiSkeleton (list)
+            </p>
+            <UiSkeleton variant="list" :count="2" />
+          </div>
+        </div>
+      </div>
+    </UiGlassCard>
 
     <UiModalSurface
       :open="modalOpen"

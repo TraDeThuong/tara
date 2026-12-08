@@ -219,3 +219,14 @@ Only decisions explicitly confirmed by the project owner are recorded here.
   - **Theme Polarity (Updates `DEC-039` default):** Default to **Crystal Light (`light`)** with a seamless toggle to **Cosmic Ice (`dark`)** via `@nuxt/ui`'s `@nuxtjs/color-mode` (`preference: 'light'`, `fallback: 'light'`), keeping `<UApp>` scoped strictly inside `layouts/admin.vue` and keeping `layouts/print.vue` pure monochrome ATS HTML/CSS.
   - **3D & Motion Stack:** Install `three` (`@types/three`) for `<ClientOnly>` dynamic-imported 3D focal scenes (`CosmicCanvas` / `CrystalOrbScene` with GPU disposal and `prefers-reduced-motion` fallback) and `gsap` (`ScrollTrigger` via `useGsap` with `gsap.context()` cleanup) for orchestrated animations.
   - **Two-Phase UI Delivery:** Build a clean, unified baseline across both Public Portfolio and Admin CMS on shared semantic tokens and `components/ui/*` primitives first, then iteratively redesign individual Public sections and Admin CMS screens to match the owner's detailed layout briefs without touching backend APIs or composables.
+
+## DEC-044: Authenticated Password Change with Session Rotation
+- **Date:** 2026-12-07
+- **Context:** The Admin CMS had no way to change the owner's password other than re-seeding or editing the database by hand.
+- **Decision:** Add `POST /api/v1/admin/auth/change-password` and an Admin `/admin/account` page:
+  - **Re-verification:** The current password is required and verified with `scrypt` even though the caller already has a valid session (protects against an unattended or hijacked session). A wrong current password returns `400 INVALID_CURRENT_PASSWORD` (not `401`) so clients don't treat it as a lost session.
+  - **Policy (NIST SP 800-63B):** Length-based only: `12–256` characters, no composition rules, must differ from the current password. Shared via `ChangePasswordBodySchema` / `PASSWORD_MIN_LENGTH` in `@tara/contracts`; confirm-password matching is UI-only.
+  - **Session rotation:** In one `prisma.$transaction`, update `passwordHash`, delete **all** of the user's `Session` rows, and create a fresh session for the calling device (new `HttpOnly` cookie). Other devices and any leaked tokens stop working immediately; the current tab stays signed in.
+  - **Hash outside the transaction:** `hashPassword` (slow CPU-bound `scrypt`) runs before the transaction opens so it never holds DB locks.
+  - **Abuse limits:** Dedicated `changePasswordLimiter` (5 attempts / 15 min, after `requireAuth`) plus `csrfOriginCheck`; `currentPassword` / `newPassword` added to `pino` redact paths.
+- **Out of scope (V1):** Email-based "forgot password" (no mail service), 2FA, breached-password screening.

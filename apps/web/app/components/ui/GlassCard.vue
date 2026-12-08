@@ -27,8 +27,8 @@ const props = withDefaults(
 );
 
 const cardRef = ref<HTMLElement | null>(null);
+const glowRef = ref<HTMLElement | null>(null);
 const pointerActive = ref(false);
-const pointerCoords = ref({ x: 50, y: 50 });
 
 let unmounted = false;
 let gsapModule: typeof import('gsap')['default'] | null = null;
@@ -114,10 +114,9 @@ function handlePointerMove(event: PointerEvent) {
   const relY = (event.clientY - rect.top) / rect.height;
 
   if (props.interactive) {
-    pointerCoords.value = {
-      x: relX * 100,
-      y: relY * 100,
-    };
+    // Written straight to the glow layer: no reactive state, so no re-render per pointer event
+    glowRef.value?.style.setProperty('--glow-x', `${relX * 100}%`);
+    glowRef.value?.style.setProperty('--glow-y', `${relY * 100}%`);
     pointerActive.value = true;
   }
 
@@ -173,11 +172,12 @@ onUnmounted(() => {
   >
     <span
       v-if="interactive"
+      ref="glowRef"
       aria-hidden="true"
       class="pointer-events-none absolute inset-0 transition-opacity duration-300"
       :style="{
         opacity: pointerActive ? 1 : 0,
-        background: `radial-gradient(380px circle at ${pointerCoords.x}% ${pointerCoords.y}%, var(--accent-glow), transparent 65%)`,
+        background: 'radial-gradient(380px circle at var(--glow-x, 50%) var(--glow-y, 50%), var(--accent-glow), transparent 65%)',
       }"
     />
     <div class="relative z-10">

@@ -1,5 +1,10 @@
 import '../../shared/openapi/extend-zod.js';
-import { AuthSessionDataSchema, AuthUserSchema, LoginBodySchema } from '@tara/contracts';
+import {
+  AuthSessionDataSchema,
+  AuthUserSchema,
+  ChangePasswordBodySchema,
+  LoginBodySchema,
+} from '@tara/contracts';
 import { z } from 'zod';
 import { ApiErrorSchema, openApiRegistry } from '../../shared/openapi/registry.js';
 
@@ -87,6 +92,62 @@ openApiRegistry.registerPath({
     },
     403: {
       description: 'Origin mismatch (CSRF protection)',
+      content: { 'application/json': { schema: ApiErrorSchema } },
+    },
+  },
+});
+
+export const ChangePasswordBodyOpenApiSchema = openApiRegistry.register(
+  'ChangePasswordBody',
+  ChangePasswordBodySchema.openapi({
+    example: {
+      currentPassword: 'your-current-password',
+      newPassword: 'a long memorable passphrase',
+    },
+  }),
+);
+
+openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/v1/admin/auth/change-password',
+  tags: ['Auth'],
+  summary:
+    'Change password after re-verifying the current one; revokes all sessions and rotates the session cookie',
+  security: [{ cookieAuth: [] }],
+  request: {
+    body: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: ChangePasswordBodyOpenApiSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Password changed; sets a new HttpOnly session cookie (all previous sessions revoked)',
+      content: {
+        'application/json': {
+          schema: AuthSessionResponseOpenApiSchema,
+        },
+      },
+    },
+    400: {
+      description:
+        'VALIDATION_ERROR (policy: 12–256 chars, must differ from current) or INVALID_CURRENT_PASSWORD',
+      content: { 'application/json': { schema: ApiErrorSchema } },
+    },
+    401: {
+      description: 'Missing, invalid, or expired session',
+      content: { 'application/json': { schema: ApiErrorSchema } },
+    },
+    403: {
+      description: 'Origin mismatch (CSRF protection)',
+      content: { 'application/json': { schema: ApiErrorSchema } },
+    },
+    429: {
+      description: 'Rate limit exceeded',
       content: { 'application/json': { schema: ApiErrorSchema } },
     },
   },

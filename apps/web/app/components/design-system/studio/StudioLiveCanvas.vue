@@ -358,7 +358,7 @@ onUnmounted(() => {
     <!-- Centered Responsive Preview Canvas -->
     <div
       ref="canvasRootRef"
-      class="crystal-ambient-bg relative mx-auto w-full space-y-8 overflow-hidden rounded-3xl border border-(--glass-border) p-4 shadow-inner transition-all duration-300 sm:p-7"
+      class="crystal-ambient-bg crystal-ambient-bg--contained relative mx-auto w-full space-y-8 overflow-hidden rounded-3xl border border-(--glass-border) p-4 shadow-inner transition-all duration-300 sm:p-7"
       :class="viewportFrameClass"
     >
       <!-- Ambient Floating Glow Orbs -->

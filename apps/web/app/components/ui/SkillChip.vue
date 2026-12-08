@@ -8,12 +8,21 @@ const props = withDefaults(
     name: string;
     proficiency?: SkillProficiency;
     styleVariant?: SkillChipStyle;
+    /**
+     * Set when the chip sits inside a surface that already applies backdrop-filter (e.g. UiGlassCard).
+     * That surface is the chip's backdrop root, so its own blur would only re-blur the card's smooth
+     * background: visually redundant, but still an extra render surface per chip.
+     */
+    nested?: boolean;
   }>(),
   {
     proficiency: 'PROFICIENT',
     styleVariant: 'glass-pill',
+    nested: false,
   },
 );
+
+const blurClass = computed(() => (props.nested ? '' : 'backdrop-blur-md'));
 
 const tierMeta = computed(() => {
   switch (props.proficiency) {
@@ -71,7 +80,8 @@ const tierToneClass = computed(() => {
 
   <span
     v-else-if="styleVariant === 'hud-tag'"
-    class="glass-chamfer-sm inline-flex items-center gap-2 border border-(--glass-border-accent) bg-(--glass-bg-strong) px-3 py-1.5 text-xs font-medium text-(--ink-primary) backdrop-blur-md"
+    class="glass-chamfer-sm inline-flex items-center gap-2 border border-(--glass-border-accent) bg-(--glass-bg-strong) px-3 py-1.5 text-xs font-medium text-(--ink-primary)"
+    :class="blurClass"
   >
     <span class="h-1.5 w-1.5 rotate-45" :class="tierMeta.dot" />
     <span>{{ name }}</span>
@@ -82,7 +92,8 @@ const tierToneClass = computed(() => {
 
   <span
     v-else-if="styleVariant === 'prism-outline'"
-    class="glass-prism-border inline-flex items-center gap-2 rounded-full bg-(--glass-bg)/70 px-3.5 py-1.5 text-xs font-medium text-(--ink-primary) backdrop-blur-md"
+    class="glass-prism-border inline-flex items-center gap-2 rounded-full bg-(--glass-bg)/70 px-3.5 py-1.5 text-xs font-medium text-(--ink-primary)"
+    :class="blurClass"
   >
     <span class="h-1.5 w-1.5 rounded-full" :class="tierMeta.dot" />
     <span>{{ name }}</span>
@@ -93,8 +104,8 @@ const tierToneClass = computed(() => {
 
   <span
     v-else
-    class="inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium backdrop-blur-md transition-colors"
-    :class="tierToneClass"
+    class="inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors"
+    :class="[tierToneClass, blurClass]"
   >
     <span class="h-1.5 w-1.5 rounded-full" :class="tierMeta.dot" />
     <span>{{ name }}</span>

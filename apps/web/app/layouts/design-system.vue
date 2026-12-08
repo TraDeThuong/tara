@@ -60,5 +60,7 @@ const isStudio = computed(() => route.path.startsWith('/design-system/studio'));
     <main class="flex-1">
       <slot />
     </main>
+
+    <UiSystemFeedback />
   </div>
 </template>

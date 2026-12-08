@@ -4,7 +4,7 @@ import type { CookieOptions } from 'express';
 import { env } from '../../shared/config/env.js';
 import { prisma } from '../../shared/db/prisma.js';
 import { AppError } from '../../shared/errors/app-error.js';
-import { verifyPassword } from './password.js';
+import { hashPassword, verifyPassword } from './password.js';
 
 const SESSION_TOKEN_BYTES = 32;
 const DUMMY_PASSWORD_HASH = `${'0'.repeat(32)}:${'0'.repeat(128)}`;
@@ -108,23 +108,86 @@ export async function loginWithPassword(input: LoginInput): Promise<LoginResult>
     throw AppError.unauthorized('INVALID_CREDENTIALS', 'Invalid email or password.');
   }
 
-  const rawToken = generateSessionToken();
-  const tokenHash = hashSessionToken(rawToken);
-  const expiresAt = new Date(Date.now() + env.SESSION_TTL_DAYS * 24 * 60 * 60 * 1000);
+  const session = buildSessionData(user.id, input.userAgent, input.ipAddress);
+  await prisma.session.create({ data: session.data });
 
-  await prisma.session.create({
+  return {
+    rawToken: session.rawToken,
+    expiresAt: session.data.expiresAt,
+    user: toAuthUser(user),
+  };
+}
+
+/**
+ * Prepare a new opaque session token and the `Session` row that stores only its hash.
+ */
+function buildSessionData(
+  userId: string,
+  userAgent?: string | null,
+  ipAddress?: string | null,
+) {
+  const rawToken = generateSessionToken();
+  return {
+    rawToken,
     data: {
-      userId: user.id,
-      tokenHash,
-      expiresAt,
-      userAgent: input.userAgent ? input.userAgent.slice(0, 512) : null,
-      ipAddress: input.ipAddress ? input.ipAddress.slice(0, 128) : null,
+      userId,
+      tokenHash: hashSessionToken(rawToken),
+      expiresAt: new Date(Date.now() + env.SESSION_TTL_DAYS * 24 * 60 * 60 * 1000),
+      userAgent: userAgent ? userAgent.slice(0, 512) : null,
+      ipAddress: ipAddress ? ipAddress.slice(0, 128) : null,
+    },
+  };
+}
+
+export interface ChangePasswordInput {
+  userId: string;
+  currentPassword: string;
+  newPassword: string;
+  userAgent?: string | null;
+  ipAddress?: string | null;
+}
+
+/**
+ * Change the password of an authenticated user after re-verifying the current password.
+ * Revokes every existing session of the user and issues a fresh one for the calling device,
+ * so a leaked or stolen session token stops working once the password changes.
+ */
+export async function changePassword(input: ChangePasswordInput): Promise<LoginResult> {
+  const user = await prisma.user.findUnique({
+    where: { id: input.userId },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      role: true,
+      isActive: true,
+      passwordHash: true,
     },
   });
 
+  if (!user || !user.isActive) {
+    throw AppError.unauthorized('UNAUTHORIZED', 'Authentication required.');
+  }
+
+  const currentValid = await verifyPassword(input.currentPassword, user.passwordHash);
+  if (!currentValid) {
+    // 400 (not 401): the session is still valid, only the re-entered password is wrong.
+    throw AppError.badRequest('INVALID_CURRENT_PASSWORD', 'Current password is incorrect.');
+  }
+
+  // scrypt is slow CPU work: hash before opening the transaction so it never holds DB locks.
+  const passwordHash = await hashPassword(input.newPassword);
+  const session = buildSessionData(user.id, input.userAgent, input.ipAddress);
+
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: user.id }, data: { passwordHash } }),
+    prisma.session.deleteMany({ where: { userId: user.id } }),
+    prisma.session.create({ data: session.data }),
+  ]);
+
   return {
-    rawToken,
-    expiresAt,
+    rawToken: session.rawToken,
+    expiresAt: session.data.expiresAt,
     user: toAuthUser(user),
   };
 }

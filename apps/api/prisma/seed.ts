@@ -44,6 +44,7 @@ async function main(): Promise<void> {
       create: {
         ownerId: owner.id,
         fullName: name,
+        nickname: 'Tara',
         headline: 'Full-Stack Software Engineer & AI Builder',
         bioShort:
           'Building production web applications with TypeScript, PostgreSQL, and pragmatic AI workflows.',

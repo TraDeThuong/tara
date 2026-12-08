@@ -35,6 +35,12 @@ export const authLoginLimiter = createRateLimiter({
   message: 'Too many login attempts. Please try again later.',
 });
 
+export const changePasswordLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  message: 'Too many password change attempts. Please try again later.',
+});
+
 export const publicContactLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   limit: 5,

@@ -2,7 +2,7 @@
 
 **Goal:** Deliver the complete Public Portfolio and authenticated Admin CMS backed by PostgreSQL and Cloudflare R2 using **Vertical Slices** (each slice connects `@tara/contracts` → Backend → OpenAPI → Frontend Composable → Live UI end-to-end).
 
-**Confirmed Decisions:** `DEC-035`–`DEC-042` (`@tara/contracts` dual ESM/CJS shared schemas + `vue-tsc`, `<UApp>` scoped to `layouts/admin.vue` + unified `@nuxtjs/color-mode`, pure Tailwind CSS v4 for Public/Print, `TRUST_PROXY` + Same-Origin Nginx topology, `MemoryCache` on `/public/portfolio`, R2 `HeadObject` verification + replaced-asset deletion + periodic `maintenance.ts`).
+**Confirmed Decisions:** `DEC-035`–`DEC-044` (`@tara/contracts` dual ESM/CJS shared schemas + `vue-tsc`, `<UApp>` scoped to `layouts/admin.vue` + unified `@nuxtjs/color-mode`, pure Tailwind CSS v4 for Public/Print, `TRUST_PROXY` + Same-Origin Nginx topology, `MemoryCache` on `/public/portfolio`, R2 `HeadObject` verification + replaced-asset deletion + periodic `maintenance.ts`, Crystal Light design system `DEC-043`, password change with session rotation `DEC-044`).
 
 ---
 
@@ -36,6 +36,7 @@
     - [x] Expand `apps/web/app/layouts/admin.vue` inside `<UApp>` (Admin navigation shell: Overview/Profile, Skills, Experiences, Projects, Education, Certifications, Revisions, Inbox + Dark/Light toggle via `useColorMode()` + Logout button + Back to Portfolio link)
     - [x] Build `apps/web/app/pages/admin/login.vue` (`definePageMeta({ layout: 'admin' })`, `@nuxt/ui` `UForm` bound directly to `LoginBodySchema` from `@tara/contracts`, inline error mapping for `INVALID_CREDENTIALS` / `RATE_LIMITED`) and stub `/admin/index.vue`
     - [x] Verify end-to-end Slice 1: login → redirect `/admin` → F5 refresh keeps session via SSR cookie forwarding → logout clears session
+  - [x] **Password Change (`DEC-044`):** `ChangePasswordBodySchema` in `@tara/contracts`, `POST /api/v1/admin/auth/change-password` (`csrfOriginCheck` → `requireAuth` → `changePasswordLimiter` → `validateRequest`; re-verify current password, revoke all sessions + rotate cookie in one transaction), OpenAPI registration, `useAuth().changePassword`, `/admin/account` page linked from Sidebar user card and mobile Account sheet
 
 - [x] **3.2 Design System Foundation & Unified Aesthetic Baseline (`docs/design-system.md`, `DEC-043` — Can run before Step `3.1` so Admin & Public share the Design System from the first screen)**
   - [x] **Design Architecture Sign-Off (`docs/design-system.md`):**
@@ -51,43 +52,44 @@
     - [x] Build `apps/web/app/layouts/default.vue` (Public Portfolio glass header, `ThemeToggle`, ambient backdrop, and footer — zero `<UApp>` overhead) and theme-align `apps/web/app/layouts/admin.vue` (`<UApp>` scoped)
   - [x] **Phase 2 Readiness (Iterative Custom Redesigns):**
     - [x] Keep Phase 1 Public & Admin layouts clean and modular so individual sections can be redesigned per owner briefs after Slice 2/3/4 functional completion without modifying APIs or composables
+    - [ ] *(Ongoing, owner-directed)* Phase 2 redesigns: Public `SiteHeader` / `AmbientBackdrop` / `Hero*` / Skills HUD / Projects orbit and Admin CMS list screens + global System Feedback (`useAppToast`, `useConfirm`, `useLoadingOverlay`) done; remaining public sections pending owner briefs
 
-- [ ] **3.3 Vertical Slice 2A — Portfolio Backend APIs, `MemoryCache` & `PortfolioRevision` Audit Trail (`portfolio` module)**
-  - [ ] **Shared Portfolio Contracts (`packages/contracts/src/portfolio.ts`) & OpenAPI Registration:**
-    - [ ] Define shared Zod validation schemas & DTO types in `@tara/contracts` for `Profile` (`socialLinks`, `defaultLocale`, `avatarId`), `Skill` (`proficiency`, `status`, `sortOrder`), `WorkExperience` (date range refinement: `endDate` null if `isCurrent`), `Project` (`slug` regex, `videoUrl` strict YouTube/Vimeo host whitelist, `gallery` array), `Education`, `Certification`, and `PortfolioRevision`
-    - [ ] Register all Public and Admin Portfolio routes in `openApiRegistry`
-  - [ ] **Append-Only Revision Helper (`apps/api/src/modules/portfolio/revision.service.ts`):**
-    - [ ] Implement `recordPortfolioRevision(tx, { ownerId, entityType, entityId, action, summary, beforeJson, afterJson })` called atomically inside `prisma.$transaction` on every Admin create/update/publish/unpublish/proficiency-change/delete (`DEC-030`)
-    - [ ] Implement `GET /api/v1/admin/portfolio/revisions` (paginated, filterable by `entityType` and `entityId`, strictly scoped by `ownerId`)
-  - [ ] **Public Portfolio Service & Cached Routes (`apps/api/src/modules/portfolio/portfolio.public.ts` — `DEC-041`):**
-    - [ ] `GET /api/v1/public/portfolio`: serve through `MemoryCache` (5m TTL, invalidated synchronously on any Admin Portfolio write); on cache miss, resolve single-owner V1 `OWNER` (`ownerId` scoped internally) and return `PUBLISHED` `profile`, `skills`, `experiences`, `projects`, `education`, `certifications` ordered by `sortOrder`; `404 PROFILE_NOT_FOUND` if missing
-    - [ ] `GET /api/v1/public/projects/:slug`: return single `PUBLISHED` project with ordered `gallery` (`ProjectMedia` + `MediaAsset`), `thumbnail`, `videoThumbnail`; `404 PROJECT_NOT_FOUND` for missing or `DRAFT` slugs
-  - [ ] **Admin Portfolio CRUD Services & Routes (`apps/api/src/modules/portfolio/portfolio.admin.ts`):**
-    - [ ] Enforce `DEC-041` / `DEC-042` transaction discipline: verify newly referenced `PENDING` media outside `prisma.$transaction`, mutate entity + `PortfolioRevision` + `MediaAsset` (`PENDING` → `ATTACHED` and delete replaced/unreferenced `MediaAsset` rows) inside `prisma.$transaction`, then delete old R2 objects and invalidate `MemoryCache` post-commit
-    - [ ] `GET / PUT /api/v1/admin/profile` + CRUD for `Skills`, `WorkExperience`, `Projects`, `Education`, and `Certifications` (`P2002` → `409 CONFLICT`; strict `ownerId = req.auth.userId` scoping)
-    - [ ] Mount public & admin portfolio routers in `apps/api/src/routes/v1.ts` (with `csrfOriginCheck` on Admin mutations) and verify via Swagger UI (`/api-docs`)
+- [x] **3.3 Vertical Slice 2A — Portfolio Backend APIs, `MemoryCache` & `PortfolioRevision` Audit Trail (`portfolio` module)**
+  - [x] **Shared Portfolio Contracts (`packages/contracts/src/portfolio.ts`) & OpenAPI Registration:**
+    - [x] Define shared Zod validation schemas & DTO types in `@tara/contracts` for `Profile` (`socialLinks`, `defaultLocale`, `avatarId`), `Skill` (`proficiency`, `status`, `sortOrder`), `WorkExperience` (date range refinement: `endDate` null if `isCurrent`), `Project` (`slug` regex, `videoUrl` strict YouTube/Vimeo host whitelist, `gallery` array), `Education`, `Certification`, and `PortfolioRevision`
+    - [x] Register all Public and Admin Portfolio routes in `openApiRegistry`
+  - [x] **Append-Only Revision Helper (`apps/api/src/modules/portfolio/revision.service.ts`):**
+    - [x] Implement `recordPortfolioRevision(tx, { ownerId, entityType, entityId, action, summary, beforeJson, afterJson })` called atomically inside `prisma.$transaction` on every Admin create/update/publish/unpublish/proficiency-change/delete (`DEC-030`)
+    - [x] Implement `GET /api/v1/admin/portfolio/revisions` (paginated, filterable by `entityType` and `entityId`, strictly scoped by `ownerId`)
+  - [x] **Public Portfolio Service & Cached Routes (`apps/api/src/modules/portfolio/portfolio.public.ts` — `DEC-041`):**
+    - [x] `GET /api/v1/public/portfolio`: serve through `MemoryCache` (5m TTL, invalidated synchronously on any Admin Portfolio write); on cache miss, resolve single-owner V1 `OWNER` (`ownerId` scoped internally) and return `PUBLISHED` `profile`, `skills`, `experiences`, `projects`, `education`, `certifications` ordered by `sortOrder`; `404 PROFILE_NOT_FOUND` if missing
+    - [x] `GET /api/v1/public/projects/:slug`: return single `PUBLISHED` project with ordered `gallery` (`ProjectMedia` + `MediaAsset`), `thumbnail`, `videoThumbnail`; `404 PROJECT_NOT_FOUND` for missing or `DRAFT` slugs
+  - [x] **Admin Portfolio CRUD Services & Routes (`apps/api/src/modules/portfolio/portfolio.admin.ts`):**
+    - [x] Enforce `DEC-041` / `DEC-042` transaction discipline: verify newly referenced `PENDING` media outside `prisma.$transaction`, mutate entity + `PortfolioRevision` + `MediaAsset` (`PENDING` → `ATTACHED` and delete replaced/unreferenced `MediaAsset` rows) inside `prisma.$transaction`, then delete old R2 objects and invalidate `MemoryCache` post-commit
+    - [x] `GET / PUT /api/v1/admin/profile` + CRUD for `Skills`, `WorkExperience`, `Projects`, `Education`, and `Certifications` (`P2002` → `409 CONFLICT`; strict `ownerId = req.auth.userId` scoping)
+    - [x] Mount public & admin portfolio routers in `apps/api/src/routes/v1.ts` (with `csrfOriginCheck` on Admin mutations) and verify via Swagger UI (`/api-docs`)
 
-- [ ] **3.4 Vertical Slice 2B — Public Portfolio & Admin Portfolio CMS UI (`apps/web`)**
-  - [ ] **Frontend Composables (`apps/web`):**
-    - [ ] Create `apps/web/app/composables/usePortfolio.ts` importing DTOs/schemas from `@tara/contracts` (Public SSR loaders via `useAsyncData` + Admin CRUD & revision fetchers via `useApi`)
-  - [ ] **Public Portfolio Pages & Components (`apps/web/app/pages/` & `components/public/`):**
-    - [ ] `app/pages/index.vue`: SSR `useAsyncData` loading `/api/v1/public/portfolio` + dynamic `useSeoMeta` (`title`, `description`, `ogImage`)
-    - [ ] `HeroBioSection.vue`, `SkillsSection.vue`, `ExperienceSection.vue`, `ProjectsSection.vue`, `EducationCertsSection.vue`
-    - [ ] `app/pages/projects/[slug].vue`: SSR detail page with safe Markdown write-up, ordered image gallery viewer, and conditional YouTube/Vimeo video demo player (`videoUrl` + optional `videoThumbnail` click-to-play) + `404` handling
-  - [ ] **Admin CMS Pages (`apps/web/app/pages/admin/`, `layout: 'admin'`):**
-    - [ ] `/admin/index.vue` (stats + Profile editor), `/admin/skills.vue`, `/admin/experiences.vue`, `/admin/projects/*`, `/admin/education.vue`, `/admin/certifications.vue`, and `/admin/revisions.vue` (`UForm` bound directly to `@tara/contracts` Zod schemas)
-    - [ ] Verify end-to-end Slice 2: Admin edits/publishes/unpublishes records → `MemoryCache` invalidates immediately → Public Portfolio SSR reflects `PUBLISHED` items and hides `DRAFT` items; `PortfolioRevision` records every change
+- [x] **3.4 Vertical Slice 2B — Public Portfolio & Admin Portfolio CMS UI (`apps/web`)**
+  - [x] **Frontend Composables (`apps/web`):**
+    - [x] Create `apps/web/app/composables/usePortfolio.ts` importing DTOs/schemas from `@tara/contracts` (Public SSR loaders via `useAsyncData` + Admin CRUD & revision fetchers via `useApi`)
+  - [x] **Public Portfolio Pages & Components (`apps/web/app/pages/` & `components/public/`):**
+    - [x] `app/pages/index.vue`: SSR `useAsyncData` loading `/api/v1/public/portfolio` + dynamic `useSeoMeta` (`title`, `description`, `ogImage`)
+    - [x] `HeroBioSection.vue`, `SkillsSection.vue`, `ExperienceSection.vue`, `ProjectsSection.vue`, `EducationCertsSection.vue`
+    - [x] `app/pages/projects/[slug].vue`: SSR detail page with safe Markdown write-up, ordered image gallery viewer, and conditional YouTube/Vimeo video demo player (`videoUrl` + optional `videoThumbnail` click-to-play) + `404` handling
+  - [x] **Admin CMS Pages (`apps/web/app/pages/admin/`, `layout: 'admin'`):**
+    - [x] `/admin/index.vue` (stats + Profile editor), `/admin/skills.vue`, `/admin/experiences.vue`, `/admin/projects/*`, `/admin/education.vue`, `/admin/certifications.vue`, and `/admin/revisions.vue` (`UForm` bound directly to `@tara/contracts` Zod schemas)
+    - [x] Verify end-to-end Slice 2: Admin edits/publishes/unpublishes records → `MemoryCache` invalidates immediately → Public Portfolio SSR reflects `PUBLISHED` items and hides `DRAFT` items; `PortfolioRevision` records every change
 
-- [ ] **3.5 Vertical Slice 3 — Cloudflare R2 Media Upload (`media` module + Admin Image Pickers)**
-  - [ ] **Shared Media Contracts (`packages/contracts/src/media.ts`) & BE `StorageProvider` (`apps/api/src/modules/media/` — `DEC-010`, `DEC-041`):**
-    - [ ] Define `StorageProvider` interface (`createPresignedUpload`, `headObject`, `deleteObject`, `getPublicUrl`) and `R2StorageProvider` (`@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`)
-    - [ ] Implement `POST /api/v1/admin/media/presign` (`image/jpeg`, `image/png`, `image/webp`, `<= 5MB`, `MediaAsset` `status: 'PENDING'`) and `DELETE /api/v1/admin/media/:id` (DB delete inside transaction → post-commit `StorageProvider.deleteObject`)
-    - [ ] Implement `verifyPendingMediaUpload()` (`HeadObjectCommand` existence & size check before `PENDING` → `ATTACHED`), replaced-asset R2 cleanup helper, and register `cleanupStalePendingMedia` (`PENDING > 24h`) via `registerMaintenanceTask` (`shared/jobs/maintenance.ts`)
-    - [ ] Register media routes in `apps/api/src/routes/v1.ts` and `openApiRegistry`; verify R2 CORS & presign → PUT → `HeadObject` attach → replace/delete cleanup
-  - [ ] **FE `useMediaUpload` & Admin Image Pickers (`apps/web`):**
-    - [ ] Create `apps/web/app/composables/useMediaUpload.ts` (`Upload-on-Save` `DEC-018` with `URL.createObjectURL` cleanup)
-    - [ ] Build `ImageUploadField.vue` and `ProjectGalleryManager.vue` and wire into Admin Profile (`/admin`) and Project Editor (`/admin/projects/*`)
-    - [ ] Verify end-to-end Slice 3: canceling does NOT upload to R2; saving uploads & attaches verified asset; replacing/deleting removes old R2 binary cleanly
+- [x] **3.5 Vertical Slice 3 — Cloudflare R2 Media Upload (`media` module + Admin Image Pickers)**
+  - [x] **Shared Media Contracts (`packages/contracts/src/media.ts`) & BE `StorageProvider` (`apps/api/src/modules/media/` — `DEC-010`, `DEC-041`):**
+    - [x] Define `StorageProvider` interface (`createPresignedUpload`, `headObject`, `deleteObject`, `getPublicUrl`) and `R2StorageProvider` (`@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`)
+    - [x] Implement `POST /api/v1/admin/media/presign` (`image/jpeg`, `image/png`, `image/webp`, `<= 5MB`, `MediaAsset` `status: 'PENDING'`) and `DELETE /api/v1/admin/media/:id` (DB delete inside transaction → post-commit `StorageProvider.deleteObject`)
+    - [x] Implement `verifyPendingMediaUpload()` (`HeadObjectCommand` existence & size check before `PENDING` → `ATTACHED`), replaced-asset R2 cleanup helper, and register `cleanupStalePendingMedia` (`PENDING > 24h`) via `registerMaintenanceTask` (`shared/jobs/maintenance.ts`)
+    - [x] Register media routes in `apps/api/src/routes/v1.ts` and `openApiRegistry`; verify R2 CORS & presign → PUT → `HeadObject` attach → replace/delete cleanup
+  - [x] **FE `useMediaUpload` & Admin Image Pickers (`apps/web`):**
+    - [x] Create `apps/web/app/composables/useMediaUpload.ts` (`Upload-on-Save` `DEC-018` with `URL.createObjectURL` cleanup)
+    - [x] Build `ImageUploadField.vue` and `ProjectGalleryManager.vue` and wire into Admin Profile (`/admin`), Project Editor (`/admin/projects/*`), and Certifications (`/admin/certifications` + Public Portfolio Lightbox viewer in `EducationCertsSection.vue`)
+    - [x] Verify end-to-end Slice 3: canceling does NOT upload to R2; saving uploads & attaches verified asset; replacing/deleting removes old R2 binary cleanly
 
 - [ ] **3.6 Vertical Slice 4 — Public Contact Form & Admin Inbox (`contact` module)**
   - [ ] **Shared Contact Contracts (`packages/contracts/src/contact.ts`) & BE Contact Module (`apps/api/src/modules/contact/`):**

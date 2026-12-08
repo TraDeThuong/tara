@@ -34,17 +34,18 @@ const isCentered = computed(
     <div class="flex items-center gap-3">
       <span
         v-if="eyebrow"
+        data-reveal-eyebrow
         class="rounded-md border border-(--glass-border-accent) bg-(--glass-bg) px-2.5 py-0.5 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-(--accent-primary)"
       >
         {{ eyebrow }}
       </span>
-      <div class="crystal-beam-divider flex-1" />
+      <div data-reveal-beam class="crystal-beam-divider flex-1" />
     </div>
     <div class="flex flex-col justify-between gap-2 md:flex-row md:items-end">
-      <h2 class="font-display text-2xl font-bold tracking-tight text-(--ink-primary) sm:text-3xl">
+      <h2 data-reveal-title class="font-display text-2xl font-bold tracking-tight text-(--ink-primary) sm:text-3xl">
         {{ title }}
       </h2>
-      <p v-if="subtitle" class="max-w-md text-xs leading-relaxed text-(--ink-secondary) sm:text-sm">
+      <p v-if="subtitle" data-reveal-subtitle class="w-full max-w-md shrink-0 text-xs leading-relaxed text-(--ink-secondary) sm:text-sm">
         {{ subtitle }}
       </p>
     </div>

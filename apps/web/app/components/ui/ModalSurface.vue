@@ -1,5 +1,6 @@
 <script setup lang="ts">
 export type ModalSurfaceStyle = 'crystal-modal' | 'hud-dialog' | 'side-drawer';
+export type ModalSurfaceSize = 'sm' | 'md' | 'lg';
 
 const props = withDefaults(
   defineProps<{
@@ -7,10 +8,16 @@ const props = withDefaults(
     title: string;
     eyebrow?: string;
     styleVariant?: ModalSurfaceStyle;
+    size?: ModalSurfaceSize;
+    preventClose?: boolean;
+    hideClose?: boolean;
   }>(),
   {
     eyebrow: undefined,
     styleVariant: 'crystal-modal',
+    size: 'md',
+    preventClose: false,
+    hideClose: false,
   },
 );
 
@@ -21,9 +28,16 @@ const emit = defineEmits<{
 const backdropRef = ref<HTMLElement | null>(null);
 const panelRef = ref<HTMLElement | null>(null);
 
+function requestClose() {
+  if (props.preventClose) {
+    return;
+  }
+  emit('close');
+}
+
 function handleKeyDown(event: KeyboardEvent) {
   if (event.key === 'Escape' && props.open) {
-    emit('close');
+    requestClose();
   }
 }
 
@@ -78,15 +92,27 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleKeyDown);
 });
 
+const sizeWidthClass = computed(() => {
+  switch (props.size) {
+    case 'sm':
+      return 'max-w-md';
+    case 'lg':
+      return 'max-w-2xl';
+    case 'md':
+    default:
+      return 'max-w-lg';
+  }
+});
+
 const surfaceClass = computed(() => {
   switch (props.styleVariant) {
     case 'hud-dialog':
-      return 'glass-panel-strong glass-hud-frame w-full max-w-lg rounded-2xl p-6';
+      return `glass-panel-strong glass-hud-frame w-full ${sizeWidthClass.value} rounded-2xl p-6`;
     case 'side-drawer':
       return 'glass-panel-strong h-full w-full max-w-md rounded-l-3xl p-6 sm:p-7';
     case 'crystal-modal':
     default:
-      return 'glass-crystal glass-prism-border w-full max-w-lg rounded-3xl p-6 sm:p-7';
+      return `glass-crystal glass-prism-border w-full ${sizeWidthClass.value} rounded-3xl p-6 sm:p-7`;
   }
 });
 </script>
@@ -96,7 +122,7 @@ const surfaceClass = computed(() => {
     <div
       v-if="open"
       ref="backdropRef"
-      class="fixed inset-0 z-50 flex bg-slate-950/45 backdrop-blur-sm"
+      class="fixed inset-0 z-50 flex bg-(--overlay-scrim) backdrop-blur-sm"
       :class="
         styleVariant === 'side-drawer'
           ? 'items-stretch justify-end'
@@ -105,7 +131,7 @@ const surfaceClass = computed(() => {
       role="dialog"
       aria-modal="true"
       :aria-label="title"
-      @click.self="emit('close')"
+      @click.self="requestClose"
     >
       <div
         ref="panelRef"
@@ -126,10 +152,13 @@ const surfaceClass = computed(() => {
           </div>
 
           <button
+            v-if="!hideClose"
             type="button"
             aria-label="Close modal"
-            class="glass-panel flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-mono text-xs text-(--ink-secondary) hover:border-(--glass-border-accent) hover:text-(--ink-primary) cursor-pointer"
-            @click="emit('close')"
+            :disabled="preventClose"
+            class="glass-panel flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-mono text-xs text-(--ink-secondary) transition-colors hover:border-(--glass-border-accent) hover:text-(--ink-primary) disabled:cursor-not-allowed disabled:opacity-40"
+            :class="preventClose ? 'cursor-not-allowed' : 'cursor-pointer'"
+            @click="requestClose"
           >
             ✕
           </button>

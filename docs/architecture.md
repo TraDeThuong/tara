@@ -100,14 +100,14 @@ apps/api/src/
 4. **Phase 4D — Tailored CV Builder & Export:** Grounded CV generator, monotonic versioning (`prisma.$transaction`), split Form Editor + 2 ATS Live Preview templates, Print-to-PDF `@media print` view + Copy Markdown.
 5. **Phase 4E — AI Evaluation & Hardening (Leads into Stage 5):** Automated tests for SSRF, prompt injection, grounding, concurrency, and acceptance gates.
 
-## 6. Current Technical Baseline (Stage 3.0 Completed)
+## 6. Current Technical Baseline (Stage 3 Steps `3.0`–`3.5` Completed)
 
 - **Shared Workspace (`packages/contracts`):** `@tara/contracts` (`zod ^4.6.7`, dual `dist/esm` + `dist/cjs` builds)
-- **Frontend (`apps/web`):** Nuxt `^4.7.1`, Vue `^3.5.46`, TypeScript `~5.9.3` + `vue-tsc ^3.2.5`, Tailwind CSS `^4.3.5`, `@nuxt/ui ^4.13.1` (`<UApp>` scoped to `layouts/admin.vue`; unified `@nuxtjs/color-mode`), `marked`, `sanitize-html`
+- **Frontend (`apps/web`):** Nuxt `^4.7.1`, Vue `^3.5.46`, TypeScript `~5.9.3` + `vue-tsc ^3.2.5`, Tailwind CSS `^4.3.5`, `@nuxt/ui ^4.13.1` (`<UApp>` scoped to `layouts/admin.vue`; unified `@nuxtjs/color-mode`), `marked`, `sanitize-html`, `gsap`, `three` (`<ClientOnly>` scenes)
 - **Backend (`apps/api`):** Express `^5.3.0`, TypeScript `^7.0.2` (`"type": "commonjs"`, `"module": "nodenext"`), Prisma `7.10.1` (`@prisma/adapter-pg` + `pg`), `pino` + `pino-http`, `cors`, `helmet`, `express-rate-limit`, `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`, `@asteasolutions/zod-to-openapi` + `swagger-ui-express` (dev-only)
 - **Local Infrastructure:** Docker Compose PostgreSQL 16 (`127.0.0.1:5434`) with verified migrations and idempotent seed script
 - **Planned (Stage 4+):** LLM API adapter behind `LLMProvider` (provisional OpenAI candidate pending Evaluation Dataset benchmark)
 
 ## 7. Architecture Status
 
-Stages 0, 1, 2, and 3.0 (Foundation & Architectural Audit Refinements `DEC-001`–`DEC-042`) are **complete and verified**; active implementation continues with **Stage 3 Vertical Slices (`3.1`–`3.7`)** in [_ai/tasks/stage-3.md](../_ai/tasks/stage-3.md).
+Stages 0, 1, and 2 plus Stage 3 Steps `3.0`–`3.5` (Foundation & Architectural Audit, Auth, Design System, Portfolio APIs & CMS UI, Cloudflare R2 media — `DEC-001`–`DEC-044`) are **complete and verified**. Implemented `apps/api` modules: `auth`, `portfolio`, `media`; `contact` (Step `3.6`) and `career-ai` (Stage 4) are planned. Active work continues in [_ai/tasks/stage-3.md](../_ai/tasks/stage-3.md).

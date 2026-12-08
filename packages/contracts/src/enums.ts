@@ -17,6 +17,7 @@ export const MediaPurposeValues = [
   'PROJECT_THUMBNAIL',
   'PROJECT_GALLERY',
   'VIDEO_THUMBNAIL',
+  'CERTIFICATION_IMAGE',
 ] as const;
 export const MediaPurposeSchema = z.enum(MediaPurposeValues);
 export type MediaPurpose = z.infer<typeof MediaPurposeSchema>;

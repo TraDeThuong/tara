@@ -18,6 +18,7 @@
 | `POST` | `/api/v1/admin/auth/login` | Public (Rate-limited) | Body `{ email, password }`. Verifies `scrypt` hash, creates `Session`, sets `HttpOnly` cookie, returns `{ data: { user } }`. Errors: `401 INVALID_CREDENTIALS`, `429 RATE_LIMITED`. |
 | `POST` | `/api/v1/admin/auth/logout` | `requireAuth` | Deletes active `Session` row, clears cookie, returns `204`. |
 | `GET` | `/api/v1/admin/auth/me` | `requireAuth` | Returns `{ data: { user } }`. Error: `401 UNAUTHORIZED`. |
+| `POST` | `/api/v1/admin/auth/change-password` | `requireAuth` + `csrfOriginCheck` (Rate-limited 5/15m) | Body `{ currentPassword, newPassword }` (`12–256` chars, must differ). Re-verifies current password, updates `scrypt` hash, deletes **all** user `Session` rows and issues a new one in one transaction, sets rotated `HttpOnly` cookie, returns `{ data: { user } }` (`DEC-044`). Errors: `400 VALIDATION_ERROR`, `400 INVALID_CURRENT_PASSWORD`, `401 UNAUTHORIZED`, `403 CSRF_ORIGIN_MISMATCH`, `429 RATE_LIMITED`. |
 
 ---
 
@@ -43,7 +44,7 @@
 - `GET / POST /api/v1/admin/experiences` & `PATCH / DELETE /api/v1/admin/experiences/:id` — Manage `WorkExperience` (`status`, `sortOrder`).
 - `GET / POST /api/v1/admin/projects` & `GET / PATCH / DELETE /api/v1/admin/projects/:id` — Manage `Project`, `thumbnailId`, `videoUrl` (YouTube/Vimeo whitelist), `videoThumbnailId`, and `gallery` (`ProjectMedia` array).
 - `GET / POST /api/v1/admin/education` & `PATCH / DELETE /api/v1/admin/education/:id` — Manage `Education`.
-- `GET / POST /api/v1/admin/certifications` & `PATCH / DELETE /api/v1/admin/certifications/:id` — Manage `Certification`.
+- `GET / POST /api/v1/admin/certifications` & `PATCH / DELETE /api/v1/admin/certifications/:id` — Manage `Certification` (including optional `imageId` referencing a `CERTIFICATION_IMAGE` `MediaAsset`, transitioning `PENDING` → `ATTACHED`).
 - `GET /api/v1/admin/portfolio/revisions` (`?entityType&entityId&page&limit`) — Read-only append-only `PortfolioRevision` history (`beforeJson`/`afterJson`, `action`, `summary`, `createdAt`) recorded automatically on Admin CMS writes (`DEC-030`).
 - Common Error Cases: `400 VALIDATION_ERROR`, `401 UNAUTHORIZED`, `404 NOT_FOUND` (when ID missing or belongs to another `ownerId`), `409 CONFLICT` (duplicate skill name or project slug).
 

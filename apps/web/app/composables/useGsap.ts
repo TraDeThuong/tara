@@ -38,12 +38,46 @@ function resolveScopeElement(target: GsapScopeTarget | undefined): HTMLElement |
 }
 
 /**
+ * Pauses the infinite (`repeat: -1`) tweens of a GSAP context while `el` is outside the
+ * viewport and resumes them where they left off when it comes back. Finite tweens
+ * (intros, hovers) are never touched. Returns a cleanup function.
+ */
+export function pauseLoopsWhenOffscreen(
+  el: Element,
+  ctx: ReturnType<typeof gsapDefault.context>,
+): () => void {
+  if (typeof IntersectionObserver === 'undefined') {
+    return () => {};
+  }
+  const observer = new IntersectionObserver((entries) => {
+    const visible = entries.some((entry) => entry.isIntersecting);
+    for (const tween of ctx.getTweens()) {
+      if (tween.repeat() === -1) {
+        tween.paused(!visible);
+      }
+    }
+  });
+  observer.observe(el);
+  return () => observer.disconnect();
+}
+
+export interface UseGsapOptions {
+  /** Pause infinite loops created in `setup` while the scope element is offscreen. */
+  pauseOffscreen?: boolean;
+}
+
+/**
  * SSR-safe GSAP lifecycle composable that dynamically loads `gsap` + `ScrollTrigger`
  * on the client, scopes animations with `gsap.context()`, and reverts them on unmount.
  */
-export function useGsap(scopeRef: GsapScopeTarget | undefined, setup: GsapSetupCallback): void {
+export function useGsap(
+  scopeRef: GsapScopeTarget | undefined,
+  setup: GsapSetupCallback,
+  options: UseGsapOptions = {},
+): void {
   let ctx: ReturnType<typeof gsapDefault.context> | null = null;
   let unmounted = false;
+  let stopOffscreenPause: (() => void) | null = null;
 
   onMounted(async () => {
     if (!import.meta.client) {
@@ -70,10 +104,16 @@ export function useGsap(scopeRef: GsapScopeTarget | undefined, setup: GsapSetupC
     ctx = gsap.context(() => {
       setup({ gsap, ScrollTrigger, reducedMotion });
     }, scopeEl);
+
+    if (options.pauseOffscreen && scopeEl) {
+      stopOffscreenPause = pauseLoopsWhenOffscreen(scopeEl, ctx);
+    }
   });
 
   onUnmounted(() => {
     unmounted = true;
+    stopOffscreenPause?.();
+    stopOffscreenPause = null;
     ctx?.revert();
     ctx = null;
   });
