@@ -13,7 +13,7 @@ const props = withDefaults(
     status: 'idle',
     pointerX: 0,
     pointerY: 0,
-    // Phóng to khung hiển thị thêm ~25%
+    // Expand viewport container ~25%
     aspectClass: 'h-[155px] sm:h-[185px]',
   },
 );
@@ -90,7 +90,7 @@ function getPedestalPalette(mode: string): PedestalPalette {
   };
 }
 
-// Tạo texture vân xước kim loại đồng tâm & hướng tâm thực tế hơn
+// Generate realistic concentric & radial brushed metal texture
 function createRadialBrushedTexture(THREE: ThreeModule): InstanceType<ThreeModule['CanvasTexture']> {
   const size = 512;
   const canvas = document.createElement('canvas');
@@ -109,7 +109,7 @@ function createRadialBrushedTexture(THREE: ThreeModule): InstanceType<ThreeModul
     ctx.fillStyle = baseGrad;
     ctx.fillRect(0, 0, size, size);
 
-    // Các vòng tiện CNC đồng tâm tinh tế
+    // Subtle concentric CNC-turned rings
     for (let r = 18; r < size * 0.7; r += 3) {
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -118,7 +118,7 @@ function createRadialBrushedTexture(THREE: ThreeModule): InstanceType<ThreeModul
       ctx.stroke();
     }
 
-    // Các rãnh chia góc kỹ thuật (45 độ)
+    // Radial technical degree grooves (every 45 deg)
     ctx.strokeStyle = 'rgba(15, 23, 42, 0.16)';
     ctx.lineWidth = 1.5;
     for (let a = 0; a < 8; a++) {
@@ -159,7 +159,7 @@ function createGlowSpriteTexture(THREE: ThreeModule): InstanceType<ThreeModule['
   return texture;
 }
 
-// Tạo hình khối bát giác cắt góc (Chamfered Octagon) chuẩn Sci-Fi
+// Build Sci-Fi chamfered octagon 2D shape
 function createChamferedOctagonShape(
   THREE: ThreeModule,
   width: number,
@@ -244,7 +244,7 @@ function setupMetallicPedestal({
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.22;
 
-  // Đưa camera lại gần hơn chút để đế to và rõ nét hơn
+  // Move camera slightly closer so the pedestal looks larger and sharper
   camera.fov = 35;
   camera.updateProjectionMatrix();
   camera.position.set(0, 1.48, 4.05);
@@ -267,7 +267,7 @@ function setupMetallicPedestal({
   rimLight.position.set(-3.2, 1.8, 2.0);
   scene.add(rimLight);
 
-  // Phóng to cụm đế lên 1.15x
+  // Scale pedestal assembly up by 1.15x
   const pedestalGroup = new THREE.Group();
   pedestalGroup.position.set(0, -0.08, 0);
   pedestalGroup.scale.setScalar(1.15);
@@ -277,7 +277,7 @@ function setupMetallicPedestal({
   underLight.position.set(0, 0.75, 0.2);
   pedestalGroup.add(underLight);
 
-  // 1. TẦNG ĐẾ CHÍNH (Outer Heavy Chassis - Hình bát giác cắt góc)
+  // 1. OUTER HEAVY CHASSIS (Chamfered Octagon)
   const baseShape = createChamferedOctagonShape(THREE, 3.4, 2.15, 0.42);
   const baseGeo = new THREE.ExtrudeGeometry(baseShape, {
     depth: 0.11,
@@ -299,7 +299,7 @@ function setupMetallicPedestal({
   baseMesh.position.y = -0.02;
   pedestalGroup.add(baseMesh);
 
-  // 2. RÃNH LED PHÁT SÁNG CHẠY QUANH VIỀN ĐẾ (Neon Trench)
+  // 2. NEON LED TRENCH AROUND CHASSIS PERIMETER
   const neonPts = baseShape.getPoints(32).map((p) => new THREE.Vector3(p.x * 0.96, 0.058, -p.y * 0.96));
   const neonCurve = new THREE.CatmullRomCurve3(neonPts, true);
   const neonTubeGeo = new THREE.TubeGeometry(neonCurve, 96, 0.011, 8, true);
@@ -311,7 +311,7 @@ function setupMetallicPedestal({
   const neonTube = new THREE.Mesh(neonTubeGeo, neonTubeMat);
   pedestalGroup.add(neonTube);
 
-  // 3. TẦNG MÂM XOAY TRUNG TÂM (Upper Brushed Steel Plate)
+  // 3. UPPER BRUSHED STEEL TURNTABLE PLATE
   const upperShape = createChamferedOctagonShape(THREE, 2.65, 1.65, 0.34);
   const upperGeo = new THREE.ExtrudeGeometry(upperShape, {
     depth: 0.06,
@@ -336,12 +336,12 @@ function setupMetallicPedestal({
   upperMesh.position.y = 0.075;
   pedestalGroup.add(upperMesh);
 
-  // 4. CỤM LÕI PHÁT HOLOGRAM & 4 NGÀM CƠ KHÍ (Mechanical Clamps)
+  // 4. HOLOGRAM EMITTER CORE & 4 MECHANICAL CLAMPS
   const emitterGroup = new THREE.Group();
   emitterGroup.position.set(0, 0.115, -0.02);
   pedestalGroup.add(emitterGroup);
 
-  // Vành Bezel ngoài cùng bằng thép bóng
+  // Outer polished steel bezel ring
   const outerBezelGeo = new THREE.TorusGeometry(0.92, 0.028, 16, 96);
   const clampMat = new THREE.MeshStandardMaterial({
     color: palette.clampColor,
@@ -353,7 +353,7 @@ function setupMetallicPedestal({
   outerBezel.rotation.x = Math.PI / 2;
   emitterGroup.add(outerBezel);
 
-  // 4 Ngàm khóa cơ khí ôm quanh vòng Bezel tạo cảm giác công nghệ cao
+  // 4 mechanical locking clamps around the bezel for a high-tech look
   const clampGeo = new THREE.BoxGeometry(0.24, 0.045, 0.11);
   const clampAngles = [Math.PI * 0.22, Math.PI * 0.78, -Math.PI * 0.22, -Math.PI * 0.78];
   for (const angle of clampAngles) {
@@ -364,7 +364,7 @@ function setupMetallicPedestal({
     emitterGroup.add(clamp);
   }
 
-  // Vòng LED chìm sát mép trong Bezel
+  // Recessed LED ring along the inner bezel edge
   const innerCoreRingGeo = new THREE.TorusGeometry(0.86, 0.012, 12, 96);
   const innerCoreRingMat = new THREE.MeshBasicMaterial({
     color: palette.idleAccent,
@@ -376,7 +376,7 @@ function setupMetallicPedestal({
   innerCoreRing.position.y = 0.006;
   emitterGroup.add(innerCoreRing);
 
-  // 4 Vòng chiếu Hologram phân tầng tạo chiều cao nón ánh sáng
+  // 4 tiered hologram projector rings giving depth to the light cone
   const ringConfigs = [
     { radius: 0.78, tube: 0.011, arc: Math.PI * 1.45, opacity: 0.85, y: 0.022, speed: -0.22 },
     { radius: 0.62, tube: 0.011, arc: Math.PI * 1.25, opacity: 0.78, y: 0.045, speed: 0.34 },
@@ -414,7 +414,7 @@ function setupMetallicPedestal({
     });
   }
 
-  // Đĩa phát sáng lõi trung tâm
+  // Central glowing emitter disc
   const emitterDiscGeo = new THREE.CircleGeometry(0.85, 64);
   const emitterDiscMat = new THREE.MeshBasicMaterial({
     color: palette.idleAccent,
@@ -489,7 +489,7 @@ function setupMetallicPedestal({
   beamConeMesh.position.set(0, 0.72, 0);
   emitterGroup.add(beamConeMesh);
 
-  // Vệt lóa ánh sáng (Lens Flare) ở mép trước vành kim loại
+  // Lens flare glint along the front rim of the metal bezel
   const frontFlareMat = new THREE.SpriteMaterial({
     map: glowTexture,
     color: 0xffffff,
@@ -503,7 +503,7 @@ function setupMetallicPedestal({
   frontFlare.scale.set(0.95, 0.26, 1);
   emitterGroup.add(frontFlare);
 
-  // Bóng phản chiếu ánh sáng trên bề mặt mâm thép
+  // Light reflection pool on the brushed steel deck surface
   const reflPoolGeo = new THREE.PlaneGeometry(2.5, 1.1);
   const reflPoolMat = new THREE.MeshBasicMaterial({
     color: palette.idleAccent,
@@ -549,7 +549,7 @@ function setupMetallicPedestal({
         targetGlowBoost = 1.9;
         speedMultiplier = 1.5;
       } else if (liveState.status === 'success') {
-        targetAccent.setHex(0x34d399); // Xanh ngọc lục bảo khi xác thực thành công
+        targetAccent.setHex(0x34d399); // Emerald green on successful auth
         targetGlowBoost = 2.3;
         speedMultiplier = 2.2;
       } else if (liveState.status === 'submitting') {
@@ -589,7 +589,7 @@ function setupMetallicPedestal({
       reflPoolMat.color.copy(currentAccent);
       reflPoolMat.opacity = Math.min(0.75, nextPalette.reflectionOpacity * currentGlowBoost);
 
-      // Hiệu ứng nhịp thở nâng hạ nhẹ cho các vòng chiếu hologram
+      // Gentle vertical breathing float for hologram emitter rings
       for (let i = 0; i < emitterRings.length; i++) {
         const ring = emitterRings[i]!;
         ring.mesh.rotation.z += deltaSec * ring.speed * speedMultiplier;

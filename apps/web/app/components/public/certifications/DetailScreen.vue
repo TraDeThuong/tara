@@ -268,20 +268,26 @@ onMounted(() => {
       }
 
       // Holographic seal rings (when no image)
-      gsap.to(card.querySelectorAll('[data-seal-cw]'), {
-        rotation: 360,
-        transformOrigin: '50% 50%',
-        duration: 18,
-        repeat: -1,
-        ease: 'none',
-      });
-      gsap.to(card.querySelectorAll('[data-seal-ccw]'), {
-        rotation: -360,
-        transformOrigin: '50% 50%',
-        duration: 14,
-        repeat: -1,
-        ease: 'none',
-      });
+      const sealCw = card.querySelectorAll('[data-seal-cw]');
+      if (sealCw.length > 0) {
+        gsap.to(sealCw, {
+          rotation: 360,
+          transformOrigin: '50% 50%',
+          duration: 18,
+          repeat: -1,
+          ease: 'none',
+        });
+      }
+      const sealCcw = card.querySelectorAll('[data-seal-ccw]');
+      if (sealCcw.length > 0) {
+        gsap.to(sealCcw, {
+          rotation: -360,
+          transformOrigin: '50% 50%',
+          duration: 14,
+          repeat: -1,
+          ease: 'none',
+        });
+      }
     }
   }, cardRef.value);
 

@@ -149,19 +149,19 @@ function resetAllFilters(e: MouseEvent) {
     ref="deckRef"
     class="relative overflow-hidden rounded-2xl border border-(--glass-border) bg-white/2.5 p-3.5 backdrop-blur-xl sm:p-4"
   >
-    <!-- Dải phản quang trên đỉnh Deck dùng --accent-primary -->
+    <!-- Top deck specular strip using --accent-primary -->
     <div
       class="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-(--accent-primary)/40 to-transparent"
     />
 
-    <!-- 4 Góc định vị cơ khí dùng --glass-border -->
+    <!-- 4 corner positioning brackets using --glass-border -->
     <span class="pointer-events-none absolute top-2 left-2 h-2 w-2 border-t border-l border-(--glass-border)" />
     <span class="pointer-events-none absolute top-2 right-2 h-2 w-2 border-t border-r border-(--glass-border)" />
     <span class="pointer-events-none absolute bottom-2 left-2 h-2 w-2 border-b border-l border-(--glass-border)" />
     <span class="pointer-events-none absolute right-2 bottom-2 h-2 w-2 border-r border-b border-(--glass-border)" />
 
     <div class="relative z-10 space-y-3">
-      <!-- HÀNG 1 -->
+      <!-- ROW 1 -->
       <div class="deck-row flex flex-col justify-between gap-3 md:flex-row md:items-center">
         <UiCategoryNav
           v-model="statusModel"
@@ -210,7 +210,7 @@ function resetAllFilters(e: MouseEvent) {
                 </template>
               </UInput>
 
-              <!-- Tia quét Laser dưới đáy ô tìm kiếm -->
+              <!-- Laser scan beam along bottom of search input -->
               <div
                 ref="scanBeamRef"
                 class="pointer-events-none absolute bottom-0 left-0 h-[2px] w-1/3 -translate-x-full bg-gradient-to-r from-transparent via-(--accent-primary) to-transparent opacity-0"
@@ -252,7 +252,7 @@ function resetAllFilters(e: MouseEvent) {
         </div>
       </div>
 
-      <!-- HÀNG 2 -->
+      <!-- ROW 2 -->
       <div v-if="categories.length > 0" class="deck-row border-t border-(--glass-border) pt-2.5">
         <UiCategoryNav
           v-model="category"
@@ -262,7 +262,7 @@ function resetAllFilters(e: MouseEvent) {
         />
       </div>
 
-      <!-- HÀNG 3: Active Telemetry Strip -->
+      <!-- ROW 3: Active Telemetry Strip -->
       <div
         v-if="hasActiveFilters"
         ref="telemetryStripRef"

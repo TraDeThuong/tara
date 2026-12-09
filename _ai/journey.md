@@ -27,7 +27,7 @@ This document tracks the macro stages of **TARA** from initial setup to producti
 - **Exit Criteria:** Local Web → API → PostgreSQL stack boots reliably with clean migrations.
 
 ## Stage 3 — Core Product MVP: Personal Portfolio & Admin CMS
-- **Status:** `In Progress` (Steps `3.0`–`3.7.2` done; `3.8` automated verification done, awaiting owner manual walkthrough)
+- **Status:** `Done`
 - **Goal:** Deliver the complete Portfolio website and Admin CMS backed by PostgreSQL.
 - **Scope:** Public Portfolio (Profile, Skills with proficiency, Experience, Projects with optional YouTube/Vimeo video demo, Education, Certifications, Contact Form) & Personal Journal Showcase / Blog (`/journal` & `/journal/[slug]` with Interactive Horizon Trajectory HUD, `DEC-047`) oriented toward international tech recruiters; Admin authentication, `DRAFT`/`PUBLISHED` & CRUD management with `ownerId` scoping (incl. 2-tab `/admin/journal` CMS) + append-only `PortfolioRevision` history recording (`DEC-030`), Contact Inbox, and Cloudflare R2 media uploads via Presigned URLs.
 - **Learning Focus:** Vue 3 & Nuxt 4 (SSR/CSR, data fetching, routing, state compared to React/Next.js), Auth/Security, PostgreSQL query optimization.

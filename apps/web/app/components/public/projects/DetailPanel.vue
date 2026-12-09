@@ -15,6 +15,21 @@ const props = defineProps<{
 }>();
 
 const description = computed(() => renderSafeMarkdown(props.project.description));
+
+/** `01 //`-style labels numbered over the sections this project actually renders. */
+const sectionNumbers = computed(() => {
+  const order = [
+    ['techStack', props.project.techStack.length > 0],
+    ['contributions', props.project.contributions.length > 0],
+    ['description', Boolean(props.project.description)],
+  ] as const;
+  const numbers: Record<string, string> = {};
+  let n = 0;
+  for (const [key, present] of order) {
+    if (present) numbers[key] = `${String(++n).padStart(2, '0')} //`;
+  }
+  return numbers;
+});
 const targetCounter = computed(
   () => `${String(props.index + 1).padStart(2, '0')} / ${String(props.total).padStart(2, '0')}`,
 );
@@ -35,7 +50,7 @@ let borderXTo: gsap.QuickToFunc | null = null;
 let borderYTo: gsap.QuickToFunc | null = null;
 let scrollBarTo: gsap.QuickToFunc | null = null;
 
-// Hiệu ứng giải mã ký tự (Cyber Cipher Decode) không cần plugin trả phí
+// Cyber Cipher Decode character reveal effect without paid plugins
 function scrambleText(targetText: string, outputRef: Ref<string>, duration = 0.48) {
   if (prefersReducedMotion()) {
     outputRef.value = targetText;
@@ -64,7 +79,7 @@ function scrambleText(targetText: string, outputRef: Ref<string>, duration = 0.4
   });
 }
 
-// Theo dõi chuột cho hiệu ứng Spotlight & Viền phát sáng Holographic
+// Track mouse coordinates for Spotlight & Holographic Border Glow
 function onPanelPointerMove(e: PointerEvent) {
   if (prefersReducedMotion() || !panelRef.value) return;
   const rect = panelRef.value.getBoundingClientRect();
@@ -84,7 +99,7 @@ function onPanelPointerEnter() {
     duration: 0.35,
     ease: 'power2.out',
   });
-  // Khóa 4 góc HUD reticles khi hover vào panel
+  // Lock 4 HUD corner reticles on panel hover
   gsap.to('.hud-reticle', {
     scale: 1.08,
     opacity: 1,
@@ -108,7 +123,7 @@ function onPanelPointerLeave() {
   });
 }
 
-// Thanh tiến trình cuộn (Telemetry Scroll Progress)
+// Telemetry Scroll Progress Bar
 function onContentScroll(e: Event) {
   const el = e.target as HTMLElement;
   const maxScroll = el.scrollHeight - el.clientHeight;
@@ -116,7 +131,7 @@ function onContentScroll(e: Event) {
   scrollBarTo?.(ratio);
 }
 
-// Hiệu ứng từ tính (Magnetic Pull) cho các nút CTA & Link
+// Magnetic Pull effect for CTA buttons & links
 function onMagneticMove(e: MouseEvent) {
   if (prefersReducedMotion()) return;
   const el = e.currentTarget as HTMLElement;
@@ -143,7 +158,7 @@ function onMagneticLeave(e: MouseEvent) {
   });
 }
 
-// Hiệu ứng hover cho từng Tech Stack Chip
+// Hover effect per Tech Stack Chip
 function onChipEnter(e: MouseEvent) {
   if (prefersReducedMotion()) return;
   const chip = e.currentTarget as HTMLElement;
@@ -174,7 +189,7 @@ function onChipLeave(e: MouseEvent) {
   });
 }
 
-// Quét tia laser kép khi chuyển dự án
+// Dual laser scan sweep when switching projects
 function triggerLaserSweep(tl?: gsap.core.Timeline) {
   if (!scanEl.value || !scanTrailEl.value) return;
   const target = tl ?? gsap.timeline();
@@ -193,7 +208,7 @@ function triggerLaserSweep(tl?: gsap.core.Timeline) {
     );
 }
 
-// Chuyển cảnh mượt mà khi đổi Project trên Orbit
+// Smooth transition when switching Projects on Orbit
 function onLeave(el: Element, done: () => void) {
   if (prefersReducedMotion()) return done();
   gsap.to(el, {
@@ -273,7 +288,7 @@ onMounted(() => {
     }
 
     if (!prefersReducedMotion()) {
-      // Boot sequence lần đầu mở card
+      // Boot sequence on initial card mount
       gsap.fromTo(
         '.hud-reticle',
         { scale: 1.35, opacity: 0 },
@@ -298,11 +313,11 @@ onBeforeUnmount(() => {
     @pointerenter="onPanelPointerEnter"
     @pointerleave="onPanelPointerLeave"
   >
-    <!-- Lưới công nghệ vi mô (Cyber Micro-Grid) & Scanlines -->
+    <!-- Cyber Micro-Grid & Scanlines -->
     <div class="hud-grid-bg pointer-events-none absolute inset-0 opacity-35 transition-opacity duration-500 group-hover/panel:opacity-60" aria-hidden="true" />
     <div class="hud-scanlines pointer-events-none absolute inset-0 opacity-20" aria-hidden="true" />
 
-    <!-- Spotlight theo con trỏ chuột -->
+    <!-- Mouse-tracking Spotlight -->
     <div
       ref="spotlightRef"
       class="pointer-events-none absolute -left-44 -top-44 z-0 h-88 w-88 rounded-full opacity-0 blur-2xl"
@@ -310,7 +325,7 @@ onBeforeUnmount(() => {
       aria-hidden="true"
     />
 
-    <!-- Viền phát sáng Holographic di chuyển theo chuột -->
+    <!-- Mouse-following Holographic Border Glow -->
     <div
       ref="borderGlowRef"
       class="pointer-events-none absolute -left-32 -top-32 z-20 h-64 w-64 rounded-full opacity-0 mix-blend-screen blur-xl"
@@ -318,7 +333,7 @@ onBeforeUnmount(() => {
       aria-hidden="true"
     />
 
-    <!-- 4 Góc ngắm chiến thuật (Tactical HUD Corner Reticles) -->
+    <!-- Tactical HUD Corner Reticles -->
     <span class="hud-reticle pointer-events-none absolute left-2 top-2 z-20 h-3 w-3 border-l-2 border-t-2 border-(--accent-primary) opacity-55" aria-hidden="true" />
     <span class="hud-reticle pointer-events-none absolute right-2 top-2 z-20 h-3 w-3 border-r-2 border-t-2 border-(--accent-primary) opacity-55" aria-hidden="true" />
     <span class="hud-reticle pointer-events-none absolute bottom-2 left-2 z-20 h-3 w-3 border-b-2 border-l-2 border-(--accent-primary) opacity-55" aria-hidden="true" />
@@ -336,7 +351,7 @@ onBeforeUnmount(() => {
         </span>
       </div>
 
-      <!-- Equalizer sóng tín hiệu & chỉ báo node -->
+      <!-- Signal wave equalizer & node badge -->
       <div class="flex items-center gap-3" aria-hidden="true">
         <div class="hidden items-end gap-0.5 sm:flex">
           <span class="hud-eq-bar h-2 w-0.5 bg-(--accent-primary)/70" style="animation-delay: 0s" />
@@ -349,7 +364,7 @@ onBeforeUnmount(() => {
         </span>
       </div>
 
-      <!-- Thanh laser đo tiến trình cuộn (Scroll Telemetry Bar) -->
+      <!-- Scroll Telemetry Bar -->
       <div
         ref="scrollBarRef"
         class="pointer-events-none absolute bottom-0 left-0 h-[1.5px] w-full origin-left scale-x-0 bg-(--accent-primary) shadow-[0_0_10px_var(--accent-glow)]"
@@ -357,11 +372,11 @@ onBeforeUnmount(() => {
       />
     </div>
 
-    <!-- Tia quét Laser kép khi đổi dự án -->
+    <!-- Dual Laser Scanline on project switch -->
     <span ref="scanEl" class="detail-scan pointer-events-none absolute inset-x-0 z-20 h-[2px] opacity-0" aria-hidden="true" />
     <span ref="scanTrailEl" class="detail-scan-trail pointer-events-none absolute inset-x-0 z-10 h-10 opacity-0" aria-hidden="true" />
 
-    <!-- Vùng nội dung chính -->
+    <!-- Main content area -->
     <div class="relative z-10 min-h-0 flex-1">
       <Transition mode="out-in" :css="false" @leave="onLeave" @enter="onEnter">
         <article :key="project.id" class="absolute inset-0 flex flex-col max-lg:relative">
@@ -392,7 +407,16 @@ onBeforeUnmount(() => {
               </p>
             </header>
 
-            <!-- Media Viewer bọc khung công nghệ -->
+            <!-- At-a-glance facts: timeline, context, team & role -->
+            <div data-panel-item>
+              <PublicProjectsFactGrid :project="project" />
+            </div>
+
+            <div v-if="project.demoAccessNote" data-panel-item>
+              <PublicProjectsDemoAccess :note="project.demoAccessNote" />
+            </div>
+
+            <!-- Tech-framed Media Viewer -->
             <div data-panel-item class="relative overflow-hidden rounded-xl border border-(--glass-border) bg-(--glass-bg)/40 p-1 transition-colors duration-300 hover:border-(--accent-primary)/50">
               <PublicProjectsMediaViewer :project="project" />
             </div>
@@ -400,7 +424,7 @@ onBeforeUnmount(() => {
             <!-- Tech stack -->
             <div v-if="project.techStack.length > 0" data-panel-item class="space-y-2.5">
               <div class="flex items-center gap-2">
-                <span class="font-mono text-[10px] text-(--accent-primary)">01 //</span>
+                <span class="font-mono text-[10px] text-(--accent-primary)">{{ sectionNumbers.techStack }}</span>
                 <p class="font-mono text-[11px] uppercase tracking-[0.18em] text-(--ink-muted)">
                   Tech Stack Matrix
                 </p>
@@ -419,7 +443,7 @@ onBeforeUnmount(() => {
                   <span class="text-[9px] text-(--ink-muted)">{{ String(idx + 1).padStart(2, '0') }}</span>
                   <span class="h-1 w-1 rounded-full bg-(--accent-primary)/60" />
                   <span>{{ tech }}</span>
-                  <!-- Tia sáng lướt qua chip khi hover -->
+                  <!-- Light glint sweeping across chip on hover -->
                   <span
                     class="chip-glint pointer-events-none absolute inset-y-0 left-0 w-1/2 -skew-x-12 bg-linear-to-r from-transparent via-(--accent-primary)/25 to-transparent opacity-0"
                     aria-hidden="true"
@@ -428,10 +452,22 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
+            <!-- Personal contributions -->
+            <div v-if="project.contributions.length > 0" data-panel-item class="space-y-2.5">
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-[10px] text-(--accent-primary)">{{ sectionNumbers.contributions }}</span>
+                <p class="font-mono text-[11px] uppercase tracking-[0.18em] text-(--ink-muted)">
+                  My Contributions
+                </p>
+                <span class="h-px flex-1 bg-(--glass-border)" />
+              </div>
+              <PublicProjectsContributions :items="project.contributions" />
+            </div>
+
             <!-- Case study write-up -->
             <div v-if="project.description" data-panel-item class="space-y-2.5">
               <div class="flex items-center gap-2">
-                <span class="font-mono text-[10px] text-(--accent-primary)">02 //</span>
+                <span class="font-mono text-[10px] text-(--accent-primary)">{{ sectionNumbers.description }}</span>
                 <p class="font-mono text-[11px] uppercase tracking-[0.18em] text-(--ink-muted)">
                   Architecture &amp; Implementation
                 </p>
@@ -456,19 +492,22 @@ onBeforeUnmount(() => {
               </UiCrystalButton>
             </div>
 
-            <div class="flex items-center gap-3 font-mono text-xs">
+            <div class="flex items-center gap-2.5 font-mono text-xs">
               <a
                 v-if="project.liveUrl"
                 :href="project.liveUrl"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="group/link inline-flex items-center gap-1 rounded-md border border-transparent px-2.5 py-1 text-(--ink-secondary) transition-all duration-200 hover:border-(--accent-primary)/40 hover:bg-(--accent-primary)/10 hover:text-(--accent-primary)"
+                class="group/link inline-flex items-center gap-2 rounded-lg border border-emerald-500/45 bg-emerald-500/12 px-3.5 py-1.5 font-semibold tracking-wide text-emerald-600 shadow-[0_0_14px_-6px_rgb(16_185_129/0.6)] transition-all duration-200 hover:border-emerald-500/80 hover:bg-emerald-500/20 hover:shadow-[0_0_20px_-4px_rgb(16_185_129/0.7)] dark:text-emerald-300"
                 @mousemove="onMagneticMove"
                 @mouseleave="onMagneticLeave"
               >
-                <span class="h-1.5 w-1.5 rounded-full bg-emerald-400/80" />
-                <span>Live</span>
-                <span class="inline-block transition-transform duration-200 group-hover/link:-translate-y-0.5 group-hover/link:translate-x-0.5">↗</span>
+                <span class="relative flex h-2 w-2" aria-hidden="true">
+                  <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />
+                  <span class="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                </span>
+                <span>Live Demo</span>
+                <span class="inline-block transition-transform duration-200 group-hover/link:-translate-y-0.5 group-hover/link:translate-x-0.5" aria-hidden="true">↗</span>
               </a>
 
               <a
@@ -476,12 +515,15 @@ onBeforeUnmount(() => {
                 :href="project.repoUrl"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="group/link inline-flex items-center gap-1 rounded-md border border-transparent px-2.5 py-1 text-(--ink-secondary) transition-all duration-200 hover:border-(--accent-primary)/40 hover:bg-(--accent-primary)/10 hover:text-(--accent-primary)"
+                class="group/link inline-flex items-center gap-2 rounded-lg border border-(--accent-primary)/45 bg-(--accent-primary)/10 px-3.5 py-1.5 font-semibold tracking-wide text-(--accent-primary) shadow-[0_0_14px_-6px_var(--accent-glow)] transition-all duration-200 hover:border-(--accent-primary)/80 hover:bg-(--accent-primary)/18 hover:shadow-[0_0_20px_-4px_var(--accent-glow)]"
                 @mousemove="onMagneticMove"
                 @mouseleave="onMagneticLeave"
               >
-                <span>Repo</span>
-                <span class="inline-block transition-transform duration-200 group-hover/link:-translate-y-0.5 group-hover/link:translate-x-0.5">↗</span>
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.29-1.69-1.29-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z" />
+                </svg>
+                <span>Source</span>
+                <span class="inline-block transition-transform duration-200 group-hover/link:-translate-y-0.5 group-hover/link:translate-x-0.5" aria-hidden="true">↗</span>
               </a>
             </div>
           </footer>
@@ -492,7 +534,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* Tia quét Laser chính + vệt sáng mờ phía sau */
+/* Primary Laser Scanline + trailing glow */
 .detail-scan {
   background: linear-gradient(90deg, transparent, var(--accent-primary), transparent);
   box-shadow: 0 0 14px var(--accent-primary), 0 0 28px var(--accent-glow);
@@ -502,14 +544,14 @@ onBeforeUnmount(() => {
   background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--accent-primary) 16%, transparent));
 }
 
-/* Lưới chấm công nghệ (Micro-Grid) */
+/* Technical dot matrix (Micro-Grid) */
 .hud-grid-bg {
   background-image:
     radial-gradient(color-mix(in srgb, var(--accent-primary) 26%, transparent) 1px, transparent 1px);
   background-size: 20px 20px;
 }
 
-/* Hiệu ứng sọc ngang siêu mảnh kiểu màn hình HUD */
+/* Ultra-thin horizontal HUD scanline stripes */
 .hud-scanlines {
   background: repeating-linear-gradient(
     to bottom,
@@ -519,7 +561,7 @@ onBeforeUnmount(() => {
   );
 }
 
-/* Sóng Equalizer trên Header */
+/* Header Equalizer waves */
 @keyframes hudEqualizer {
   0%, 100% {
     transform: scaleY(0.45);
@@ -534,7 +576,7 @@ onBeforeUnmount(() => {
   animation: hudEqualizer 1.2s ease-in-out infinite;
 }
 
-/* Custom Scrollbar tinh gọn chuẩn sci-fi */
+/* Compact sci-fi custom scrollbar */
 .hud-scrollbar::-webkit-scrollbar {
   width: 4px;
 }

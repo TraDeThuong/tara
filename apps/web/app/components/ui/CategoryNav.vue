@@ -96,7 +96,7 @@ function formatIndex(idx: number): string {
 }
 
 /**
- * Di chuyển thanh/khối nền Active bằng GSAP tới đúng vị trí item hiện tại
+ * Move the active indicator bar/backdrop via GSAP to match the current active item
  */
 function syncActiveIndicator(immediate = false) {
   const indicator = indicatorRef.value;
@@ -125,7 +125,7 @@ function syncActiveIndicator(immediate = false) {
 }
 
 /**
- * Hiệu ứng xuất hiện đồng bộ (Stagger Entrance) khi mount hoặc đổi variant
+ * Staggered entrance animation on mount or style variant change
  */
 function playEntranceAnimation() {
   ctx?.revert();
@@ -158,7 +158,7 @@ function playEntranceAnimation() {
 }
 
 /**
- * Tương tác chuột: Spotlight + 3D Tilt (cho dạng lưới) hoặc Magnetic Pull (cho dạng thanh)
+ * Pointer interaction: Spotlight + 3D Tilt (grid) or Magnetic Pull (pill/rail)
  */
 function handleItemMove(e: MouseEvent, idx: number) {
   const el = itemRefs.value[idx];
@@ -184,7 +184,7 @@ function handleItemMove(e: MouseEvent, idx: number) {
       overwrite: 'auto',
     });
   } else {
-    // Magnetic pull nhẹ cho nội dung bên trong pill/rail
+    // Subtle magnetic pull for the inner pill/rail label
     const inner = el.querySelector('.cat-magnetic-inner');
     if (inner) {
       gsap.to(inner, {

@@ -14,7 +14,7 @@ const tubeBulbRef = ref<HTMLElement | null>(null)
 const lightBeamRef = ref<HTMLElement | null>(null)
 const dustCanvasRef = ref<HTMLCanvasElement | null>(null)
 
-// Tiêu đề = mục điều hướng đang active (Overview, Skills, ...)
+// Title = active navigation item (Overview, Skills, ...)
 const navItems = useAdminNav()
 const route = useRoute()
 const pageTitle = computed(() => {
@@ -42,7 +42,7 @@ let contentRefreshTimer: ReturnType<typeof setTimeout> | undefined
 let themeObserver: MutationObserver | null = null
 let visibilityCleanup: (() => void) | null = null
 
-// 1. Hiệu ứng giải mã chữ khi hover vào tiêu đề Workspace
+// 1. Scramble text effect on Workspace title hover
 const triggerTitleScramble = () => {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/_-'
   const target = pageTitle.value
@@ -68,13 +68,13 @@ const triggerTitleScramble = () => {
   }, 24)
 }
 
-// 3. Spotlight trên vỏ đèn & nghiêng nhẹ luồng sáng theo vị trí chuột
+// 3. Spotlight on lamp housing & subtle light beam tilt following the cursor
 const handleMouseMove = (e: MouseEvent) => {
   if (!containerRef.value) return
   const rect = containerRef.value.getBoundingClientRect()
   const relX = e.clientX - rect.left
   const relY = e.clientY - rect.top
-  const ratioX = (relX / rect.width - 0.5) * 2 // -1 đến 1
+  const ratioX = (relX / rect.width - 0.5) * 2 // -1 to 1
 
   containerRef.value.style.setProperty('--mouse-x', `${relX}px`)
   containerRef.value.style.setProperty('--mouse-y', `${relY}px`)
@@ -100,7 +100,7 @@ const handleMouseLeave = () => {
   }
 }
 
-// Đồng hồ HUD
+// HUD clock
 const updateClock = () => {
   const now = new Date()
   uptimeClock.value = now.toLocaleTimeString('en-GB', {
@@ -125,7 +125,7 @@ interface DustParticle {
 }
 
 // ============================================================================
-// 4. HỆ THỐNG HẠT SÁNG LI TI BAY TỰ DO DƯỚI ÁNH ĐÈN (VOLUMETRIC DUST MOTES)
+// 4. FLOATING VOLUMETRIC DUST MOTES UNDER THE LAMP BEAM
 // ============================================================================
 const initDustParticles = () => {
   const canvas = dustCanvasRef.value
@@ -154,23 +154,23 @@ const initDustParticles = () => {
   resizeObserver = new ResizeObserver(syncSize)
   if (canvas.parentElement) resizeObserver.observe(canvas.parentElement)
 
-  // Tạo 42 hạt sáng nhiều kích cỡ và độ sâu khác nhau
+  // Spawn 42 dust particles across varied sizes and depths
   const PARTICLE_COUNT = 42
   const hues: DustParticle['hue'][] = ['white', 'cyan', 'sky']
 
   const createParticle = (randomY = true): DustParticle => {
     const yRatio = randomY ? Math.random() : Math.random() * 0.25
-    // Chùm sáng hình thang: hẹp ở trên (14% -> 86%), rộng dần xuống dưới (4% -> 96%)
+    // Trapezoidal light cone: narrow at top (14% -> 86%), wider toward bottom (4% -> 96%)
     const leftEdge = width * (0.14 - 0.1 * yRatio)
     const rightEdge = width * (0.86 + 0.1 * yRatio)
 
     return {
       x: leftEdge + Math.random() * (rightEdge - leftEdge),
       y: yRatio * (height * 0.88),
-      // Hạt gần to hơn (1.6px - 2.3px), hạt xa li ti (0.6px - 1.3px)
+      // Near particles larger (1.6px - 2.3px), distant motes tiny (0.6px - 1.3px)
       radius: 0.6 + Math.pow(Math.random(), 1.8) * 1.7,
       vx: (Math.random() - 0.5) * 0.18,
-      // Bay lơ lửng: đa số trôi nhẹ lên trên do đối lưu nhiệt của bóng đèn, một số rơi chậm
+      // Drift upward gently from lamp thermal convection, with a few settling slowly
       vy: (Math.random() - 0.62) * 0.22,
       baseAlpha: 0.35 + Math.random() * 0.6,
       phase: Math.random() * Math.PI * 2,
@@ -191,24 +191,24 @@ const initDustParticles = () => {
     tick += 1
     canvasCtx.clearRect(0, 0, width, height)
 
-    // Chỉ vẽ khi đang ở Dark Mode để tiết kiệm GPU ở Light Mode
+    // Only draw in Dark Mode to save GPU in Light Mode
     if (document.documentElement.classList.contains('dark') && width > 0 && height > 0) {
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i]
         if (!p) continue
 
-        // Chuyển động uốn lượn tự nhiên theo dòng khí đối lưu
+        // Natural meandering motion along convection currents
         p.x += p.vx + Math.sin(tick * p.driftFreq + p.phase) * p.driftAmp
         p.y += p.vy + Math.cos(tick * p.driftFreq * 0.8 + p.phase) * (p.driftAmp * 0.5)
 
-        // Tính biên hình nón ánh sáng tại độ cao hiện tại của hạt
+        // Compute light cone bounds at the particle's current height
         const yNorm = Math.max(0, Math.min(1, p.y / height))
         const leftBound = width * (0.14 - 0.1 * yNorm)
         const rightBound = width * (0.86 + 0.1 * yNorm)
 
-        // Độ sáng thực tế phụ thuộc vào:
-        // 1) Vị trí trong nón sáng (càng gần bóng đèn ở trên càng rực, xuống thấp mờ dần)
-        // 2) Nhịp lấp lánh tự nhiên (twinkle)
+        // Effective brightness depends on:
+        // 1) Position within the cone (brightest near the top bulb, fading lower down)
+        // 2) Natural twinkle rhythm
         const verticalFalloff = Math.pow(1 - yNorm, 1.35)
         const centerDist = Math.abs((p.x - width * 0.5) / ((rightBound - leftBound) * 0.5))
         const horizontalFalloff = Math.max(0, 1 - Math.pow(centerDist, 2.2))
@@ -216,7 +216,7 @@ const initDustParticles = () => {
 
         const alpha = p.baseAlpha * verticalFalloff * horizontalFalloff * twinkle
 
-        // Tái sinh hạt nếu bay ra khỏi vùng sáng hoặc chạm biên trên/dưới
+        // Respawn particle if it exits the beam or reaches top/bottom bounds
         if (
           p.y < -6 ||
           p.y > height * 0.92 ||
@@ -229,7 +229,7 @@ const initDustParticles = () => {
 
         if (alpha <= 0.02) continue
 
-        // Vẽ quầng hào quang mềm quanh điểm sáng
+        // Draw soft radial halo around the bright core
         const glowRadius = p.radius * 3.2
         const grad = canvasCtx.createRadialGradient(p.x, p.y, 0, p.x, p.y, glowRadius)
 
@@ -252,7 +252,7 @@ const initDustParticles = () => {
         canvasCtx.arc(p.x, p.y, glowRadius, 0, Math.PI * 2)
         canvasCtx.fill()
 
-        // Lõi điểm sáng sắc nét ở tâm
+        // Crisp bright core at center
         canvasCtx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, alpha * 1.35)})`
         canvasCtx.beginPath()
         canvasCtx.arc(p.x, p.y, p.radius * 0.55, 0, Math.PI * 2)
@@ -297,7 +297,7 @@ onMounted(() => {
   updateClock()
   clockInterval = setInterval(updateClock, 1000)
 
-  // Hiệu ứng nặng (hạt sáng, thu gọn khi cuộn) chỉ chạy trên desktop; mobile giữ topbar tĩnh
+  // Heavy effects (dust motes, scroll collapse) run only on desktop; mobile keeps a static topbar
   mm = gsap.matchMedia(headerRef.value!)
   mm.add('(min-width: 1024px)', () => {
     initDustParticles()
@@ -322,7 +322,7 @@ onMounted(() => {
   ctx = gsap.context(() => {
     const tl = gsap.timeline({ defaults: { ease: 'expo.out' } })
 
-    // A. Máng đèn hạ xuống từ trần & bật sáng (Lamp Ignition)
+    // A. Luminaire fixture drops down from ceiling & ignites (Lamp Ignition)
     tl.from(containerRef.value, {
       y: -28,
       opacity: 0,
@@ -362,7 +362,7 @@ onMounted(() => {
         '-=0.5'
       )
 
-    // B. Nhịp thở đèn tín hiệu Control Plane
+    // B. Control Plane signal dot pulse
     gsap.to(pulseDotRef.value, {
       scale: 1.45,
       opacity: 0.4,
@@ -372,10 +372,10 @@ onMounted(() => {
       ease: 'sine.inOut'
     })
 
-    // Admin layout khóa viewport: nội dung cuộn trong <main data-admin-scroller>, không phải window
+    // Admin layout locks viewport height: content scrolls inside <main data-admin-scroller>, not window
     const scroller = document.querySelector<HTMLElement>('[data-admin-scroller]') ?? window
 
-    // C. Thanh tiến trình cuộn trang
+    // C. Page scroll progress bar
     gsap.fromTo(
       progressRef.value,
       { scaleX: 0 },
@@ -391,7 +391,7 @@ onMounted(() => {
       }
     )
 
-    // Nội dung trang đổi chiều cao (đổi route, tải dữ liệu) → tính lại điểm cuối thanh tiến trình
+    // Content height changed (route switch, data load) -> refresh scroll progress end point
     const content = scroller instanceof HTMLElement ? scroller.firstElementChild : null
     if (content) {
       let lastContentHeight = content.scrollHeight
@@ -423,7 +423,7 @@ onUnmounted(() => {
     ref="headerRef"
     class="sticky top-0 z-20 px-3 pt-2 sm:px-6 lg:px-8 lg:pt-3.5"
   >
-    <!-- 2 Dây cáp treo máng đèn từ mép trần (desktop) -->
+    <!-- 2 Suspension cables hanging the luminaire from the ceiling edge (desktop) -->
     <div
       aria-hidden="true"
       class="pointer-events-none absolute inset-x-0 top-0 mx-auto hidden max-w-5xl justify-between px-28 lg:flex"
@@ -432,21 +432,21 @@ onUnmounted(() => {
       <span class="lamp-cable h-4 w-[1.5px]" />
     </div>
 
-    <!-- Vỏ máng đèn (Luminaire Housing) -->
+    <!-- Luminaire Housing -->
     <div
       ref="containerRef"
       @mousemove="handleMouseMove"
       @mouseleave="handleMouseLeave"
       class="vip-topbar lamp-housing glass-panel-strong group relative z-10 flex h-12 items-center justify-between gap-3 overflow-visible rounded-xl px-3.5 sm:px-5 lg:h-14 lg:rounded-2xl"
     >
-      <!-- Lớp cắt bên trong cho hiệu ứng bề mặt vỏ nhôm -->
+      <!-- Inner clip wrapper for aluminum housing surface effects -->
       <div class="pointer-events-none absolute inset-0 overflow-hidden rounded-xl lg:rounded-2xl">
         <div
           aria-hidden="true"
           class="absolute inset-x-6 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/35 to-transparent"
         />
 
-        <!-- Hiệu ứng Spotlight chạy theo chuột -->
+        <!-- Mouse-following spotlight effect -->
         <div
           aria-hidden="true"
           class="absolute -inset-px opacity-0 transition-opacity duration-300 group-hover:opacity-100"
@@ -459,14 +459,14 @@ onUnmounted(() => {
           "
         />
 
-        <!-- Tia Laser quét ngang lúc khởi động -->
+        <!-- Startup horizontal laser scanline -->
         <div
           ref="scanlineRef"
           aria-hidden="true"
           class="absolute inset-y-0 left-0 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-(--accent-primary)/25 to-transparent opacity-0"
         />
 
-        <!-- Thanh tiến trình cuộn trang chạy sát mép dưới -->
+        <!-- Scroll progress bar hugging the bottom edge -->
         <div
           ref="progressRef"
           aria-hidden="true"
@@ -475,13 +475,13 @@ onUnmounted(() => {
         />
       </div>
 
-      <!-- 4 Góc tọa độ HUD siêu mảnh (desktop) -->
+      <!-- 4 hairline HUD corner brackets (desktop) -->
       <span aria-hidden="true" class="hud-corner top-1.5 left-2 hidden border-t border-l lg:block" />
       <span aria-hidden="true" class="hud-corner top-1.5 right-2 hidden border-t border-r lg:block" />
       <span aria-hidden="true" class="hud-corner bottom-1.5 left-2 hidden border-b border-l lg:block" />
       <span aria-hidden="true" class="hud-corner bottom-1.5 right-2 hidden border-b border-r lg:block" />
 
-      <!-- Trái: Tiêu đề trang -->
+      <!-- Left: Page title -->
       <div class="topbar-stagger relative z-10 flex min-w-0 items-center gap-3.5">
         <div
           @mouseenter="triggerTitleScramble"
@@ -513,7 +513,7 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- Giữa: Telemetry Status Pill -->
+      <!-- Center: Telemetry Status Pill -->
       <div
         class="topbar-stagger hidden items-center gap-2.5 rounded-full border border-(--glass-border) bg-(--glass-bg)/60 px-3 py-1 text-[11px] font-mono text-(--ink-primary)/75 backdrop-blur-md xl:flex"
       >
@@ -527,7 +527,7 @@ onUnmounted(() => {
         <span class="tracking-wider text-(--accent-primary)">SECURE</span>
       </div>
 
-      <!-- Phải: Theme Toggle & Public Site Button (desktop; mobile nằm trong sheet Account) -->
+      <!-- Right: Theme Toggle & Public Site Button (desktop; mobile controls live in Account sheet) -->
       <div class="topbar-stagger relative z-10 hidden items-center gap-2.5 lg:flex">
         <UiThemeToggle />
 
@@ -549,7 +549,7 @@ onUnmounted(() => {
         </UiCrystalButton>
       </div>
 
-      <!-- Khe chóa đèn & Bóng tuýp LED gắn sát đáy máng Topbar -->
+      <!-- Baffle slot & LED tube mounted flush along the bottom of the Topbar housing -->
       <div
         ref="tubeBulbRef"
         aria-hidden="true"
@@ -560,25 +560,25 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- Luồng ánh sáng Volumetric chiếu rọi từ máng đèn xuống không gian bên dưới -->
+    <!-- Volumetric downlight beam projecting from the luminaire into the workspace below -->
     <div
       ref="lightBeamRef"
       aria-hidden="true"
       class="topbar-downlight pointer-events-none absolute top-[calc(100%-2px)] inset-x-0 z-0 mx-auto hidden h-[220px] lg:block max-w-[1440px] origin-top select-none"
     >
-      <!-- Tầng 1: Quầng tán xạ môi trường siêu rộng -->
+      <!-- Layer 1: Wide ambient scatter halo -->
       <div class="light-layer-ambient absolute inset-0" />
 
-      <!-- Tầng 2: Chùm sáng chính hình thang mềm -->
+      <!-- Layer 2: Soft trapezoidal main light cone -->
       <div class="light-layer-cone absolute inset-0" />
 
-      <!-- Tầng 3: Lõi sáng tập trung ngay dưới bóng đèn -->
+      <!-- Layer 3: Concentrated hotspot directly beneath the tube -->
       <div class="light-layer-hotspot absolute inset-x-0 top-0 h-[84px]" />
 
-      <!-- Tầng 4: Các tia sáng rọi dọc nhẹ -->
+      <!-- Layer 4: Subtle vertical light rays -->
       <div class="light-layer-rays absolute inset-0" />
 
-      <!-- Tầng 5: Canvas điểm sáng nhỏ li ti bay tự do trong chùm sáng -->
+      <!-- Layer 5: Floating volumetric dust motes canvas -->
       <canvas
         ref="dustCanvasRef"
         class="light-dust-canvas absolute inset-0 h-full w-full"
@@ -607,12 +607,12 @@ onUnmounted(() => {
   border-color: var(--accent-primary);
 }
 
-/* Dây cáp treo từ trần */
+/* Ceiling suspension cables */
 .lamp-cable {
   background: linear-gradient(to bottom, rgba(148, 163, 184, 0.15), rgba(148, 163, 184, 0.55));
 }
 
-/* Chóa giữ bóng đèn */
+/* Lamp baffle housing */
 .lamp-baffle {
   background: linear-gradient(
     90deg,
@@ -624,7 +624,7 @@ onUnmounted(() => {
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
 }
 
-/* Lõi bóng tuýp LED trắng-cyan */
+/* White-cyan LED tube core */
 .lamp-tube-core {
   background: linear-gradient(
     90deg,
@@ -643,7 +643,7 @@ onUnmounted(() => {
 }
 
 /* ============================================================================
-   HỆ THỐNG ÁNH SÁNG VOLUMETRIC CHIẾU XUỐNG (DARK MODE)
+   VOLUMETRIC DOWNLIGHT SYSTEM (DARK MODE)
    ============================================================================ */
 
 .light-layer-ambient {

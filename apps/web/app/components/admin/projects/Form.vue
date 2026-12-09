@@ -2,13 +2,26 @@
 import {
   ContentStatusValues,
   CreateProjectBodySchema,
+  ProjectContextValues,
   type CreateProjectBody,
   type ProjectDto,
   type ProjectImportItem,
 } from '@tara/contracts';
 import gsap from 'gsap';
-import { slugify } from '~/utils/format';
+import {
+  parseLineList,
+  slugify,
+  toDateInputValue,
+  toIsoDateOrNull,
+} from '~/utils/format';
 import { projectImportConfig } from '~/utils/portfolio-import';
+import {
+  PROJECT_CONTEXT_ICONS,
+  PROJECT_CONTEXT_LABELS,
+  isTeamProject,
+  projectPeriodLabel,
+  projectTeamLabel,
+} from '~/utils/project-meta';
 
 const props = withDefaults(
   defineProps<{
@@ -33,7 +46,7 @@ const emit = defineEmits<{
   cancel: [];
 }>();
 
-// Refs cho GSAP
+// GSAP element refs
 const rootRef = ref<HTMLElement | null>(null);
 const previewCardRef = ref<HTMLElement | null>(null);
 const spotlightRef = ref<HTMLElement | null>(null);
@@ -42,6 +55,8 @@ const submitBtnRef = ref<HTMLElement | null>(null);
 
 const techDraft = ref('');
 const slugTouched = ref(false);
+/** Contributions are edited as one bullet per line. */
+const contributionsInput = ref('');
 
 const formState = reactive<CreateProjectBody>({
   title: '',
@@ -49,9 +64,17 @@ const formState = reactive<CreateProjectBody>({
   summary: '',
   description: '',
   role: null,
+  context: 'PERSONAL',
+  organization: null,
+  teamSize: null,
+  contributions: [],
+  startDate: '',
+  endDate: null,
+  isCurrent: false,
   techStack: [],
   repoUrl: null,
   liveUrl: null,
+  demoAccessNote: null,
   videoUrl: null,
   thumbnailId: null,
   videoThumbnailId: null,
@@ -81,14 +104,23 @@ const statusItems = ContentStatusValues.map((value) => ({
   value,
 }));
 
-// Tính toán độ hoàn thiện hồ sơ dự án (Completion Meter)
+const contextItems = ProjectContextValues.map((value) => ({
+  label: PROJECT_CONTEXT_LABELS[value],
+  value,
+  icon: PROJECT_CONTEXT_ICONS[value],
+}));
+
+// Compute project profile readiness score (Completion Meter)
 const completionScore = computed(() => {
   let score = 0;
-  if (formState.title.trim()) score += 20;
-  if (formState.slug.trim()) score += 15;
-  if (formState.summary.trim()) score += 20;
-  if (formState.description.trim()) score += 20;
-  if (formState.techStack.length > 0) score += 15;
+  if (formState.title.trim()) score += 15;
+  if (formState.slug.trim()) score += 10;
+  if (formState.summary.trim()) score += 15;
+  if (formState.description.trim()) score += 15;
+  if (formState.startDate) score += 10;
+  if (formState.role?.trim()) score += 5;
+  if (formState.contributions.length > 0) score += 10;
+  if (formState.techStack.length > 0) score += 10;
   if (formState.repoUrl || formState.liveUrl || formState.videoUrl) score += 10;
   return score;
 });
@@ -100,10 +132,19 @@ function hydrate(project: ProjectDto | null | undefined) {
     formState.summary = '';
     formState.description = '';
     formState.role = null;
+    formState.context = 'PERSONAL';
+    formState.organization = null;
+    formState.teamSize = null;
+    formState.contributions = [];
+    formState.startDate = '';
+    formState.endDate = null;
+    formState.isCurrent = false;
     formState.techStack = [];
     formState.repoUrl = null;
     formState.liveUrl = null;
+    formState.demoAccessNote = null;
     formState.videoUrl = null;
+    contributionsInput.value = '';
     formState.thumbnailId = null;
     formState.videoThumbnailId = null;
     formState.featured = false;
@@ -124,10 +165,19 @@ function hydrate(project: ProjectDto | null | undefined) {
   formState.summary = project.summary;
   formState.description = project.description;
   formState.role = project.role;
+  formState.context = project.context;
+  formState.organization = project.organization;
+  formState.teamSize = project.teamSize;
+  formState.contributions = [...project.contributions];
+  formState.startDate = project.startDate ?? '';
+  formState.endDate = project.isCurrent ? null : project.endDate;
+  formState.isCurrent = project.isCurrent;
   formState.techStack = [...project.techStack];
   formState.repoUrl = project.repoUrl;
   formState.liveUrl = project.liveUrl;
+  formState.demoAccessNote = project.demoAccessNote;
   formState.videoUrl = project.videoUrl;
+  contributionsInput.value = project.contributions.join('\n');
   formState.thumbnailId = project.thumbnailId;
   formState.videoThumbnailId = project.videoThumbnailId;
   formState.featured = project.featured;
@@ -149,7 +199,15 @@ const importCurrent = computed(() =>
 );
 
 function applyImport(imported: Partial<ProjectImportItem>) {
-  Object.assign(formState, imported);
+  const { startDate, endDate, contributions, ...rest } = imported;
+  Object.assign(formState, rest);
+  if (startDate !== undefined) formState.startDate = toIsoDateOrNull(startDate) ?? '';
+  if (endDate !== undefined) formState.endDate = toIsoDateOrNull(endDate);
+  if (contributions !== undefined) {
+    formState.contributions = [...contributions];
+    contributionsInput.value = contributions.join('\n');
+  }
+  if (formState.isCurrent) formState.endDate = null;
   // Keep an imported slug instead of re-deriving it from the imported title.
   if (imported.slug !== undefined) slugTouched.value = true;
   techDraft.value = '';
@@ -175,7 +233,7 @@ watch(
   },
 );
 
-// Hiệu ứng xoay icon khi regenerate slug
+// Spin icon when regenerating slug
 function regenerateSlug() {
   formState.slug = slugify(formState.title);
   slugTouched.value = true;
@@ -188,7 +246,7 @@ function regenerateSlug() {
   }
 }
 
-// Quản lý Tech Stack dạng interactive tags
+// Manage Tech Stack as interactive tags
 function addTechTag(raw?: string) {
   const source = raw ?? techDraft.value;
   const items = source
@@ -231,7 +289,7 @@ function removeTechTag(index: number) {
   formState.techStack.splice(index, 1);
 }
 
-// Shake nhẹ khi có lỗi submit
+// Subtle shake on submit error
 watch(
   () => props.submitError,
   (err) => {
@@ -245,7 +303,7 @@ watch(
   },
 );
 
-// Hiệu ứng bật nảy khi gạt Featured
+// Subtle bounce when toggling Featured
 watch(
   () => formState.featured,
   (val) => {
@@ -257,6 +315,62 @@ watch(
       );
     }
   },
+);
+
+watch(
+  () => formState.isCurrent,
+  (isCurrent) => {
+    if (isCurrent) formState.endDate = null;
+  },
+);
+
+const startDateInput = computed({
+  get: () => toDateInputValue(formState.startDate),
+  set: (val: string) => {
+    formState.startDate = toIsoDateOrNull(val) ?? '';
+  },
+});
+
+const endDateInput = computed({
+  get: () => toDateInputValue(formState.endDate),
+  set: (val: string) => {
+    formState.endDate = formState.isCurrent ? null : toIsoDateOrNull(val);
+  },
+});
+
+const organizationInput = computed({
+  get: () => formState.organization ?? '',
+  set: (val: string) => {
+    formState.organization = val.trim() ? val : null;
+  },
+});
+
+/** Empty input or 1 stores `null`/1 — both mean a solo project. */
+const teamSizeInput = computed({
+  get: () => formState.teamSize ?? undefined,
+  set: (val: number | string | undefined | null) => {
+    const n = typeof val === 'number' ? val : Number.parseInt(String(val ?? ''), 10);
+    formState.teamSize = Number.isFinite(n) && n >= 1 ? n : null;
+  },
+});
+
+const demoAccessNoteInput = computed({
+  get: () => formState.demoAccessNote ?? '',
+  set: (val: string) => {
+    formState.demoAccessNote = val.trim() ? val : null;
+  },
+});
+
+function syncContributions() {
+  formState.contributions = parseLineList(contributionsInput.value);
+}
+
+const previewPeriod = computed(() =>
+  projectPeriodLabel({
+    startDate: formState.startDate || null,
+    endDate: formState.endDate ?? null,
+    isCurrent: formState.isCurrent,
+  }),
 );
 
 const roleInput = computed({
@@ -294,6 +408,7 @@ async function handleSubmit() {
   if (techDraft.value.trim()) {
     addTechTag();
   }
+  syncContributions();
 
   mediaUploadError.value = null;
   uploadingMedia.value = true;
@@ -319,9 +434,17 @@ async function handleSubmit() {
       summary: formState.summary.trim(),
       description: formState.description.trim(),
       role: formState.role?.trim() || null,
+      context: formState.context,
+      organization: formState.organization?.trim() || null,
+      teamSize: formState.teamSize ?? null,
+      contributions: formState.contributions,
+      startDate: formState.startDate,
+      endDate: formState.isCurrent ? null : (formState.endDate ?? null),
+      isCurrent: formState.isCurrent,
       techStack: formState.techStack,
       repoUrl: formState.repoUrl?.trim() || null,
       liveUrl: formState.liveUrl?.trim() || null,
+      demoAccessNote: formState.demoAccessNote?.trim() || null,
       videoUrl: formState.videoUrl?.trim() || null,
       thumbnailId,
       videoThumbnailId,
@@ -364,7 +487,7 @@ onMounted(() => {
       ease: 'sine.inOut',
     });
 
-    // 3. 3D Holographic Tilt & Cursor Spotlight trên Live Preview Card
+    // 3. 3D Holographic Tilt & Cursor Spotlight on Live Preview Card
     const card = previewCardRef.value;
     const spot = spotlightRef.value;
     if (card && spot) {
@@ -394,7 +517,7 @@ onMounted(() => {
       });
     }
 
-    // 4. Magnetic Pull cho nút Save Project
+    // 4. Magnetic Pull for the Save Project button
     const btn = submitBtnRef.value;
     if (btn) {
       const btnX = gsap.quickTo(btn, 'x', { duration: 0.3, ease: 'power2.out' });
@@ -575,7 +698,117 @@ onUnmounted(() => {
             </div>
           </section>
 
-          <!-- Module 02: Role & Interactive Tech Stack Pills -->
+          <!-- Module 02: Context, Team & Timeline -->
+          <section
+            class="bento-module rounded-2xl border border-(--glass-border) bg-(--surface-subtle)/50 p-5 backdrop-blur-md transition-colors hover:border-amber-500/40 sm:p-6"
+          >
+            <div class="mb-5 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5">
+                <div
+                  class="flex h-8 w-8 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-400"
+                >
+                  <UIcon name="i-lucide-calendar-range" class="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 class="text-sm font-semibold tracking-tight text-(--ink-primary)">
+                    02. Context, Team &amp; Timeline
+                  </h3>
+                  <p class="text-xs text-(--ink-muted)">
+                    Who it was for, solo or team, your part in it, and when
+                  </p>
+                </div>
+              </div>
+
+              <div
+                class="flex items-center gap-2.5 rounded-full border border-(--glass-border) bg-(--surface-base)/60 px-3 py-1"
+              >
+                <USwitch v-model="formState.isCurrent" size="xs" />
+                <span class="text-xs font-medium text-(--ink-secondary)">In Progress</span>
+              </div>
+            </div>
+
+            <div class="space-y-4">
+              <div class="grid gap-4 md:grid-cols-2">
+                <UFormField name="context" label="Project Type" required>
+                  <USelect v-model="formState.context" :items="contextItems" class="w-full" />
+                </UFormField>
+
+                <UFormField
+                  name="organization"
+                  label="Organization"
+                  hint="School & course, company or client"
+                >
+                  <UInput
+                    v-model="organizationInput"
+                    placeholder="e.g. HCMUS – Capstone Project"
+                    icon="i-lucide-building-2"
+                    class="w-full"
+                  />
+                </UFormField>
+              </div>
+
+              <div class="grid gap-4 md:grid-cols-3">
+                <UFormField name="startDate" label="Start Date" required>
+                  <UInput v-model="startDateInput" type="date" class="w-full" />
+                </UFormField>
+
+                <UFormField name="endDate" label="End Date">
+                  <UInput
+                    v-model="endDateInput"
+                    type="date"
+                    :disabled="formState.isCurrent"
+                    class="w-full"
+                  />
+                </UFormField>
+
+                <UFormField
+                  name="teamSize"
+                  label="Team Size"
+                  :hint="isTeamProject(formState.teamSize) ? 'Team project' : 'Empty or 1 = solo'"
+                >
+                  <UInput
+                    v-model="teamSizeInput"
+                    type="number"
+                    min="1"
+                    max="500"
+                    placeholder="1"
+                    icon="i-lucide-users"
+                    class="w-full"
+                  />
+                </UFormField>
+              </div>
+
+              <UFormField
+                name="role"
+                :label="isTeamProject(formState.teamSize) ? 'Your Main Role in the Team' : 'Your Role'"
+              >
+                <UInput
+                  v-model="roleInput"
+                  placeholder="e.g. Team Lead & Backend Developer"
+                  icon="i-lucide-user-check"
+                  class="w-full"
+                />
+              </UFormField>
+
+              <UFormField
+                name="contributions"
+                label="Your Contributions"
+                :hint="`${formState.contributions.length} bullet${formState.contributions.length === 1 ? '' : 's'}`"
+                help="What you personally built or owned — one per line. Keep team-wide work in the case study."
+              >
+                <UTextarea
+                  v-model="contributionsInput"
+                  :rows="4"
+                  autoresize
+                  placeholder="Designed the PostgreSQL schema and migrations&#10;Built JWT authentication and role-based access&#10;Set up CI/CD to deploy on every merge"
+                  class="w-full"
+                  @update:model-value="syncContributions"
+                />
+              </UFormField>
+            </div>
+          </section>
+
+          <!-- Module 03: Interactive Tech Stack Pills -->
           <section
             class="bento-module rounded-2xl border border-(--glass-border) bg-(--surface-subtle)/50 p-5 backdrop-blur-md transition-colors hover:border-cyan-500/40 sm:p-6"
           >
@@ -587,7 +820,7 @@ onUnmounted(() => {
               </div>
               <div>
                 <h3 class="text-sm font-semibold tracking-tight text-(--ink-primary)">
-                  02. Engineering Stack &amp; Role
+                  03. Engineering Stack
                 </h3>
                 <p class="text-xs text-(--ink-muted)">
                   Type a technology and press <kbd class="rounded bg-(--glass-border) px-1">Enter</kbd> or <kbd class="rounded bg-(--glass-border) px-1">,</kbd>
@@ -596,15 +829,6 @@ onUnmounted(() => {
             </div>
 
             <div class="space-y-4">
-              <UFormField name="role" label="Your Role">
-                <UInput
-                  v-model="roleInput"
-                  placeholder="e.g. Lead Architect & Full-Stack Developer"
-                  icon="i-lucide-user-check"
-                  class="w-full"
-                />
-              </UFormField>
-
               <UFormField name="techStack" label="Tech Stack">
                 <div
                   class="min-h-[46px] rounded-xl border border-(--glass-border) bg-(--surface-base)/60 p-2 transition-all focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-500/20"
@@ -639,7 +863,7 @@ onUnmounted(() => {
             </div>
           </section>
 
-          <!-- Module 03: Deep Case Study Markdown -->
+          <!-- Module 04: Deep Case Study Markdown -->
           <section
             class="bento-module rounded-2xl border border-(--glass-border) bg-(--surface-subtle)/50 p-5 backdrop-blur-md transition-colors hover:border-violet-500/40 sm:p-6"
           >
@@ -652,7 +876,7 @@ onUnmounted(() => {
                 </div>
                 <div>
                   <h3 class="text-sm font-semibold tracking-tight text-(--ink-primary)">
-                    03. Detailed Case Study
+                    04. Detailed Case Study
                   </h3>
                   <p class="text-xs text-(--ink-muted)">Full Markdown architecture breakdown</p>
                 </div>
@@ -670,7 +894,7 @@ onUnmounted(() => {
             </UFormField>
           </section>
 
-          <!-- Module 04: Deployment & External Links -->
+          <!-- Module 05: Deployment & External Links -->
           <section
             class="bento-module rounded-2xl border border-(--glass-border) bg-(--surface-subtle)/50 p-5 backdrop-blur-md transition-colors hover:border-emerald-500/40 sm:p-6"
           >
@@ -682,9 +906,11 @@ onUnmounted(() => {
               </div>
               <div>
                 <h3 class="text-sm font-semibold tracking-tight text-(--ink-primary)">
-                  04. Endpoints &amp; Media Links
+                  05. Endpoints &amp; Media Links
                 </h3>
-                <p class="text-xs text-(--ink-muted)">Source repository, live deployment &amp; demo reel</p>
+                <p class="text-xs text-(--ink-muted)">
+                  Source repository, live deployment, demo access &amp; demo reel
+                </p>
               </div>
             </div>
 
@@ -716,9 +942,24 @@ onUnmounted(() => {
                 />
               </UFormField>
             </div>
+
+            <UFormField
+              name="demoAccessNote"
+              label="Demo Access"
+              class="mt-4"
+              help="Shown publicly as plain text. Use a dedicated demo account only — never real credentials."
+            >
+              <UTextarea
+                v-model="demoAccessNoteInput"
+                :rows="3"
+                autoresize
+                placeholder="Admin: demo-admin@example.com / Demo@123&#10;User: demo-user@example.com / Demo@123&#10;Data resets daily."
+                class="w-full font-mono text-sm"
+              />
+            </UFormField>
           </section>
 
-          <!-- Module 05: Visual Media & Gallery (Cloudflare R2) -->
+          <!-- Module 06: Visual Media & Gallery (Cloudflare R2) -->
           <section
             class="bento-module rounded-2xl border border-(--glass-border) bg-(--surface-subtle)/50 p-5 backdrop-blur-md transition-colors hover:border-sky-500/40 sm:p-6"
           >
@@ -730,7 +971,7 @@ onUnmounted(() => {
               </div>
               <div>
                 <h3 class="text-sm font-semibold tracking-tight text-(--ink-primary)">
-                  05. Visual Media &amp; Gallery
+                  06. Visual Media &amp; Gallery
                 </h3>
                 <p class="text-xs text-(--ink-muted)">
                   Cover thumbnail, video poster, and ordered gallery screenshots (R2 Upload-on-Save)
@@ -850,7 +1091,7 @@ onUnmounted(() => {
                     No Thumbnail Selected
                   </p>
                   <p class="mt-0.5 text-[10px] text-(--ink-muted)">
-                    Upload in Module 05 below
+                    Upload in Module 06 below
                   </p>
                 </template>
               </div>
@@ -865,6 +1106,15 @@ onUnmounted(() => {
                 </h4>
                 <p v-if="formState.role" class="text-xs font-medium text-cyan-400">
                   {{ formState.role }}
+                </p>
+                <p class="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[10px] text-(--ink-muted)">
+                  <span>{{ PROJECT_CONTEXT_LABELS[formState.context] }}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{{ projectTeamLabel(formState.teamSize) }}</span>
+                  <template v-if="previewPeriod">
+                    <span aria-hidden="true">·</span>
+                    <span>{{ previewPeriod }}</span>
+                  </template>
                 </p>
                 <p class="line-clamp-3 pt-1 text-xs leading-relaxed text-(--ink-secondary)">
                   {{

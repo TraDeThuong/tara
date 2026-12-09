@@ -83,6 +83,8 @@ useSeoMeta({
             {{ project.summary }}
           </p>
 
+          <PublicProjectsFactGrid :project="project" layout="wide" />
+
           <div v-if="project.techStack.length > 0" class="flex flex-wrap gap-2">
             <span
               v-for="tech in project.techStack"
@@ -116,6 +118,8 @@ useSeoMeta({
               View Source Repo ↗
             </UiCrystalButton>
           </div>
+
+          <PublicProjectsDemoAccess v-if="project.demoAccessNote" :note="project.demoAccessNote" />
         </div>
       </UiGlassCard>
 
@@ -137,6 +141,16 @@ useSeoMeta({
         :video-url="project.videoUrl"
         :video-thumbnail="project.videoThumbnail"
       />
+
+      <!-- Personal contributions -->
+      <UiGlassCard v-if="project.contributions.length > 0" variant="crystal" padding="lg">
+        <div class="space-y-4">
+          <p class="font-mono text-xs uppercase tracking-[0.18em] text-(--accent-primary)">
+            My Contributions
+          </p>
+          <PublicProjectsContributions :items="project.contributions" />
+        </div>
+      </UiGlassCard>
 
       <!-- Markdown Case Study Write-up -->
       <UiGlassCard variant="crystal" padding="lg">

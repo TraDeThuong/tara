@@ -50,7 +50,7 @@ const entries = computed(() =>
 const hoveredKey = ref<string | null>(null);
 const arrowRefs = ref<Record<string, HTMLElement>>({});
 
-// Hiệu ứng Magnetic nhẹ cho ô icon mũi tên khi di chuột trên dòng
+// Subtle magnetic effect for the arrow icon container when hovering the row
 const handleItemMouseMove = (e: MouseEvent, key: string) => {
   const arrowEl = arrowRefs.value[key];
   if (!arrowEl) return;
@@ -59,7 +59,7 @@ const handleItemMouseMove = (e: MouseEvent, key: string) => {
   const centerX = rect.left + rect.width / 2;
   const centerY = rect.top + rect.height / 2;
 
-  // Giới hạn biên độ hút nam châm trong khoảng ±5px để tinh tế, không bị lố
+  // Clamp magnetic pull within +-5px to keep it subtle and refined
   const deltaX = gsap.utils.clamp(-5, 5, (e.clientX - centerX) * 0.22);
   const deltaY = gsap.utils.clamp(-5, 5, (e.clientY - centerY) * 0.22);
 

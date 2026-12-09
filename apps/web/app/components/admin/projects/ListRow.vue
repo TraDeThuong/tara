@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import type { ProjectDto } from '@tara/contracts';
 import gsap from 'gsap';
+import {
+  PROJECT_CONTEXT_ICONS,
+  PROJECT_CONTEXT_LABELS,
+  projectPeriodLabel,
+  projectTeamLabel,
+} from '~/utils/project-meta';
 
 const props = defineProps<{
   project: ProjectDto;
@@ -22,6 +28,8 @@ const cover = computed(
 );
 const visibleTech = computed(() => props.project.techStack.slice(0, 3));
 const hiddenTechCount = computed(() => Math.max(props.project.techStack.length - 3, 0));
+
+const period = computed(() => projectPeriodLabel(props.project));
 
 let ctx: gsap.Context | null = null;
 let busyTween: gsap.core.Tween | null = null;
@@ -48,7 +56,7 @@ onMounted(() => {
 
     if (!row) return;
 
-    // 1. Entrance trượt ngang nhẹ nhàng khi render danh sách
+    // 1. Subtle horizontal slide-in entrance when rendering list
     gsap.from(row, {
       x: -16,
       opacity: 0,
@@ -57,14 +65,14 @@ onMounted(() => {
       clearProps: 'transform,opacity',
     });
 
-    // 2. Cursor Spotlight tracking ngang dọc theo row
+    // 2. Cursor spotlight tracking across the row
     const spotX = spot ? gsap.quickTo(spot, 'x', { duration: 0.25, ease: 'power2.out' }) : null;
     const spotY = spot ? gsap.quickTo(spot, 'y', { duration: 0.25, ease: 'power2.out' }) : null;
 
     row.addEventListener('mouseenter', () => {
       if (props.busy) return;
 
-      // Bật thanh năng lượng bên mép trái
+      // Illuminate left-edge energy bar
       if (edge) {
         gsap.to(edge, {
           scaleY: 1,
@@ -75,7 +83,7 @@ onMounted(() => {
         });
       }
 
-      // Gợn sóng nhẹ các badge & tech tags
+      // Subtle ripple for badges & tech tags
       gsap.fromTo(
         row.querySelectorAll('.row-chip-pop'),
         { y: 3, scale: 0.96 },
@@ -233,6 +241,23 @@ onUnmounted(() => {
               <span class="opacity-40">•</span>
               <span class="font-medium text-cyan-400/90">{{ project.role }}</span>
             </template>
+
+            <span class="opacity-40">•</span>
+            <span class="inline-flex items-center gap-1 text-[11px]">
+              <UIcon :name="PROJECT_CONTEXT_ICONS[project.context]" class="size-3" />
+              {{ PROJECT_CONTEXT_LABELS[project.context] }} ·
+              {{ projectTeamLabel(project.teamSize) }}
+            </span>
+
+            <span class="opacity-40">•</span>
+            <span v-if="period" class="text-[11px]">{{ period }}</span>
+            <span
+              v-else
+              class="inline-flex items-center gap-1 text-[11px] text-amber-400"
+              title="Edit the project to add its timeline"
+            >
+              <UIcon name="i-lucide-alert-triangle" class="size-3" /> No timeline
+            </span>
 
             <span class="opacity-40">•</span>
 

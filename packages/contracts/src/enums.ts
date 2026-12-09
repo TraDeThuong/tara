@@ -52,6 +52,10 @@ export const EmploymentTypeValues = [
 export const EmploymentTypeSchema = z.enum(EmploymentTypeValues);
 export type EmploymentType = z.infer<typeof EmploymentTypeSchema>;
 
+export const ProjectContextValues = ['PERSONAL', 'ACADEMIC', 'WORK', 'FREELANCE'] as const;
+export const ProjectContextSchema = z.enum(ProjectContextValues);
+export type ProjectContext = z.infer<typeof ProjectContextSchema>;
+
 export const AnalysisConfidenceValues = ['HIGH', 'MEDIUM', 'LOW'] as const;
 export const AnalysisConfidenceSchema = z.enum(AnalysisConfidenceValues);
 export type AnalysisConfidence = z.infer<typeof AnalysisConfidenceSchema>;

@@ -27,7 +27,7 @@ const containerRef = ref<HTMLElement | null>(null);
 const numberRefs = ref<HTMLElement[]>([]);
 let ctx: gsap.Context | null = null;
 
-// Hàm phân tích chuỗi giá trị (VD: "$1,250.5K+" -> prefix: "$", num: 1250.5, decimals: 1, hasComma: true, suffix: "K+")
+// Parse metric string (e.g. "$1,250.5K+" -> prefix: "$", num: 1250.5, decimals: 1, hasComma: true, suffix: "K+")
 function parseMetricValue(raw: string) {
   const match = raw.trim().match(/^([^\d.-]*)(-?[\d,.]+)(.*)$/);
   if (!match) {
@@ -67,7 +67,7 @@ function formatNumber(val: number, decimals: number, hasComma: boolean) {
   return parts.join('.');
 }
 
-// Hiệu ứng Spotlight theo chuột cho glass-strip & hud-counter
+// Mouse-tracking spotlight effect for glass-strip & hud-counter
 function handleMouseMove(e: MouseEvent) {
   const card = e.currentTarget as HTMLElement;
   const rect = card.getBoundingClientRect();
@@ -77,7 +77,7 @@ function handleMouseMove(e: MouseEvent) {
   card.style.setProperty('--mouse-y', `${y}px`);
 }
 
-// Hiệu ứng nghiêng 3D (3D Tilt) cho floating-tile
+// 3D tilt effect for floating-tile
 function handleTileTilt(e: MouseEvent) {
   const card = e.currentTarget as HTMLElement;
   const rect = card.getBoundingClientRect();
@@ -118,7 +118,7 @@ function initAnimations() {
   ctx = gsap.context(() => {
     const cards = gsap.utils.toArray<HTMLElement>('.stat-card', containerRef.value);
 
-    // 1. Stagger Entrance Animation tùy biến theo từng variant
+    // 1. Variant-specific stagger entrance animation
     if (props.styleVariant === 'glass-strip') {
       gsap.fromTo(
         containerRef.value,
@@ -204,7 +204,7 @@ function initAnimations() {
       }
 
       const counter = { val: 0 };
-      // Đặt giá trị khởi đầu là 0
+      // Initialize counter at 0
       el.textContent = `${parsed.prefix}${formatNumber(0, parsed.decimals!, parsed.hasComma!)}${parsed.suffix}`;
 
       gsap.to(counter, {
@@ -255,7 +255,7 @@ onUnmounted(() => {
     ref="containerRef"
     class="glass-crystal stat-strip-wrapper relative grid divide-y divide-(--glass-border) overflow-hidden rounded-3xl sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4"
   >
-    <!-- Tia sáng chạy ngang viền trên cùng -->
+    <!-- Top-edge gliding highlight beam -->
     <div class="stat-top-beam pointer-events-none absolute inset-x-0 top-0 h-[1px]" />
 
     <div
@@ -264,7 +264,7 @@ onUnmounted(() => {
       class="stat-card group relative flex flex-col justify-between gap-1.5 overflow-hidden p-5 transition-colors duration-300"
       @mousemove="handleMouseMove"
     >
-      <!-- Radial Spotlight bám chuột -->
+      <!-- Mouse-following radial spotlight -->
       <div
         class="stat-spotlight pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
       />
@@ -299,10 +299,10 @@ onUnmounted(() => {
       class="stat-card glass-panel glass-hud-frame group relative overflow-hidden rounded-xl p-4 transition-all duration-300 hover:border-(--accent-primary)/50"
       @mousemove="handleMouseMove"
     >
-      <!-- Hiệu ứng tia quét dọc HUD khi hover -->
+      <!-- Vertical HUD scanline on hover -->
       <div class="hud-scanline pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100" />
 
-      <!-- 4 góc ngắm kỹ thuật (HUD Brackets) -->
+      <!-- 4 corner HUD targeting brackets -->
       <span class="pointer-events-none absolute top-1.5 left-1.5 h-2 w-2 border-t border-l border-(--accent-primary)/40 transition-all duration-300 group-hover:h-3 group-hover:w-3 group-hover:border-(--accent-primary)" />
       <span class="pointer-events-none absolute top-1.5 right-1.5 h-2 w-2 border-t border-r border-(--accent-primary)/40 transition-all duration-300 group-hover:h-3 group-hover:w-3 group-hover:border-(--accent-primary)" />
       <span class="pointer-events-none absolute bottom-1.5 left-1.5 h-2 w-2 border-b border-l border-(--accent-primary)/40 transition-all duration-300 group-hover:h-3 group-hover:w-3 group-hover:border-(--accent-primary)" />
@@ -344,12 +344,12 @@ onUnmounted(() => {
       @mousemove="handleTileTilt"
       @mouseleave="handleTileLeave"
     >
-      <!-- Ánh sáng phản chiếu 3D khi nghiêng thẻ -->
+      <!-- 3D glare reflection on card tilt -->
       <div
         class="stat-tile-glare pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
       />
 
-      <!-- Vệt sáng nhấn dưới đáy -->
+      <!-- Bottom accent underline -->
       <div
         class="pointer-events-none absolute inset-x-6 bottom-0 h-[2px] scale-x-0 bg-gradient-to-r from-transparent via-(--accent-primary) to-transparent transition-transform duration-500 group-hover:scale-x-100"
       />
@@ -373,7 +373,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-/* Spotlight bám chuột cho glass-strip */
+/* Mouse-tracking spotlight for glass-strip */
 .stat-spotlight {
   background: radial-gradient(
     260px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
@@ -382,7 +382,7 @@ onUnmounted(() => {
   );
 }
 
-/* Ánh sáng glare khi nghiêng 3D cho floating-tile */
+/* 3D tilt glare for floating-tile */
 .stat-tile-glare {
   background: radial-gradient(
     300px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
@@ -391,7 +391,7 @@ onUnmounted(() => {
   );
 }
 
-/* Tia sáng chạy ngang viền trên của glass-strip */
+/* Top-edge gliding beam for glass-strip */
 .stat-top-beam {
   background: linear-gradient(
     90deg,
@@ -414,7 +414,7 @@ onUnmounted(() => {
   }
 }
 
-/* Tia quét dọc HUD cho hud-counter */
+/* Vertical HUD scanline for hud-counter */
 .hud-scanline {
   background: linear-gradient(
     180deg,

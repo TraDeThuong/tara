@@ -35,7 +35,7 @@ let xToBorder: gsap.QuickToFunc | null = null;
 let yToBorder: gsap.QuickToFunc | null = null;
 let yToBeam: gsap.QuickToFunc | null = null;
 
-// Mouse tracking cho hiệu ứng Spotlight & Laser Beam
+// Mouse tracking for Spotlight & Laser Beam effects
 const handleMouseMove = (e: MouseEvent) => {
   if (!sectionRef.value) return;
   const rect = sectionRef.value.getBoundingClientRect();
@@ -71,7 +71,7 @@ onMounted(() => {
   ctx = gsap.context(() => {
     const section = sectionRef.value!;
 
-    // 1. Setup high-performance quickTo cho Spotlight & Border Glow
+    // 1. Setup high-performance quickTo for Spotlight & Border Glow
     if (spotlightRef.value) {
       xToSpotlight = gsap.quickTo(spotlightRef.value, "x", {
         duration: 0.55,
@@ -210,7 +210,7 @@ onUnmounted(() => {
       class="pointer-events-none absolute -bottom-32 -left-20 h-64 w-64 rounded-full bg-(--accent-primary)/[0.05] blur-3xl transition-transform duration-1000 ease-out group-hover/card:-translate-x-4 group-hover/card:scale-110"
     />
 
-    <!-- 5. Kinetic Corner Crosshairs (4 góc xoay nhẹ khi hover card) -->
+    <!-- 5. Kinetic Corner Crosshairs (4 corners rotate slightly on card hover) -->
     <span class="pointer-events-none absolute left-4 top-4 font-mono text-[10px] text-(--ink-muted)/25 transition-all duration-500 group-hover/card:rotate-90 group-hover/card:text-(--accent-primary)/60">+</span>
     <span class="pointer-events-none absolute bottom-4 left-4 font-mono text-[10px] text-(--ink-muted)/25 transition-all duration-500 group-hover/card:-rotate-90 group-hover/card:text-(--accent-primary)/60">+</span>
     <span class="pointer-events-none absolute bottom-4 right-4 font-mono text-[10px] text-(--ink-muted)/25 transition-all duration-500 group-hover/card:rotate-90 group-hover/card:text-(--accent-primary)/60">+</span>

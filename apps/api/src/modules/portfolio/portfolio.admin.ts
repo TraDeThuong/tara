@@ -78,7 +78,7 @@ import {
 } from './revision.service.js';
 
 function assertValidPeriodDates(
-  startDate: Date,
+  startDate: Date | null,
   endDate: Date | null,
   isCurrent: boolean,
 ): void {
@@ -92,7 +92,7 @@ function assertValidPeriodDates(
     ]);
   }
 
-  if (endDate && endDate.getTime() < startDate.getTime()) {
+  if (startDate && endDate && endDate.getTime() < startDate.getTime()) {
     throw AppError.badRequest('VALIDATION_ERROR', 'Request validation failed.', [
       {
         location: 'body',
@@ -277,9 +277,17 @@ async function createProjectInTx(
       summary: body.summary,
       description: body.description,
       role: body.role ?? null,
+      context: body.context,
+      organization: body.organization ?? null,
+      teamSize: body.teamSize ?? null,
+      contributions: body.contributions,
+      startDate: new Date(body.startDate),
+      endDate: body.isCurrent ? null : body.endDate ? new Date(body.endDate) : null,
+      isCurrent: body.isCurrent,
       techStack: body.techStack,
       repoUrl: body.repoUrl ?? null,
       liveUrl: body.liveUrl ?? null,
+      demoAccessNote: body.demoAccessNote ?? null,
       videoUrl: body.videoUrl ?? null,
       thumbnailId: body.thumbnailId ?? null,
       videoThumbnailId: body.videoThumbnailId ?? null,
@@ -933,6 +941,19 @@ adminPortfolioRouter.patch(
         throw AppError.notFound('NOT_FOUND', 'Project not found.');
       }
 
+      const nextIsCurrent = body.isCurrent ?? existing.isCurrent;
+      const nextStartDate = body.startDate ? new Date(body.startDate) : existing.startDate;
+      const nextEndDate =
+        body.endDate !== undefined
+          ? body.endDate
+            ? new Date(body.endDate)
+            : null
+          : nextIsCurrent
+            ? null
+            : existing.endDate;
+
+      assertValidPeriodDates(nextStartDate, nextEndDate, nextIsCurrent);
+
       const beforeDto = mapProjectDto(existing);
 
       if (body.gallery !== undefined) {
@@ -957,9 +978,19 @@ adminPortfolioRouter.patch(
           ...(body.summary !== undefined ? { summary: body.summary } : {}),
           ...(body.description !== undefined ? { description: body.description } : {}),
           ...(body.role !== undefined ? { role: body.role } : {}),
+          ...(body.context !== undefined ? { context: body.context } : {}),
+          ...(body.organization !== undefined ? { organization: body.organization } : {}),
+          ...(body.teamSize !== undefined ? { teamSize: body.teamSize } : {}),
+          ...(body.contributions !== undefined ? { contributions: body.contributions } : {}),
+          startDate: nextStartDate,
+          endDate: nextEndDate,
+          isCurrent: nextIsCurrent,
           ...(body.techStack !== undefined ? { techStack: body.techStack } : {}),
           ...(body.repoUrl !== undefined ? { repoUrl: body.repoUrl } : {}),
           ...(body.liveUrl !== undefined ? { liveUrl: body.liveUrl } : {}),
+          ...(body.demoAccessNote !== undefined
+            ? { demoAccessNote: body.demoAccessNote }
+            : {}),
           ...(body.videoUrl !== undefined ? { videoUrl: body.videoUrl } : {}),
           ...(body.thumbnailId !== undefined ? { thumbnailId: body.thumbnailId } : {}),
           ...(body.videoThumbnailId !== undefined

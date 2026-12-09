@@ -15,10 +15,10 @@ export function useToastMotion({
   pause: (id: string) => void;
   resume: (id: string) => void;
 }) {
-  // Lưu trữ timeline của thanh progress theo từng toast ID để pause/resume chuẩn xác
+  // Store progress bar timeline per toast ID for accurate pause/resume
   const progressTweens = new Map<string | number, gsap.core.Tween>();
 
-  // Trạng thái kéo/vuốt (Swipe to dismiss)
+  // Swipe-to-dismiss drag state
   const dragState = new Map<
     string | number,
     { startX: number; currentX: number; isDragging: boolean }
@@ -56,7 +56,7 @@ export function useToastMotion({
       onComplete: done,
     });
 
-    // 1. Card bay vào với độ nảy đàn hồi (Spring Physics)
+    // 1. Card flies in with spring bounce physics
     tl.to(card, {
       opacity: 1,
       x: 0,
@@ -68,7 +68,7 @@ export function useToastMotion({
       ease: 'back.out(1.45)',
     });
 
-    // 2. Icon pop-in + rung nhẹ nếu là error/warning
+    // 2. Icon pop-in + subtle shake for error/warning tones
     if (iconBox) {
       tl.fromTo(
         iconBox,
@@ -92,7 +92,7 @@ export function useToastMotion({
       }
     }
 
-    // 3. Hiệu ứng tự vẽ nét SVG (Stroke Drawing)
+    // 3. SVG stroke-drawing effect
     if (paths.length) {
       paths.forEach((p) => {
         const pathEl = p as SVGGeometryElement;
@@ -115,7 +115,7 @@ export function useToastMotion({
       );
     }
 
-    // 4. Text trượt nhẹ theo nhịp stagger
+    // 4. Staggered text slide-in
     if (textItems.length) {
       tl.fromTo(
         textItems,
@@ -125,7 +125,7 @@ export function useToastMotion({
       );
     }
 
-    // 5. Tia sáng Shimmer quét ngang bề mặt kính
+    // 5. Shimmer beam sweeping across the glass surface
     if (shimmer) {
       tl.fromTo(
         shimmer,
@@ -135,7 +135,7 @@ export function useToastMotion({
       );
     }
 
-    // 6. Khởi chạy thanh Progress bằng GSAP để sync 100% với hover pause/resume
+    // 6. Start GSAP progress bar synced 100% with hover pause/resume
     if (progressBar && duration > 0) {
       const pTween = gsap.fromTo(
         progressBar,
@@ -154,12 +154,12 @@ export function useToastMotion({
     const card = el as HTMLElement;
     const id = card.dataset.toastId!;
 
-    // Dọn dẹp tween progress
+    // Clean up progress tween
     progressTweens.get(id)?.kill();
     progressTweens.delete(id);
     dragState.delete(id);
 
-    // Khóa chiều cao để các toast bên dưới trượt lên mượt mà
+    // Lock height so below toasts slide up smoothly
     gsap.set(card, { height: card.offsetHeight });
 
     const tl = gsap.timeline({ onComplete: done });
@@ -199,7 +199,7 @@ export function useToastMotion({
     resume(id);
     progressTweens.get(String(id))?.resume();
 
-    // Reset nghiêng 3D về vị trí cân bằng
+    // Reset 3D tilt back to neutral position
     const card = e.currentTarget as HTMLElement;
     gsap.to(card, {
       rotateX: 0,
@@ -210,7 +210,7 @@ export function useToastMotion({
   }
 
   function handleMouseMove(id: string, e: MouseEvent) {
-    // Nếu đang kéo swipe thì bỏ qua hiệu ứng nghiêng 3D
+    // Skip 3D tilt while actively swiping
     if (dragState.get(id)?.isDragging) return;
 
     const card = e.currentTarget as HTMLElement;
@@ -228,11 +228,11 @@ export function useToastMotion({
   }
 
   // ==========================================
-  // SWIPE TO DISMISS (CHUỘT & CẢM ỨNG)
+  // SWIPE TO DISMISS (MOUSE & TOUCH)
   // ==========================================
 
   function onPointerDown(id: string, e: PointerEvent) {
-    // Không kích hoạt swipe nếu bấm trúng nút đóng
+    // Do not start swipe when clicking the close button
     if ((e.target as HTMLElement).closest('button')) return;
 
     const card = e.currentTarget as HTMLElement;
@@ -245,7 +245,7 @@ export function useToastMotion({
     if (!state || !state.isDragging) return;
 
     const deltaX = e.clientX - state.startX;
-    // Chỉ cho kéo mượt sang phải (hoặc kháng lực nhẹ nếu kéo sang trái)
+    // Allow smooth rightward drag (apply slight resistance when dragging left)
     const dampedX = deltaX > 0 ? deltaX : deltaX * 0.25;
     state.currentX = dampedX;
 
@@ -267,11 +267,11 @@ export function useToastMotion({
     card.releasePointerCapture(e.pointerId);
     state.isDragging = false;
 
-    // Nếu kéo quá 95px sang phải -> Hất văng và dismiss
+    // Dismiss if dragged past 95px to the right
     if (state.currentX > 95) {
       dismiss(id);
     } else {
-      // Bật ngược lại vị trí ban đầu
+      // Snap back to initial position
       gsap.to(card, {
         x: 0,
         rotateZ: 0,

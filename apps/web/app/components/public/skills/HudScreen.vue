@@ -220,7 +220,7 @@ onUnmounted(() => {
       <span class="hud-focus-frame-pulse absolute inset-0 rounded-2xl" />
     </span>
     <!-- =====================================================================
-         PREVIEW LAYER (Màn hình kính trong suốt ở 2 bên + viền line HUD)
+         PREVIEW LAYER (Translucent glass side screens + HUD hairlines)
          ===================================================================== -->
     <button
       data-layer="preview"
@@ -236,28 +236,28 @@ onUnmounted(() => {
       @blur="onPreviewLeave"
       @click="emit('select')"
     >
-      <!-- Hoạ tiết khung viền kỹ thuật (SVG Vector Hairlines) -->
+      <!-- Technical frame ornaments (SVG Vector Hairlines) -->
       <svg
         viewBox="0 0 470 292"
         fill="none"
         class="pointer-events-none absolute inset-0 h-full w-full"
         aria-hidden="true"
       >
-        <!-- Khung vát góc đứt đoạn tinh tế -->
+        <!-- Subtle dashed chamfered frame -->
         <path
           d="M 10 38 L 10 20 L 20 10 L 140 10 M 330 10 L 450 10 L 460 20 L 460 38 M 10 254 L 10 272 L 20 282 L 140 282 M 330 282 L 450 282 L 460 272 L 460 254"
           stroke="var(--glass-border-accent)"
           stroke-opacity="0.45"
           stroke-width="1"
         />
-        <!-- Vạch chia tâm cạnh trên & dưới -->
+        <!-- Top & bottom center tick marks -->
         <path
           d="M 215 10 L 255 10 M 235 6 L 235 10 M 220 282 L 250 282 M 235 282 L 235 286"
           stroke="var(--accent-primary)"
           stroke-opacity="0.45"
           stroke-width="1"
         />
-        <!-- Ngàm định vị 2 cạnh bên -->
+        <!-- Side alignment brackets -->
         <path
           d="M 13 128 L 10 132 L 10 160 L 13 164 M 457 128 L 460 132 L 460 160 L 457 164"
           stroke="var(--glass-border-accent)"
@@ -266,7 +266,7 @@ onUnmounted(() => {
         />
       </svg>
 
-      <!-- 4 góc ngắm bung khi hover -->
+      <!-- 4 corner brackets expanding on hover -->
       <span
         data-preview-corner
         data-preview-tl
@@ -349,7 +349,7 @@ onUnmounted(() => {
     </button>
 
     <!-- =====================================================================
-         FOCUS LAYER (Kính HUD trong suốt + Hệ thống đường line công nghệ động)
+         FOCUS LAYER (Translucent HUD glass + Animated technical border lines)
          ===================================================================== -->
     <div
       data-layer="focus"
@@ -357,14 +357,14 @@ onUnmounted(() => {
       :class="{ 'pointer-events-none': !isFocused }"
       :aria-hidden="!isFocused"
     >
-      <!-- Hệ thống đường line border HUD vẽ bằng GSAP -->
+      <!-- GSAP-animated HUD border lines -->
       <svg
         viewBox="0 0 470 292"
         fill="none"
         class="pointer-events-none absolute inset-0 h-full w-full"
         aria-hidden="true"
       >
-        <!-- 4 đoạn khung vát góc tự vẽ khi focus -->
+        <!-- 4 chamfered corner segments drawn on focus -->
         <path
           data-hud-trace
           pathLength="100"
@@ -402,7 +402,7 @@ onUnmounted(() => {
           stroke-width="1"
         />
 
-        <!-- Thước chia micro-ticks chính xác ở cạnh trên & dưới -->
+        <!-- Precision micro-ticks along top & bottom edges -->
         <path
           d="M 195 10 L 275 10 M 205 6 L 205 10 M 220 7 L 220 10 M 235 5 L 235 10 M 250 7 L 250 10 M 265 6 L 265 10"
           stroke="var(--accent-primary)"
@@ -416,7 +416,7 @@ onUnmounted(() => {
           stroke-width="1"
         />
 
-        <!-- Ngàm kẹp 2 cạnh trái/phải -->
+        <!-- Left/right side clamps -->
         <path
           d="M 14 118 L 10 122 L 10 170 L 14 174 M 6 136 L 6 156"
           stroke="var(--accent-primary)"
@@ -430,14 +430,14 @@ onUnmounted(() => {
           stroke-width="1"
         />
 
-        <!-- Chấm node đầu mút đường line -->
+        <!-- Line endpoint node dots -->
         <circle cx="155" cy="10" r="1.5" fill="var(--accent-primary)" fill-opacity="0.8" />
         <circle cx="315" cy="10" r="1.5" fill="var(--accent-primary)" fill-opacity="0.8" />
         <circle cx="155" cy="282" r="1.5" fill="var(--accent-secondary)" fill-opacity="0.75" />
         <circle cx="315" cy="282" r="1.5" fill="var(--accent-secondary)" fill-opacity="0.75" />
       </svg>
 
-      <!-- Thanh laser viền trên/dưới -->
+      <!-- Top/bottom edge laser lines -->
       <div
         data-laser-top
         class="pointer-events-none absolute inset-x-14 top-0 h-[1.5px] origin-center bg-gradient-to-r from-transparent via-(--accent-primary) to-transparent opacity-90"
@@ -446,20 +446,20 @@ onUnmounted(() => {
         class="pointer-events-none absolute inset-x-16 bottom-0 h-px bg-gradient-to-r from-transparent via-(--accent-secondary)/70 to-transparent"
       />
 
-      <!-- 4 góc ngắm khóa mục tiêu -->
+      <!-- 4 target-lock corner reticles -->
       <span data-focus-reticle class="pointer-events-none absolute top-2.5 left-2.5 h-2.5 w-2.5 border-t-[1.5px] border-l-[1.5px] border-(--accent-primary)" />
       <span data-focus-reticle class="pointer-events-none absolute top-2.5 right-2.5 h-2.5 w-2.5 border-t-[1.5px] border-r-[1.5px] border-(--accent-primary)" />
       <span data-focus-reticle class="pointer-events-none absolute bottom-2.5 left-2.5 h-2.5 w-2.5 border-b-[1.5px] border-l-[1.5px] border-(--accent-secondary)" />
       <span data-focus-reticle class="pointer-events-none absolute bottom-2.5 right-2.5 h-2.5 w-2.5 border-b-[1.5px] border-r-[1.5px] border-(--accent-secondary)" />
 
-      <!-- Scan line từ 3D rig -->
+      <!-- Scan line driven by 3D rig -->
       <div
         data-scan
         class="pointer-events-none absolute inset-x-0 -top-8 h-8 bg-gradient-to-b from-transparent via-(--accent-primary)/25 to-transparent opacity-0"
       />
 
       <template v-if="group && content">
-        <!-- Row 1: Vị trí slide & Phân bổ trình độ -->
+        <!-- Row 1: Slide position & proficiency breakdown -->
         <div
           data-focus-header
           class="flex items-center justify-between border-b border-(--glass-border)/60 pb-2.5"
@@ -490,7 +490,7 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- Row 2: Tên danh mục + Thanh tiến trình phân đoạn -->
+        <!-- Row 2: Category name + segmented progress bar -->
         <div data-focus-title class="mt-3">
           <h3 class="truncate font-display text-xl font-bold tracking-tight text-(--ink-primary)">
             {{ group.category }}
@@ -518,7 +518,7 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- Row 3: Danh sách Skill Chips -->
+        <!-- Row 3: Skill Chips list -->
         <div
           ref="listRef"
           :class="{ 'hud-list-fade': listOverflows }"

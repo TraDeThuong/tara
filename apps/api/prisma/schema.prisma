@@ -61,6 +61,13 @@ enum EmploymentType {
   INTERNSHIP
 }
 
+enum ProjectContext {
+  PERSONAL
+  ACADEMIC
+  WORK
+  FREELANCE
+}
+
 enum AnalysisConfidence {
   HIGH
   MEDIUM
@@ -193,24 +200,32 @@ model WorkExperience {
 }
 
 model Project {
-  id               String        @id @default(uuid()) @db.Uuid
-  ownerId          String        @db.Uuid
+  id               String         @id @default(uuid()) @db.Uuid
+  ownerId          String         @db.Uuid
   title            String
   slug             String
   summary          String
-  description      String        @db.Text
+  description      String         @db.Text
   role             String?
+  context          ProjectContext @default(PERSONAL)
+  organization     String?
+  teamSize         Int?
+  contributions    String[]
+  startDate        DateTime?
+  endDate          DateTime?
+  isCurrent        Boolean        @default(false)
   techStack        String[]
   repoUrl          String?
   liveUrl          String?
+  demoAccessNote   String?        @db.Text
   videoUrl         String?
-  thumbnailId      String?       @db.Uuid
-  videoThumbnailId String?       @db.Uuid
-  featured         Boolean       @default(false)
-  status           ContentStatus @default(DRAFT)
-  sortOrder        Int           @default(0)
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
+  thumbnailId      String?        @db.Uuid
+  videoThumbnailId String?        @db.Uuid
+  featured         Boolean        @default(false)
+  status           ContentStatus  @default(DRAFT)
+  sortOrder        Int            @default(0)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 
   owner          User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   thumbnail      MediaAsset?    @relation("ProjectThumbnail", fields: [thumbnailId], references: [id], onDelete: SetNull)
@@ -292,9 +307,9 @@ model MediaAsset {
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 
-  owner                  User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  profileAvatars         Profile[]      @relation("ProfileAvatar")
-  projectThumbnails      Project[]      @relation("ProjectThumbnail")
+  owner                  User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  profileAvatars         Profile[]       @relation("ProfileAvatar")
+  projectThumbnails      Project[]       @relation("ProjectThumbnail")
   projectVideoThumbnails Project[]       @relation("ProjectVideoThumbnail")
   projectGallery         ProjectMedia[]
   certificationImages    Certification[] @relation("CertificationImage")
@@ -377,32 +392,32 @@ model JournalPost {
 }
 
 model JobDescription {
-  id                        String             @id @default(uuid()) @db.Uuid
-  ownerId                   String             @db.Uuid
-  title                     String?
-  company                   String?
-  location                  String?
-  employmentType            EmploymentType?
-  sourceType                JdSourceType
-  sourceUrl                 String?
-  rawExtractedText          String             @db.Text
-  normalizedText            String             @db.Text
-  contentHash               String
-  processingStatus          JdProcessingStatus @default(NEEDS_REVIEW)
-  extractionMetaJson        Json?              @db.JsonB
-  extractionErrorCode       String?
-  extractionErrorMessage    String?
-  structuredRequirementsJson Json?             @db.JsonB
-  requirementsSchemaVersion String?
-  structuringProvider       String?
-  structuringModel          String?
-  structuringPromptVersion  String?
-  structuringInputTokens    Int?
-  structuringOutputTokens   Int?
-  structuringLatencyMs      Int?
-  structuringCostUsd        Decimal?           @db.Decimal(10, 6)
-  createdAt                 DateTime           @default(now())
-  updatedAt                 DateTime           @updatedAt
+  id                         String             @id @default(uuid()) @db.Uuid
+  ownerId                    String             @db.Uuid
+  title                      String?
+  company                    String?
+  location                   String?
+  employmentType             EmploymentType?
+  sourceType                 JdSourceType
+  sourceUrl                  String?
+  rawExtractedText           String             @db.Text
+  normalizedText             String             @db.Text
+  contentHash                String
+  processingStatus           JdProcessingStatus @default(NEEDS_REVIEW)
+  extractionMetaJson         Json?              @db.JsonB
+  extractionErrorCode        String?
+  extractionErrorMessage     String?
+  structuredRequirementsJson Json?              @db.JsonB
+  requirementsSchemaVersion  String?
+  structuringProvider        String?
+  structuringModel           String?
+  structuringPromptVersion   String?
+  structuringInputTokens     Int?
+  structuringOutputTokens    Int?
+  structuringLatencyMs       Int?
+  structuringCostUsd         Decimal?           @db.Decimal(10, 6)
+  createdAt                  DateTime           @default(now())
+  updatedAt                  DateTime           @updatedAt
 
   owner                 User                    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   compatibilityAnalyses CompatibilityAnalysis[]

@@ -25,18 +25,18 @@ const tone = computed(() => toastToneClasses(props.item.tone));
     :role="item.tone === 'error' || item.tone === 'warning' ? 'alert' : 'status'"
     :aria-live="item.tone === 'error' ? 'assertive' : 'polite'"
   >
-    <!-- 1. Ambient Radial Gradient Glow theo Tone -->
+    <!-- 1. Tone-matched ambient radial gradient glow -->
     <div
       class="pointer-events-none absolute inset-0 bg-gradient-to-br opacity-80 transition-opacity duration-300 group-hover:opacity-100"
       :class="tone.glow"
     />
 
-    <!-- 2. Viền sáng Top Specular Highlight tạo độ khối 3D -->
+    <!-- 2. Top specular highlight for 3D depth -->
     <div
       class="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-white/35 to-transparent"
     />
 
-    <!-- 3. Tia sáng Shimmer quét qua lúc xuất hiện -->
+    <!-- 3. Shimmer sweep on card entrance -->
     <div
       class="toast-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/20 to-transparent"
     />

@@ -27,7 +27,7 @@ const gridRef = ref<HTMLElement | null>(null);
 const titleRef = ref<HTMLElement | null>(null);
 const barRefs = ref<HTMLElement[]>([]);
 
-// GSAP QuickTo setters cho chuyển động 60fps siêu mượt
+// GSAP QuickTo setters for smooth 60fps motion
 let rotateXTo: gsap.QuickToFunc;
 let rotateYTo: gsap.QuickToFunc;
 let glareXTo: gsap.QuickToFunc;
@@ -40,7 +40,7 @@ onMounted(() => {
   if (!cardRef.value) return;
 
   ctx = gsap.context(() => {
-    // 1. Entrance Animation: Thẻ đáp xuống như một module phần cứng
+    // 1. Entrance Animation: card lands like a hardware module
     gsap.from(cardRef.value, {
       y: 28,
       opacity: 0,
@@ -51,7 +51,7 @@ onMounted(() => {
       clearProps: 'transform,opacity',
     });
 
-    // 2. Energy Bars Ignition: Nạp năng lượng theo thứ tự
+    // 2. Energy Bars Ignition: sequential charge-up
     if (barRefs.value.length) {
       gsap.from(barRefs.value, {
         scaleX: 0,
@@ -63,7 +63,7 @@ onMounted(() => {
       });
     }
 
-    // 3. Khởi tạo QuickTo cho hiệu ứng nghiêng 3D & ánh sáng Glare
+    // 3. Initialize QuickTo for 3D tilt & glare lighting
     rotateXTo = gsap.quickTo(cardRef.value, 'rotationX', { duration: 0.45, ease: 'power3.out' });
     rotateYTo = gsap.quickTo(cardRef.value, 'rotationY', { duration: 0.45, ease: 'power3.out' });
 
@@ -78,7 +78,7 @@ onUnmounted(() => {
   ctx?.revert();
 });
 
-// Phản hồi vật lý khi trạng thái Published / Draft thay đổi
+// Physical feedback when Published / Draft status changes
 watch(isPublished, () => {
   if (!cardRef.value) return;
   gsap.fromTo(
@@ -92,7 +92,7 @@ function handlePointerEnter() {
   isHovered.value = true;
   if (!cardRef.value) return;
 
-  // Hiệu ứng tách lớp chiều sâu (Z-lift)
+  // Depth Z-lift separation effect
   gsap.to(cardRef.value, {
     y: -6,
     scale: 1.015,
@@ -114,15 +114,15 @@ function handlePointerMove(event: MouseEvent) {
   const relX = event.clientX - rect.left;
   const relY = event.clientY - rect.top;
 
-  // Chuẩn hóa tọa độ từ -0.5 đến 0.5
+  // Normalize coordinates from -0.5 to 0.5
   const normX = relX / rect.width - 0.5;
   const normY = relY / rect.height - 0.5;
 
-  // Góc nghiêng tối đa +-9 độ
+  // Max tilt angle +-9 deg
   rotateXTo?.(-normY * 18);
   rotateYTo?.(normX * 18);
 
-  // Di chuyển tâm ánh sáng phản chiếu
+  // Move specular glare center
   glareXTo?.(relX - rect.width / 2);
   glareYTo?.(relY - rect.height / 2);
 }
@@ -131,7 +131,7 @@ function handlePointerLeave() {
   isHovered.value = false;
   if (!cardRef.value) return;
 
-  // Trả thẻ về trạng thái cân bằng với độ đàn hồi nhẹ
+  // Return card to neutral balance with spring easing
   gsap.to(cardRef.value, {
     y: 0,
     scale: 1,
@@ -149,7 +149,7 @@ function handlePointerLeave() {
   }
 }
 
-// Micro-shake nhẹ khi bấm nút Delete để cảnh báo xúc giác
+// Subtle micro-shake on Delete click for tactile warning
 function handleDeleteClick(e: MouseEvent) {
   const btn = e.currentTarget as HTMLElement;
   gsap.fromTo(
@@ -162,7 +162,7 @@ function handleDeleteClick(e: MouseEvent) {
 </script>
 
 <template>
-  <!-- Perspective Wrapper tạo không gian 3D chuẩn xác -->
+  <!-- Perspective wrapper for accurate 3D space -->
   <div class="[perspective:1100px]">
     <div
       ref="cardRef"
@@ -177,7 +177,7 @@ function handleDeleteClick(e: MouseEvent) {
       @pointermove="handlePointerMove"
       @pointerleave="handlePointerLeave"
     >
-      <!-- 1. Lớp nền Cyber Micro-Grid ẩn hiện khi hover -->
+      <!-- 1. Background cyber micro-grid revealed on hover -->
       <div
         ref="gridRef"
         class="pointer-events-none absolute inset-0 opacity-0"
@@ -189,7 +189,7 @@ function handleDeleteClick(e: MouseEvent) {
         "
       />
 
-      <!-- 2. Lớp ánh sáng Holographic Glare đuổi theo chuột -->
+      <!-- 2. Cursor-tracking holographic glare layer -->
       <div
         ref="glareRef"
         class="pointer-events-none absolute -inset-24 opacity-0 mix-blend-screen will-change-transform"
@@ -198,12 +198,12 @@ function handleDeleteClick(e: MouseEvent) {
         }"
       />
 
-      <!-- 3. Dải viền sáng trên đỉnh thẻ (Top Edge Specular Highlight) -->
+      <!-- 3. Top Edge Specular Highlight -->
       <div
         class="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-(--glass-highlight) to-transparent opacity-60 transition-opacity duration-300 group-hover:opacity-100"
       />
 
-      <!-- 4. 4 Góc định vị cơ khí (Tactical Corner Brackets) -->
+      <!-- 4. Tactical Corner Brackets -->
       <span
         class="pointer-events-none absolute top-2.5 left-2.5 h-2 w-2 border-t border-l border-(--glass-border) transition-all duration-300 group-hover:top-2 group-hover:left-2 group-hover:border-(--accent-primary)"
       />
@@ -293,7 +293,7 @@ function handleDeleteClick(e: MouseEvent) {
             </UBadge>
           </div>
 
-          <!-- 3 Lõi năng lượng có hiệu ứng dòng chảy ánh sáng -->
+          <!-- 3 energy cores with light-flow shimmer effect -->
           <div class="grid grid-cols-3 gap-2">
             <div
               v-for="bar in 3"
@@ -309,7 +309,7 @@ function handleDeleteClick(e: MouseEvent) {
                     : 'bg-transparent',
                 ]"
               />
-              <!-- Dải sáng chạy ngang bên trong lõi đang kích hoạt -->
+              <!-- Horizontal light sweep inside active cores -->
               <div
                 v-if="bar <= meta.level"
                 class="energy-shimmer pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-(--glass-highlight) to-transparent"

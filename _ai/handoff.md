@@ -1,7 +1,7 @@
 # Session Handoff
 
-- **Last Updated:** 2026-12-08
-- **Current Journey Position:** Stage 2 (`Done`) → **Stage 3 (`In Progress`: Steps `3.0`–`3.7.2` `Done`; Step `3.8` automated verification, security checklist & learning notes `Done` — only the owner's manual browser walkthrough remains before Stage 3 is marked `Done`) — Core Product MVP: Personal Portfolio & Admin CMS**
+- **Last Updated:** 2026-12-09
+- **Current Journey Position:** Stage 3 (`Done`) → **Stage 4 (`Pending` — Next: AI Career Assistant)**
 - **Key Context Files:** Read `AGENTS.md`, `_ai/vision.md`, `_ai/learning-profile.md`, `_ai/journey.md`, `_ai/tasks/stage-3.md`, `docs/product-spec.md`, `docs/architecture.md`, `docs/data-model.md`, `docs/api-spec.md`, `docs/ai-design.md`, `docs/design-system.md`, `docs/decisions.md`, and `docs/test-strategy.md`.
 
 ## 1. Completed in This Session
@@ -138,8 +138,20 @@
    - `CertificationsSection.vue`, `certifications/DetailScreen.vue` & `certifications/FolderCard.vue`: refined two-column grid proportions, stacked folder tablist styling, and detail screen polish.
    - `components/ui/holo/{Console.vue,Pedestal.vue}` & `ContactSection.vue`: extracted reusable floating holographic console + Three.js metallic pedestal with volumetric projector beam (`UiHoloConsole` / `UiHoloPedestal`) and mounted the interactive Contact Form inside it; polished `projects/DetailPanel.vue` layout.
    - `JournalCta.vue` & `SiteFooter.vue`: added end-of-home `PublicJournalCta` banner in `SiteFooter.vue` (shown only on `/`, accounted for in `--site-footer-h`).
+25. **Stage 3 Closeout Cleanup & Live Browser Verification (2026-12-09):**
+   - Fixed stale GSAP selectors (`[data-gsap="meta-text"]` / `[data-gsap="meta-line"]`) in `apps/web/app/components/public/HeroBioSection.vue`, syncing `accent-bar` start to `0.35s` alongside `PublicHeroName`.
+   - Translated all remaining Vietnamese code comments to English across 29 files in `apps/web/app/` (`AGENTS.md` compliance; preserved intentional UI copy `Tiếng Việt (VI)` in `ProfileEditorCard.vue` and `07 // Beyond the Résumé` in `JournalCta.vue`).
+   - Fixed SSR hydration class mismatch on `apps/web/app/components/public/CoreStack.vue` (`variant="strip"` with fallthrough `class="hidden min-w-0 lg:inline-flex"` by unifying into a single conditional root `<div>`), and guarded `[data-seal-cw]` / `[data-seal-ccw]` GSAP tweens in `apps/web/app/components/public/certifications/DetailScreen.vue` when the certification has an image.
+   - Marked Stage 3 `Done` across `_ai/tasks/stage-3.md`, `_ai/journey.md`, and `_ai/handoff.md`.
+26. **Project context, team, timeline, contributions & demo access (2026-12-09, `DEC-051`, Step `3.7.3`):**
+   - `apps/api/prisma/schema.prisma`: `ProjectContext` enum; `Project.{context, organization, teamSize, contributions, startDate, endDate, isCurrent, demoAccessNote}`; migration `20261209075940_add_project_context_timeline` applied to `tara_dev`.
+   - `packages/contracts`: `ProjectContextValues/Schema`; `ProjectDtoSchema` + `ProjectBaseFieldsSchema` extended; shared `projectCreateDefaults`; `validateCurrentDateRange` on create/update/import.
+   - `apps/api/src/modules/portfolio/{portfolio.mappers.ts,portfolio.admin.ts}`: mapper (NULL `contributions` → `[]`), create, and `PATCH` with merged date validation (`assertValidPeriodDates` now accepts a null start).
+   - Web: `utils/project-meta.ts` (labels, icons, team/period/duration helpers); `admin/projects/Form.vue` (new module 02, modules renumbered to 06, demo note, preview meta, readiness score); `admin/projects/{Card,ListRow}.vue` meta line; `utils/portfolio-import.ts`; new `public/projects/{FactGrid,Contributions,DemoAccess}.vue` wired into `public/projects/DetailPanel.vue` (section numbers computed from rendered sections) and `pages/projects/[slug].vue`.
 
 ## 2. Verification Status
+
+- **`DEC-051` (2026-12-09):** `pnpm typecheck` passes for all 3 packages. Contract cases checked with node against `dist/cjs` (missing `startDate`, end < start, `isCurrent` + `endDate`, `teamSize: 0`, invalid `context`, strict import typo, partial `PATCH`). Live dev API returns the legacy project with defaults (`context: PERSONAL`, `contributions: []`, null dates); SSR `/projects/nexcampus-intern-management` `200` renders Type + Team and hides the empty sections. **Not verified (no owner session available to the AI):** saving through the Admin form and authenticated `PATCH` against the DB.
 
 - `tara-postgres` healthy (`127.0.0.1:5434`); after the `DEC-048` reset the DB holds only the `OWNER` user `huynhthanhtra458@gmail.com` (0 Profile/Skill/Project/JournalPost rows). Earlier E2E results below were recorded against the former demo seed data.
 - Full-workspace `pnpm typecheck` (`@tara/contracts`, `apps/api`, `apps/web` `vue-tsc`) and `pnpm build` (CJS/ESM contracts, API `tsc`, Nuxt 4 + Nitro production bundle) passed with exit code `0`.
@@ -155,8 +167,7 @@
 - Live Cloudflare R2 (`tara-media-dev`) E2E verification passed against running API (`http://localhost:4000`, `Origin: http://localhost:3000`): bad MIME → `415`; presign → `201`; direct `PUT` to R2 with CORS → `200`; `HEAD` `publicUrl` → `200`; attach via `POST /certifications` (`HeadObject` verified, `PENDING` → `ATTACHED`) → `201`; `DELETE /media/:id` while attached → `409 ASSET_IN_USE`; `DELETE /certifications/:id` → `204` + post-commit R2 delete (`HEAD` `publicUrl` → `404`).
 - **2026-12-07 (end of day):** Full-workspace `pnpm typecheck` (`@tara/contracts`, `apps/api`, `apps/web` `nuxt typecheck`) passes with exit code `0` — the previously known `noUncheckedIndexedAccess` / GSAP errors are fixed. `pnpm build` and a browser walkthrough were **not** re-run after the Phase 2 public redesign.
 - Scroll choreography checked with Playwright at 1440×900 (snap down Hero→Skills, nav click → Projects/Contact land at header offset, wheel up from Contact → Education) and 390×844 (no snap). `nuxt typecheck` passes.
-- **Known:** `HeroBioSection` timeline targets `[data-gsap="meta-text"]`/`meta-line` that no longer exist (console warnings only; pre-existing).
-- **Known:** Some new components still contain Vietnamese code comments (e.g. `components/public/SiteHeader.vue`, `components/admin/layout/Topbar.vue`), which conflicts with the English-only rule in `AGENTS.md`.
+- **Resolved (2026-12-09):** `HeroBioSection.vue` stale `[data-gsap="meta-text"]`/`meta-line` targets removed and remaining Vietnamese code comments translated to English across `apps/web/app/`.
 - **Step `3.6` Verification (2026-12-08):**
   - Full-workspace `pnpm typecheck` (`@tara/contracts`, `apps/api`, `apps/web` `nuxt typecheck`) and `pnpm build` (CJS/ESM contracts, API `tsc`, Nuxt 4 + Nitro production bundle) passed with exit code `0`.
   - Live E2E API & SSR verification against `localhost:4000` & `localhost:3000` passed all 12 checks: OpenAPI `/api-docs.json` lists all 4 contact paths; `POST /api/v1/public/contact` invalid (`400 VALIDATION_ERROR`) & valid (`201`); unauth `GET /api/v1/admin/contact-messages` (`401`); authenticated unread filter & `unreadCount`, `GET /:id` (`200`), CSRF bad Origin (`403`), `PATCH /:id/read` (`200` + `unreadCount` decremented), `DELETE /:id` (`204` + subsequent `404`), logout (`204`); SSR `GET /` renders new Contact Form (`200`), unauth `/admin/inbox` redirects `302` → `/admin/login`, and auth `/admin/inbox` renders (`200`). (Email delivery ran with `NoopMailProvider` until user configures Gmail App Password in `apps/api/.env`.)
@@ -176,11 +187,13 @@
   - Live dev API: 600KB body to `/admin/skills/bulk` reaches auth (`401`, not `413`); same body to `/admin/skills` → `413 PAYLOAD_TOO_LARGE`; `/api-docs.json` lists all 5 `/bulk` paths with `201/400/401/403/409`.
   - Client logic script (tsx, real contracts): YAML round-trip keeps Markdown + date strings, strict unknown-key error, in-batch duplicate slug flagged on `items.1`, defaults not leaked by `pickProvidedKeys`, server `details` grouped per item.
   - **Not verified (no owner session available to the AI):** authenticated bulk create/409 against the DB and the UI flows in a browser.
-- **End-of-Day Final Workspace Check (2026-12-08):**
-  - Full-workspace `pnpm typecheck` (`@tara/contracts`, `apps/api`, `apps/web` `nuxt typecheck`) and `pnpm build` (CJS/ESM contracts, API `tsc`, Nuxt 4 + Nitro production bundle) passed with exit code `0` on the final workspace state prior to commit.
+- **Stage 3 Closeout Browser & Workspace Verification (2026-12-09):**
+  - `tara-postgres` currently holds real owner-entered data (`profiles: 1`, `skills: 36` with `3` featured, `experiences: 1`, `education: 1`, `certifications: 1`, `media: 3`, and `PortfolioRevision` history).
+  - Playwright browser walkthrough against live dev servers (`localhost:3000` / `4000`) passed all 12 checks across Desktop (`1440×900`) & Mobile (`390×844`) in Light & Dark modes: `/` (with all 7 sections, footer, and 3 live Core Stack chips + click-to-focus `#skills`), `/journal`, 404 routes (`/projects/...`, `/journal/...`), `/admin/login`, and unauthenticated redirects on `/admin`, `/admin/skills`, `/admin/journal`, `/admin/inbox` — `0` `pageerror`, `0` console errors, `0` hydration mismatches, `0` GSAP warnings, `0` horizontal overflow, `0` unexpected `>=400` responses.
+  - Full-workspace `pnpm typecheck` (`@tara/contracts`, `apps/api`, `apps/web` `nuxt typecheck`) and `pnpm build` (CJS/ESM contracts, API `tsc`, Nuxt 4 + Nitro production bundle) passed with exit code `0` after the final edits.
 - **Next Immediate Step:**
-  - Owner runs the manual browser walkthrough checklist (Step `3.8`, `_ai/tasks/stage-3.md`). When confirmed, mark Step `3.8` and Stage 3 `Done` in `_ai/tasks/stage-3.md` and `_ai/journey.md`, then plan `_ai/tasks/stage-4.md` (AI Career Assistant; LLM provider still pending benchmark — confirm with the owner before choosing).
-  - Optional follow-ups found during 3.8 (not done, no scope creep): `getPublicJournalPostBySlug` loads all published posts to compute `nextPost` (fine at current size); remaining Vietnamese code comments vs. English-only rule; `HeroBioSection` stale GSAP targets.
+  - Start **Stage 4 — AI Career Assistant**: benchmark and confirm the primary `LLMProvider` (`OpenAI` / `Gemini` / `Claude`) with the owner per `docs/ai-design.md` and `docs/test-strategy.md`, then create `_ai/tasks/stage-4.md`.
+  - Optional minor cleanup/future enhancements: `getPublicJournalPostBySlug` currently loads all published posts to compute `nextPost` (fine at current size); owner still enters Projects & Journal content via Admin CMS when ready.
 
 ## 3. Technical Notes for Next Model / Session
 

@@ -19,34 +19,18 @@ useGsap(heroScopeRef, ({ gsap, reducedMotion }) => {
 
   const tl = gsap.timeline({ defaults: { ease: 'expo.out' } });
 
-  // 1. Vẽ thanh meta bar
-  tl.from('[data-gsap="meta-text"]', {
-    x: -16,
-    opacity: 0,
-    duration: 0.6,
-  })
-    .from(
-      '[data-gsap="meta-line"]',
-      {
-        scaleX: 0,
-        transformOrigin: 'left center',
-        duration: 0.9,
-      },
-      '<0.1'
-    )
+  // 1. Name decode intro lives in PublicHeroName (own timeline, delayed to 0.35s)
 
-    // 2. Name decode intro lives in PublicHeroName (own timeline, delayed to follow the meta bar)
-
-    // 3. Thanh accent dọc + nội dung
-    .from(
-      '[data-gsap="accent-bar"]',
-      {
-        scaleY: 0,
-        transformOrigin: 'top center',
-        duration: 0.7,
-      },
-      '+=0.25'
-    )
+  // 2. Vertical accent bar & bio copy
+  tl.from(
+    '[data-gsap="accent-bar"]',
+    {
+      scaleY: 0,
+      transformOrigin: 'top center',
+      duration: 0.7,
+    },
+    0.35
+  )
     .from(
       '[data-gsap="bio-copy"]',
       {
@@ -58,7 +42,7 @@ useGsap(heroScopeRef, ({ gsap, reducedMotion }) => {
       '-=0.55'
     )
 
-    // 4. Các nút CTA bật nảy nhẹ
+    // 3. CTA buttons gentle pop-in
     .from(
       '[data-gsap="cta-btn"]',
       {
@@ -73,7 +57,7 @@ useGsap(heroScopeRef, ({ gsap, reducedMotion }) => {
       '-=0.45'
     )
 
-    // 5. Khối Visual phóng to nhẹ
+    // 4. Visual block subtle zoom-in
     .from(
       '[data-gsap="hero-visual"]',
       {
@@ -86,7 +70,7 @@ useGsap(heroScopeRef, ({ gsap, reducedMotion }) => {
       '-=0.9'
     )
 
-    // 6. Dải Bio Deep Dive bên dưới
+    // 5. Bottom bio deep-dive strip
     .from(
       '[data-gsap="hero-footer"]',
       {
@@ -98,7 +82,7 @@ useGsap(heroScopeRef, ({ gsap, reducedMotion }) => {
       '-=0.6'
     );
 
-  // 7. Chuyển động lơ lửng vô tận cho khối Visual
+  // 6. Infinite gentle float for the visual block
   gsap.to('[data-gsap="hero-visual-float"]', {
     y: -10,
     duration: 3.2,
@@ -107,7 +91,7 @@ useGsap(heroScopeRef, ({ gsap, reducedMotion }) => {
     ease: 'sine.inOut',
   });
 
-  // 8. Tương tác nghiêng 3D & di chuyển quầng sáng toàn màn hình
+  // 7. 3D tilt & full-bleed cursor glow interaction
   const scopeEl = heroScopeRef.value;
   if (scopeEl && window.matchMedia('(pointer: fine)').matches) {
     const xToGlow = gsap.quickTo(glowRef.value, 'x', { duration: 0.8, ease: 'power3' });
@@ -152,12 +136,12 @@ const renderedBioLong = computed(() => renderSafeMarkdown(props.profile.bioLong)
 </script>
 
 <template>
-  <!-- Lớp vỏ phá khung (Full-bleed breakout): Phủ 100% chiều rộng viewport dù cha bên ngoài có giới hạn width -->
+  <!-- Full-bleed breakout shell: spans 100% viewport width regardless of parent container width -->
   <div
     ref="heroScopeRef"
     class="relative left-1/2 w-screen -translate-x-1/2 overflow-x-clip"
   >
-    <!-- Lớp nền lưới kỹ thuật mờ + tan mượt ra 4 cạnh màn hình -->
+    <!-- Subtle technical grid background fading smoothly toward all 4 edges -->
     <div
       aria-hidden="true"
       class="pointer-events-none absolute inset-0 -z-20 opacity-[0.04]"
@@ -170,7 +154,7 @@ const renderedBioLong = computed(() => renderSafeMarkdown(props.profile.bioLong)
       "
     />
 
-    <!-- Quầng sáng tương tác chuột chạy tự do trên toàn chiều ngang màn hình -->
+    <!-- Mouse-following radial glow spanning the full viewport width -->
     <div
       ref="glowRef"
       aria-hidden="true"
@@ -179,11 +163,11 @@ const renderedBioLong = computed(() => renderSafeMarkdown(props.profile.bioLong)
       <span class="hero-glow-layer absolute" />
     </div>
 
-    <!-- Nội dung bên trong giữ nguyên UiSectionFrame để width khớp 100% với layout gốc -->
+    <!-- Inner UiSectionFrame aligns content width with the rest of the page layout -->
     <UiSectionFrame id="about" fullscreen>
-      <!-- Main Hero Grid: Giữ nguyên tỷ lệ 7/5 gọn gàng -->
+      <!-- Main Hero Grid: clean 7/5 split -->
       <div class="grid items-center gap-10 lg:grid-cols-12 lg:gap-6">
-        <!-- Cột trái: Typography & CTA -->
+        <!-- Left column: Typography & CTAs -->
         <div class="space-y-7 lg:col-span-7">
           <div data-gsap="bio-copy" class="lg:hidden">
             <PublicHeroStatusRow
@@ -234,7 +218,7 @@ const renderedBioLong = computed(() => renderSafeMarkdown(props.profile.bioLong)
           </div>
         </div>
 
-        <!-- Cột phải: Visual Orb -->
+        <!-- Right column: Visual Orb -->
         <div
           data-gsap="hero-visual"
           class="relative flex items-center justify-center lg:col-span-5"

@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import type { ProjectDto } from '@tara/contracts';
 import gsap from 'gsap';
+import {
+  PROJECT_CONTEXT_ICONS,
+  PROJECT_CONTEXT_LABELS,
+  isTeamProject,
+  projectPeriodLabel,
+  projectTeamLabel,
+} from '~/utils/project-meta';
 
 const props = defineProps<{
   project: ProjectDto;
@@ -25,10 +32,12 @@ const cover = computed(
 const visibleTech = computed(() => props.project.techStack.slice(0, MAX_TECH));
 const hiddenTechCount = computed(() => Math.max(props.project.techStack.length - MAX_TECH, 0));
 
+const period = computed(() => projectPeriodLabel(props.project));
+
 let ctx: gsap.Context | null = null;
 let busyTween: gsap.core.Tween | null = null;
 
-// Hiệu ứng quét năng lượng khi card đang xử lý (busy)
+// Energy sweep effect while card is busy
 watch(
   () => props.busy,
   (isBusy) => {
@@ -51,7 +60,7 @@ onMounted(() => {
 
     if (!card) return;
 
-    // 1. Entrance animation mượt mà khi card mount vào grid
+    // 1. Smooth entrance animation when card mounts into grid
     gsap.from(card, {
       y: 22,
       opacity: 0,
@@ -61,7 +70,7 @@ onMounted(() => {
       clearProps: 'transform,opacity',
     });
 
-    // 2. 3D Tilt & Spotlight bám chuột siêu mượt bằng quickTo
+    // 2. Smooth 60fps 3D Tilt & cursor spotlight via quickTo
     const rotX = gsap.quickTo(card, 'rotationX', { duration: 0.4, ease: 'power3.out' });
     const rotY = gsap.quickTo(card, 'rotationY', { duration: 0.4, ease: 'power3.out' });
     const spotX = spot ? gsap.quickTo(spot, 'x', { duration: 0.25, ease: 'power2.out' }) : null;
@@ -70,7 +79,7 @@ onMounted(() => {
     card.addEventListener('mouseenter', () => {
       if (props.busy) return;
 
-      // Bật nảy nhẹ các badge & tech tags khi hover vào card
+      // Subtle bounce for badges & tech tags on card hover
       gsap.fromTo(
         card.querySelectorAll('.card-badge-pop'),
         { y: -4, scale: 0.92 },
@@ -83,7 +92,7 @@ onMounted(() => {
         { y: 0, duration: 0.35, stagger: 0.03, ease: 'back.out(1.8)' },
       );
 
-      // Tia quét laser lướt qua ảnh cover
+      // Laser scanline sweeping across the cover image
       if (scanline) {
         gsap.fromTo(
           scanline,
@@ -286,6 +295,24 @@ onUnmounted(() => {
           <p class="truncate font-mono text-[11px] text-(--ink-muted)">
             <span class="text-primary-400/80">/projects/</span>{{ project.slug }}
           </p>
+        </div>
+
+        <!-- Context, Team & Timeline -->
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-(--ink-muted)">
+          <span class="inline-flex items-center gap-1">
+            <UIcon :name="PROJECT_CONTEXT_ICONS[project.context]" class="size-3" />
+            {{ PROJECT_CONTEXT_LABELS[project.context] }}
+          </span>
+          <span class="opacity-40">•</span>
+          <span class="inline-flex items-center gap-1">
+            <UIcon :name="isTeamProject(project.teamSize) ? 'i-lucide-users' : 'i-lucide-user'" class="size-3" />
+            {{ projectTeamLabel(project.teamSize) }}
+          </span>
+          <span class="opacity-40">•</span>
+          <span v-if="period" class="font-mono">{{ period }}</span>
+          <span v-else class="inline-flex items-center gap-1 text-amber-400" title="Edit the project to add its timeline">
+            <UIcon name="i-lucide-alert-triangle" class="size-3" /> No timeline
+          </span>
         </div>
 
         <p class="line-clamp-3 text-xs leading-relaxed text-(--ink-secondary)">

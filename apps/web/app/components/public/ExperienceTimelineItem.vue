@@ -249,19 +249,19 @@ function handlePointerMove(e: PointerEvent) {
   const relX = e.clientX - rect.left;
   const relY = e.clientY - rect.top;
 
-  // Tọa độ chuẩn hóa [-0.5, 0.5] tính từ tâm thẻ
+  // Normalized coordinates [-0.5, 0.5] from card center
   const normX = relX / rect.width - 0.5;
   const normY = relY / rect.height - 0.5;
 
-  // Đè trọng lực: vị trí con trỏ chạm vào sẽ lún xuống và nghiêng theo hướng đó (tối đa ±5.5deg)
+  // Gravitational press: tilt toward pointer position (max +-5.5 deg)
   rotateYTo?.(normX * 11);
   rotateXTo?.(-normY * 11);
 
-  // Ánh sáng phản chiếu hội tụ ngay vùng kính đang bị nhấn
+  // Specular highlight converges under the pressed glass region
   spotXTo?.(relX);
   spotYTo?.(relY);
 
-  // Kéo nhẹ nút kim cương trên trục timeline theo sức nặng
+  // Gently tug the timeline diamond node vertically with pointer weight
   nodeMagnetYTo?.(normY * 12);
 }
 

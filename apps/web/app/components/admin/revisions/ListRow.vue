@@ -85,15 +85,15 @@ async function copyEntityId() {
   <article
     class="group relative flex gap-4 py-3 first:pt-0 last:pb-0"
   >
-    <!-- Cột Timeline Node bên trái (tạo chất Git / Audit Log chuyên nghiệp) -->
+    <!-- Left timeline node column (Git / Audit Log style) -->
     <div class="relative flex flex-col items-center">
-      <!-- Đường nối dọc giữa các item -->
+      <!-- Vertical connector line between items -->
       <span
         aria-hidden="true"
         class="absolute top-6 -bottom-3 w-px bg-gradient-to-b from-(--ink-muted)/25 to-(--ink-muted)/10 group-last:hidden"
       />
 
-      <!-- Nút tròn phát sáng theo trạng thái hành động -->
+      <!-- Glowing status dot -->
       <div
         class="relative z-10 mt-1.5 flex size-6 items-center justify-center rounded-full border border-white/10 bg-(--surface-elevated,rgba(255,255,255,0.03)) shadow-xs transition-transform duration-300 group-hover:scale-110"
       >
@@ -104,13 +104,13 @@ async function copyEntityId() {
       </div>
     </div>
 
-    <!-- Card nội dung chính -->
+    <!-- Main content card -->
     <div
       class="flex flex-1 flex-col justify-between gap-3.5 rounded-xl border border-(--ink-muted)/12 bg-(--surface-subtle,rgba(255,255,255,0.015)) p-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:bg-(--surface-hover,rgba(255,255,255,0.03)) hover:shadow-sm sm:flex-row sm:items-center"
       :class="actionMeta.glowClass"
     >
       <div class="min-w-0 flex-1 space-y-2">
-        <!-- Hàng 1: Metadata Pills + Timestamp -->
+        <!-- Row 1: Metadata Pills + Timestamp -->
         <div class="flex flex-wrap items-center gap-2">
           <UBadge
             :color="actionMeta.color"
@@ -140,14 +140,14 @@ async function copyEntityId() {
           </time>
         </div>
 
-        <!-- Hàng 2: Summary chính -->
+        <!-- Row 2: Main summary -->
         <p
           class="line-clamp-2 text-sm leading-snug font-medium text-(--ink-primary) transition-colors"
         >
           {{ revision.summary }}
         </p>
 
-        <!-- Hàng 3: Entity ID Chip có thể click để copy -->
+        <!-- Row 3: Click-to-copy Entity ID chip -->
         <div class="flex items-center gap-2 pt-0.5">
           <UTooltip :text="copied ? 'Copied ID!' : 'Click to copy Entity ID'">
             <button
@@ -168,7 +168,7 @@ async function copyEntityId() {
         </div>
       </div>
 
-      <!-- Cột phải: Nút Inspect Diff kiểu Developer IDE -->
+      <!-- Right column: Developer IDE Inspect Diff button -->
       <div class="flex shrink-0 items-center justify-end border-t border-(--ink-muted)/10 pt-2.5 sm:border-t-0 sm:pt-0">
         <UButton
           size="xs"

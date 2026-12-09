@@ -19,14 +19,14 @@ let ctx: gsap.Context
 let scrambleInterval: ReturnType<typeof setInterval> | null = null
 let clockInterval: ReturnType<typeof setInterval> | null = null
 
-// 1. Hiệu ứng giải mã ký tự (Cyber Scramble)
+// 1. Cyber scramble text decode effect
 const triggerScramble = () => {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/\\#%&*'
   let iteration = 0
 
   if (scrambleInterval) clearInterval(scrambleInterval)
 
-  // Xoay viên kim cương tăng tốc khi hover
+  // Spin diamond faster on hover
   if (diamondRef.value) {
     gsap.to(diamondRef.value, {
       rotation: '+=180',
@@ -63,7 +63,7 @@ const resetDiamond = () => {
   }
 }
 
-// 2. Hiệu ứng Spotlight Border & Magnetic Logo theo chuột
+// 2. Mouse-following Spotlight Border & Magnetic Logo
 const handleMouseMove = (e: MouseEvent) => {
   if (!containerRef.value) return
   const rect = containerRef.value.getBoundingClientRect()
@@ -98,7 +98,7 @@ const resetLogoMagnetic = () => {
   })
 }
 
-// Đồng hồ thời gian thực cho HUD
+// Real-time HUD clock
 const updateClock = () => {
   const now = new Date()
   currentTime.value = now.toLocaleTimeString('en-GB', {
@@ -113,7 +113,7 @@ onMounted(() => {
   clockInterval = setInterval(updateClock, 1000)
 
   ctx = gsap.context(() => {
-    // A. Entrance Animation (Bung nở từ tâm)
+    // A. Entrance animation (expand from center)
     const tl = gsap.timeline({ defaults: { ease: 'expo.out' } })
 
     tl.from(containerRef.value, {
@@ -133,7 +133,7 @@ onMounted(() => {
         '-=0.55'
       )
 
-    // B. Nhịp thở (Ambient Pulse) cho lõi kim cương
+    // B. Ambient pulse for the diamond core
     gsap.to(diamondRef.value, {
       boxShadow: '0 0 14px var(--accent-primary)',
       repeat: -1,
@@ -142,7 +142,7 @@ onMounted(() => {
       ease: 'sine.inOut'
     })
 
-    // C. Thanh tiến trình cuộn trang (Scroll Progress)
+    // C. Page scroll progress bar
     gsap.to(progressRef.value, {
       scaleX: 1,
       ease: 'none',
@@ -154,13 +154,13 @@ onMounted(() => {
       }
     })
 
-    // D. Thu gọn thông minh khi cuộn trang (Smart Compact Header)
+    // D. Smart compact header on scroll
     ScrollTrigger.create({
       start: 'top -40',
       onEnter: () => {
         gsap.to(headerRef.value, { paddingTop: '0.5rem', duration: 0.35, ease: 'power2.out' })
         gsap.to(containerRef.value, {
-          maxWidth: '68rem', // Thu nhẹ chiều rộng tạo cảm giác nổi (floating dock)
+          maxWidth: '68rem', // Slightly narrow width for a floating-dock feel
           duration: 0.4,
           ease: 'power2.out'
         })
@@ -194,7 +194,7 @@ onUnmounted(() => {
       @mousemove="handleMouseMove"
       class="vip-hud-bar glass-panel-strong group relative mx-auto flex h-14 max-w-6xl items-center justify-between overflow-hidden rounded-2xl px-4 sm:px-6"
     >
-      <!-- Lớp ánh sáng Spotlight chạy theo chuột -->
+      <!-- Mouse-following spotlight glow -->
       <div
         aria-hidden="true"
         class="pointer-events-none absolute -inset-px rounded-2xl opacity-0 transition-opacity duration-300 group-hover:opacity-100"
@@ -207,13 +207,13 @@ onUnmounted(() => {
         "
       />
 
-      <!-- 4 Góc tọa độ HUD siêu mảnh -->
+      <!-- 4 hairline HUD corner brackets -->
       <span aria-hidden="true" class="hud-corner top-1.5 left-2 border-t border-l" />
       <span aria-hidden="true" class="hud-corner top-1.5 right-2 border-t border-r" />
       <span aria-hidden="true" class="hud-corner bottom-1.5 left-2 border-b border-l" />
       <span aria-hidden="true" class="hud-corner bottom-1.5 right-2 border-b border-r" />
 
-      <!-- Trái: Magnetic Brand Logo + Text Scramble -->
+      <!-- Left: Magnetic Brand Logo + Text Scramble -->
       <div class="hud-stagger relative z-10 flex items-center gap-4">
         <NuxtLink
           ref="logoRef"
@@ -224,12 +224,12 @@ onUnmounted(() => {
           class="inline-flex items-center gap-3 py-1 font-display text-sm font-bold tracking-[0.16em] text-(--ink-primary) select-none"
         >
           <span class="relative flex h-3.5 w-3.5 items-center justify-center">
-            <!-- Vòng radar pulse -->
+            <!-- Radar pulse ring -->
             <span
               aria-hidden="true"
               class="absolute inset-0 animate-ping rounded-[3px] bg-(--accent-primary) opacity-30"
             />
-            <!-- Lõi kim cương xoay -->
+            <!-- Rotating diamond core -->
             <span
               ref="diamondRef"
               aria-hidden="true"
@@ -243,7 +243,7 @@ onUnmounted(() => {
         </NuxtLink>
       </div>
 
-      <!-- Giữa: Live System Telemetry (Ẩn trên mobile nhỏ) -->
+      <!-- Center: Live System Telemetry (hidden on small mobile) -->
       <div
         class="hud-stagger hidden items-center gap-3 rounded-full border border-white/10 bg-black/5 px-3.5 py-1 text-[11px] font-medium tracking-widest text-(--ink-primary)/70 backdrop-blur-md md:flex dark:bg-white/5"
       >
@@ -257,7 +257,7 @@ onUnmounted(() => {
         <span class="text-(--accent-primary) font-semibold">ROOT</span>
       </div>
 
-      <!-- Phải: Controls -->
+      <!-- Right: Controls -->
       <div class="hud-stagger relative z-10 flex items-center gap-2.5">
         <UiThemeToggle />
 
@@ -279,7 +279,7 @@ onUnmounted(() => {
         </UiCrystalButton>
       </div>
 
-      <!-- Thanh Scroll Progress chạy dọc đáy Header -->
+      <!-- Scroll progress bar along header bottom -->
       <div
         ref="progressRef"
         aria-hidden="true"

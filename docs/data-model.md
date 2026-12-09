@@ -27,6 +27,7 @@
 | `JdSourceType` | `PASTE`, `PDF`, `URL` | `JobDescription.sourceType` |
 | `JdProcessingStatus` | `PENDING`, `PROCESSING`, `NEEDS_REVIEW`, `READY`, `FAILED` | `JobDescription.processingStatus` |
 | `EmploymentType` | `FULL_TIME`, `PART_TIME`, `CONTRACT`, `FREELANCE`, `INTERNSHIP` | `JobDescription.employmentType` |
+| `ProjectContext` | `PERSONAL`, `ACADEMIC`, `WORK`, `FREELANCE` | `Project.context` (`DEC-051`) |
 | `AnalysisConfidence` | `HIGH`, `MEDIUM`, `LOW` | `CompatibilityAnalysis.confidenceLevel` |
 | `PortfolioEntityType` | `PROFILE`, `SKILL`, `WORK_EXPERIENCE`, `PROJECT`, `EDUCATION`, `CERTIFICATION`, `JOURNAL_PROFILE`, `JOURNAL_POST` | `PortfolioRevision.entityType` |
 | `PortfolioRevisionAction` | `CREATED`, `UPDATED`, `PUBLISHED`, `UNPUBLISHED`, `PROFICIENCY_CHANGED`, `DELETED` | `PortfolioRevision.action` |
@@ -127,10 +128,18 @@
 | `slug` | `String` | URL slug for detail page |
 | `summary` | `String` | Card summary |
 | `description` | `Text` | Full Markdown write-up |
-| `role` | `String?` | Owner's role |
+| `role` | `String?` | Owner's role (main role in the team for team projects) |
+| `context` | `ProjectContext` (default `PERSONAL`) | Personal / academic / company / freelance (`DEC-051`) |
+| `organization` | `String?` | School & course, company or client |
+| `teamSize` | `Int?` | Team size; `1` or `null` = solo |
+| `contributions` | `String[]` | What the owner personally did (max 30) |
+| `startDate` | `DateTime?` | Required by the API on create; nullable for legacy rows |
+| `endDate` | `DateTime?` | `null` while `isCurrent` |
+| `isCurrent` | `Boolean` (default `false`) | Project still in progress |
 | `techStack` | `String[]` | Tech tags |
 | `repoUrl` | `String?` | Source repository link |
 | `liveUrl` | `String?` | Live demo link |
+| `demoAccessNote` | `Text?` | Public free-text demo access (demo accounts only, max 2000) |
 | `videoUrl` | `String?` | Optional YouTube/Vimeo embed URL |
 | `thumbnailId` | `UUID?` FK → `MediaAsset.id` (`onDelete: SetNull`) | Card cover image |
 | `videoThumbnailId` | `UUID?` FK → `MediaAsset.id` (`onDelete: SetNull`) | Optional custom video thumbnail |

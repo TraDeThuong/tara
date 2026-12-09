@@ -367,7 +367,7 @@ async function handleLogout() {
 </template>
 
 <style scoped>
-/* Khung vỏ AI Chip có viền phát sáng chạy xung quanh */
+/* AI chip shell with an animated glowing border */
 .ai-chip-shell {
   position: relative;
   border-radius: 24px;
@@ -378,7 +378,7 @@ async function handleLogout() {
     0 0 28px -8px var(--accent-glow);
 }
 
-/* Luồng điện tử chạy dọc theo viền (Conic Beam) */
+/* Animated electron beam sweeping along the border (Conic Beam) */
 .ai-chip-border {
   position: absolute;
   inset: 0;
@@ -401,20 +401,20 @@ async function handleLogout() {
   animation: chip-pulse-rotate 5.5s linear infinite;
 }
 
-/* Tay nắm cơ học vát góc công nghệ gắn liền cạnh phải sidebar */
+/* Chamfered mechanical handle attached to the right edge of the sidebar */
 .cyber-dock-handle {
   clip-path: polygon(0 0, 100% 14%, 100% 86%, 0 100%);
   border-top-right-radius: 6px;
   border-bottom-right-radius: 6px;
 }
 
-/* Chân kết nối vi mạch (PCB Gold Fingers) */
+/* PCB gold-finger connector pins */
 .chip-pin {
   background: linear-gradient(90deg, transparent, var(--accent-primary), transparent);
   opacity: 0.85;
 }
 
-/* Họa tiết lưới vi mạch siêu mảnh bên trong */
+/* Subtle inner circuit trace grid */
 .circuit-grid {
   background-image:
     linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),

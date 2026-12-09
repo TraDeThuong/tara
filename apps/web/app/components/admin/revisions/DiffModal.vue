@@ -158,7 +158,7 @@ async function copyPayload(target: 'before' | 'after' | 'id') {
     class="sm:max-w-4xl"
     @update:open="(val: boolean) => { if (!val) emit('close'); }"
   >
-    <!-- Custom Header kiểu IDE Commit Inspector -->
+    <!-- Custom IDE Commit Inspector header -->
     <template #header>
       <div v-if="revision" class="flex w-full flex-col gap-2.5 pr-6">
         <div class="flex flex-wrap items-center gap-2">
@@ -179,7 +179,7 @@ async function copyPayload(target: 'before' | 'after' | 'id') {
             {{ revision.entityType }}
           </span>
 
-          <!-- Thống kê dòng thêm/xóa kiểu GitHub (+12 / -4) -->
+          <!-- GitHub-style added/removed line stats (+12 / -4) -->
           <div class="ml-auto flex items-center gap-1.5 font-mono text-xs">
             <span
               class="rounded bg-emerald-500/10 px-1.5 py-0.5 font-semibold text-emerald-500"
@@ -220,14 +220,14 @@ async function copyPayload(target: 'before' | 'after' | 'id') {
       </div>
     </template>
 
-    <!-- Body: Toolbar điều khiển + Diff Viewer -->
+    <!-- Body: Control toolbar + Diff Viewer -->
     <template #body>
       <div v-if="revision" class="space-y-3">
         <!-- Control Bar -->
         <div
           class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-(--glass-border) bg-(--surface-subtle)/60 px-3 py-2"
         >
-          <!-- Chuyển chế độ Split / Unified -->
+          <!-- Toggle Split / Unified mode -->
           <div class="inline-flex rounded-lg border border-(--ink-muted)/15 bg-black/10 p-0.5">
             <button
               type="button"
@@ -257,7 +257,7 @@ async function copyPayload(target: 'before' | 'after' | 'id') {
             </button>
           </div>
 
-          <!-- Toggle lọc chỉ hiện dòng thay đổi -->
+          <!-- Toggle to show changed lines only -->
           <button
             type="button"
             class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition-colors"

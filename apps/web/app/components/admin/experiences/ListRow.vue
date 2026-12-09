@@ -24,14 +24,14 @@ const emit = defineEmits<{
   delete: [];
 }>();
 
-// Refs cho GSAP
+// GSAP element refs
 const rootRef = ref<HTMLElement | null>(null);
 const cardRef = ref<HTMLElement | null>(null);
 const railLineRef = ref<HTMLElement | null>(null);
 const nodePulseRef = ref<HTMLElement | null>(null);
 const spotlightRef = ref<HTMLElement | null>(null);
 
-// State cho hiệu ứng giải mã chữ (Scramble Text)
+// State for text scramble effect
 const displayedRole = ref(props.item.role);
 const isHovered = ref(false);
 let scrambleTween: gsap.core.Tween | null = null;
@@ -45,7 +45,7 @@ const metaItems = computed(() =>
   [props.item.company, props.item.location, props.item.workMode].filter(Boolean)
 );
 
-// Hiệu ứng giải mã ký tự (Cyber Scramble) bằng GSAP thuần
+// Pure-GSAP cyber scramble character reveal effect
 function triggerTextScramble() {
   const targetText = props.item.role;
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/+-*#';
@@ -76,7 +76,7 @@ function triggerTextScramble() {
   });
 }
 
-// Hiệu ứng 3D Tilt & Spotlight bám theo chuột
+// Mouse-tracking 3D tilt & spotlight effect
 function handleMouseMove(e: MouseEvent) {
   if (!cardRef.value) return;
   const rect = cardRef.value.getBoundingClientRect();
@@ -85,7 +85,7 @@ function handleMouseMove(e: MouseEvent) {
 
   const centerX = rect.width / 2;
   const centerY = rect.height / 2;
-  const rotateX = ((y - centerY) / centerY) * -2.5; // Nghiêng nhẹ tối đa 2.5 độ
+  const rotateX = ((y - centerY) / centerY) * -2.5; // Subtle max tilt of 2.5 deg
   const rotateY = ((x - centerX) / centerX) * 2.5;
 
   gsap.to(cardRef.value, {
@@ -165,7 +165,7 @@ onMounted(() => {
         '-=0.25'
       );
 
-    // 2. Trục Laser chạy dọc timeline
+    // 2. Vertical laser axis running along the timeline
     if (railLineRef.value) {
       gsap.fromTo(
         railLineRef.value,
@@ -179,7 +179,7 @@ onMounted(() => {
       );
     }
 
-    // 3. Radar Sonar Pulse cho vị trí hiện tại (isCurrent)
+    // 3. Radar sonar pulse for current position (isCurrent)
     if (props.item.isCurrent && nodePulseRef.value) {
       gsap.to(nodePulseRef.value, {
         scale: 2.6,
@@ -208,7 +208,7 @@ onUnmounted(() => {
     <div class="relative flex flex-col items-center pt-1.5 shrink-0 w-7">
       <!-- Tactical Node -->
       <div class="relative flex items-center justify-center w-5 h-5">
-        <!-- Sonar Wave (chỉ hiện khi isCurrent) -->
+        <!-- Sonar wave (shown only when isCurrent) -->
         <span
           v-if="item.isCurrent"
           ref="nodePulseRef"
@@ -262,7 +262,7 @@ onUnmounted(() => {
         style="background: radial-gradient(circle, color-mix(in srgb, var(--accent-primary) 16%, transparent) 0%, transparent 70%);"
       />
 
-      <!-- HUD Corner Brackets (4 góc cắt kỹ thuật) -->
+      <!-- HUD Corner Brackets -->
       <span
         aria-hidden="true"
         class="pointer-events-none absolute top-0 left-0 w-2.5 h-2.5 border-t-2 border-l-2 border-(--accent-primary)/0 group-hover:border-(--accent-primary) transition-all duration-300"
@@ -280,7 +280,7 @@ onUnmounted(() => {
         class="pointer-events-none absolute bottom-0 right-0 w-2.5 h-2.5 border-b-2 border-r-2 border-(--accent-primary)/0 group-hover:border-(--accent-primary) transition-all duration-300"
       />
 
-      <!-- Watermark Index Number (Số thứ tự chìm khổng lồ ở góc phải) -->
+      <!-- Watermark Index Number in the bottom-right corner -->
       <span
         aria-hidden="true"
         class="pointer-events-none absolute -bottom-3 right-3 font-mono text-6xl font-black tracking-tighter text-(--ink-primary)/[0.03] group-hover:text-(--accent-primary)/[0.08] transition-colors duration-500"

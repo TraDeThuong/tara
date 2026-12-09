@@ -45,7 +45,7 @@ const featureLocked = computed(
   () => !state.featured && (props.featuredOthers ?? 0) >= SKILL_FEATURED_MAX,
 );
 
-// Template Refs cho GSAP
+// GSAP template refs
 const formContainerRef = ref<HTMLElement | null>(null);
 const previewCardRef = ref<HTMLElement | null>(null);
 const previewGlareRef = ref<HTMLElement | null>(null);
@@ -67,7 +67,7 @@ function applyImport(item: Partial<SkillImportItem>) {
   importOpen.value = false;
 }
 
-// Khởi tạo animation mỗi khi Modal mở
+// Initialize animation whenever modal opens
 watch(open, async (isOpen) => {
   if (!isOpen) {
     ctx?.revert();
@@ -89,7 +89,7 @@ watch(open, async (isOpen) => {
 
   ctx?.revert();
   ctx = gsap.context(() => {
-    // 1. Stagger Boot: Các khối trong form xuất hiện theo nhịp cơ khí
+    // 1. Stagger Boot: form blocks appear in mechanical cadence
     gsap.from('.console-block', {
       y: 16,
       opacity: 0,
@@ -99,7 +99,7 @@ watch(open, async (isOpen) => {
       clearProps: 'transform,opacity',
     });
 
-    // 2. Nạp thanh năng lượng trên Live Preview
+    // 2. Charge energy bars on Live Preview
     if (previewBarRefs.value.length) {
       gsap.from(previewBarRefs.value, {
         scaleX: 0,
@@ -111,7 +111,7 @@ watch(open, async (isOpen) => {
       });
     }
 
-    // 3. Cài đặt 3D Tilt cho khung Live Preview
+    // 3. Configure 3D Tilt for Live Preview card
     if (previewCardRef.value) {
       rotateXTo = gsap.quickTo(previewCardRef.value, 'rotationX', { duration: 0.4, ease: 'power3.out' });
       rotateYTo = gsap.quickTo(previewCardRef.value, 'rotationY', { duration: 0.4, ease: 'power3.out' });
@@ -136,7 +136,7 @@ const statusItems = ContentStatusValues.map((value) => ({ label: value, value })
 const previewMeta = computed(() => proficiencyMeta(state.proficiency));
 const isPublished = computed(() => state.status === 'PUBLISHED');
 
-// Hiệu ứng quét tia laser trên thẻ Preview mỗi khi dữ liệu thay đổi
+// Laser sweep pulse on Preview card whenever data changes
 function triggerScanPulse() {
   if (!scanlineRef.value) return;
   gsap.fromTo(
@@ -151,7 +151,7 @@ watch(
   () => triggerScanPulse(),
 );
 
-// Hiệu ứng nảy lò xo khi đổi Proficiency
+// Spring bounce when switching Proficiency
 function selectProficiency(val: CreateSkillBody['proficiency']) {
   if (state.proficiency === val) return;
   state.proficiency = val;
@@ -173,14 +173,14 @@ function selectProficiency(val: CreateSkillBody['proficiency']) {
   }
 }
 
-// Chọn nhanh Category kèm micro-bounce
+// Quick category select with micro-bounce
 function pickCategory(cat: string, event: MouseEvent) {
   state.category = cat;
   const el = event.currentTarget as HTMLElement;
   gsap.fromTo(el, { scale: 0.9 }, { scale: 1, duration: 0.35, ease: 'back.out(2.5)' });
 }
 
-// 3D Tilt Handlers cho Live Preview
+// 3D Tilt handlers for Live Preview
 function handlePreviewMove(event: MouseEvent) {
   if (!previewCardRef.value) return;
   const rect = previewCardRef.value.getBoundingClientRect();
@@ -276,7 +276,7 @@ function handleSubmit() {
             class="console-block"
           />
 
-          <!-- LIVE HOLOGRAPHIC PREVIEW (Đồng bộ 100% ngôn ngữ thiết kế với SkillCard) -->
+          <!-- LIVE HOLOGRAPHIC PREVIEW (Aligned 100% with SkillCard design language) -->
           <div class="console-block [perspective:900px]">
             <div
               ref="previewCardRef"
@@ -286,7 +286,7 @@ function handleSubmit() {
               @pointermove="handlePreviewMove"
               @pointerleave="handlePreviewLeave"
             >
-              <!-- Cyber Micro-Grid nền -->
+              <!-- Background Cyber Micro-Grid -->
               <div
                 class="pointer-events-none absolute inset-0 opacity-60"
                 style="
@@ -296,7 +296,7 @@ function handleSubmit() {
                 "
               />
 
-              <!-- Ánh sáng Glare đuổi theo chuột -->
+              <!-- Cursor-following glare light -->
               <div
                 ref="previewGlareRef"
                 class="pointer-events-none absolute -inset-20 opacity-0 mix-blend-screen will-change-transform"
@@ -305,13 +305,13 @@ function handleSubmit() {
                 }"
               />
 
-              <!-- Tia quét Laser khi dữ liệu thay đổi -->
+              <!-- Laser scanline on data change -->
               <div
                 ref="scanlineRef"
                 class="pointer-events-none absolute inset-y-0 left-0 w-1/2 -translate-x-full bg-gradient-to-r from-transparent via-(--glass-highlight) to-transparent skew-x-12 opacity-0"
               />
 
-              <!-- 4 Góc định vị cơ khí -->
+              <!-- 4 mechanical corner brackets -->
               <span class="pointer-events-none absolute top-2 left-2 h-1.5 w-1.5 border-t border-l border-(--glass-border-accent)" />
               <span class="pointer-events-none absolute top-2 right-2 h-1.5 w-1.5 border-t border-r border-(--glass-border-accent)" />
               <span class="pointer-events-none absolute bottom-2 left-2 h-1.5 w-1.5 border-b border-l border-(--glass-border-accent)" />
@@ -367,7 +367,7 @@ function handleSubmit() {
                 </div>
               </div>
 
-              <!-- 3 Lõi năng lượng -->
+              <!-- 3 energy cores -->
               <div class="relative z-10 mt-3.5 grid grid-cols-3 gap-2 [transform:translateZ(14px)]">
                 <div
                   v-for="bar in 3"
@@ -425,7 +425,7 @@ function handleSubmit() {
             </div>
           </UFormField>
 
-          <!-- FIELD 3: Tactile Proficiency Selector (Nâng cấp trực quan thay cho Select khô khan) -->
+          <!-- FIELD 3: Tactile Proficiency Selector (Visual upgrade over plain Select) -->
           <UFormField name="proficiency" label="Power Calibration (Proficiency)" required class="console-block">
             <div class="grid grid-cols-3 gap-2.5">
               <button

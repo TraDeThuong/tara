@@ -54,7 +54,7 @@ const profileState = reactive<UpdateProfileBody>({
   avatarId: null,
 });
 
-// Social presets giúp thêm nhanh chỉ với 1 click
+// Social presets for 1-click addition
 const SOCIAL_PRESETS = [
   { key: 'github', label: 'GitHub', icon: 'i-simple-icons-github', placeholder: 'https://github.com/username' },
   { key: 'linkedin', label: 'LinkedIn', icon: 'i-simple-icons-linkedin', placeholder: 'https://linkedin.com/in/username' },

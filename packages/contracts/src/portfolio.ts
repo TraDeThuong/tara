@@ -5,6 +5,7 @@ import {
   MediaPurposeSchema,
   PortfolioEntityTypeSchema,
   PortfolioRevisionActionSchema,
+  ProjectContextSchema,
   SkillProficiencySchema,
 } from './enums.js';
 
@@ -175,9 +176,17 @@ export const ProjectDtoSchema = z.object({
   summary: z.string(),
   description: z.string(),
   role: z.string().nullable(),
+  context: ProjectContextSchema,
+  organization: z.string().nullable(),
+  teamSize: z.number().int().nullable(),
+  contributions: z.array(z.string()),
+  startDate: z.string().nullable(),
+  endDate: z.string().nullable(),
+  isCurrent: z.boolean(),
   techStack: z.array(z.string()),
   repoUrl: z.string().nullable(),
   liveUrl: z.string().nullable(),
+  demoAccessNote: z.string().nullable(),
   videoUrl: z.string().nullable(),
   thumbnailId: z.uuid().nullable(),
   videoThumbnailId: z.uuid().nullable(),
@@ -384,9 +393,20 @@ const ProjectBaseFieldsSchema = z.object({
   summary: z.string().trim().min(1).max(500),
   description: z.string().trim().min(1).max(30000),
   role: z.string().trim().max(160).nullable().optional(),
+  context: ProjectContextSchema,
+  organization: z.string().trim().max(200).nullable().optional(),
+  /** Number of people on the project; 1 (or null) means a solo project. */
+  teamSize: z.number().int().min(1).max(500).nullable().optional(),
+  /** What the owner personally did, one item per entry (key evidence for team projects). */
+  contributions: z.array(z.string().trim().min(1).max(500)).max(30),
+  startDate: IsoDateStringSchema,
+  endDate: IsoDateStringSchema.nullable().optional(),
+  isCurrent: z.boolean(),
   techStack: z.array(z.string().trim().min(1).max(80)).max(40),
   repoUrl: HttpUrlSchema.nullable().optional(),
   liveUrl: HttpUrlSchema.nullable().optional(),
+  /** Free-text demo access shown publicly (e.g. demo accounts). Never real credentials. */
+  demoAccessNote: z.string().trim().max(2000).nullable().optional(),
   videoUrl: VideoDemoUrlSchema.nullable().optional(),
   thumbnailId: z.uuid().nullable().optional(),
   videoThumbnailId: z.uuid().nullable().optional(),
@@ -396,18 +416,26 @@ const ProjectBaseFieldsSchema = z.object({
   sortOrder: z.number().int().min(0).max(10000),
 });
 
-export const CreateProjectBodySchema = ProjectBaseFieldsSchema.extend({
+const projectCreateDefaults = {
+  context: ProjectBaseFieldsSchema.shape.context.default('PERSONAL'),
+  contributions: ProjectBaseFieldsSchema.shape.contributions.default([]),
+  isCurrent: ProjectBaseFieldsSchema.shape.isCurrent.default(false),
   techStack: ProjectBaseFieldsSchema.shape.techStack.default([]),
   featured: ProjectBaseFieldsSchema.shape.featured.default(false),
   status: ProjectBaseFieldsSchema.shape.status.default('DRAFT'),
   sortOrder: ProjectBaseFieldsSchema.shape.sortOrder.default(0),
-}).superRefine(validateUniqueGalleryAssets);
+};
+
+export const CreateProjectBodySchema = ProjectBaseFieldsSchema.extend(projectCreateDefaults)
+  .superRefine(validateUniqueGalleryAssets)
+  .superRefine(validateCurrentDateRange);
 
 export const UpdateProjectBodySchema = ProjectBaseFieldsSchema.partial()
   .refine((data) => Object.keys(data).length > 0, {
     message: 'At least one field must be provided.',
   })
-  .superRefine(validateUniqueGalleryAssets);
+  .superRefine(validateUniqueGalleryAssets)
+  .superRefine(validateCurrentDateRange);
 
 const EducationBaseFieldsSchema = z.object({
   institution: z.string().trim().min(1).max(200),
@@ -506,13 +534,9 @@ export const ProjectImportItemSchema = ProjectBaseFieldsSchema.omit({
   videoThumbnailId: true,
   gallery: true,
 })
-  .extend({
-    techStack: ProjectBaseFieldsSchema.shape.techStack.default([]),
-    featured: ProjectBaseFieldsSchema.shape.featured.default(false),
-    status: ProjectBaseFieldsSchema.shape.status.default('DRAFT'),
-    sortOrder: ProjectBaseFieldsSchema.shape.sortOrder.default(0),
-  })
-  .strict();
+  .extend(projectCreateDefaults)
+  .strict()
+  .superRefine(validateCurrentDateRange);
 
 export const EducationImportItemSchema = EducationBaseFieldsSchema.omit({ logoId: true })
   .extend({

@@ -57,7 +57,7 @@ interface OrbPalette {
   ambientIntensity: number;
 }
 
-// Giữ nguyên 100% bảng màu gốc của bạn
+// Preserve the original color palette 100%
 function getOrbPalette(mode: string): OrbPalette {
   if (mode === 'dark') {
     return {
@@ -123,7 +123,7 @@ function setupInteractiveOrb({
 
   const glowTexture = createGlowSpriteTexture(THREE);
 
-  // Lighting (giữ nguyên thông số gốc)
+  // Lighting (original values preserved)
   const ambientLight = new THREE.AmbientLight(0xffffff, palette.ambientIntensity);
   scene.add(ambientLight);
 
@@ -139,7 +139,7 @@ function setupInteractiveOrb({
   accentLight.position.set(0.4, -2.4, 2.2);
   scene.add(accentLight);
 
-  // Subtle background crescent shimmer arc behind the orb (giữ nguyên)
+  // Subtle background crescent shimmer arc behind the orb
   const archCount = isCompact ? 70 : 140;
   const archPos = new Float32Array(archCount * 3);
   for (let i = 0; i < archCount; i++) {
@@ -172,7 +172,7 @@ function setupInteractiveOrb({
   orbGroup.quaternion.copy(restQuaternion);
   scene.add(orbGroup);
 
-  // Lõi cầu dùng đúng dải màu pastel gốc của createNebulaTexture nhưng tính trên không gian 3D để không bị đường cắt dọc (UV seam)
+  // Orb core using the original pastel nebula palette computed in 3D object space to avoid a UV seam
   const orbUniforms = {
     uBaseOrb: { value: new THREE.Color(palette.baseOrb) },
     uEmissive: { value: new THREE.Color(palette.orbEmissive) },
@@ -227,7 +227,7 @@ function setupInteractiveOrb({
         float warp = fbm(p);
         float n = fbm(p + warp * 0.9);
 
-        // Đúng các tông pastel gốc từ createNebulaTexture của bạn:
+        // Original pastel tones matching createNebulaTexture:
         vec3 colLavender = vec3(0.784, 0.769, 0.863); // #c8c4dc
         vec3 colPlum     = vec3(0.549, 0.490, 0.639); // #8c7da3
         vec3 colPink     = vec3(1.000, 0.878, 0.910); // #ffe0e8
@@ -239,7 +239,7 @@ function setupInteractiveOrb({
         texCol = mix(texCol, colSky, smoothstep(0.2, 0.8, -n) * 0.55);
         texCol = mix(texCol, colDeep, smoothstep(0.35, 0.9, -warp) * 0.42);
 
-        // Nhân với baseOrb & cộng emissive giống hệt MeshPhysicalMaterial cũ
+        // Multiply with baseOrb & add emissive matching the previous MeshPhysicalMaterial
         vec3 albedo = texCol * uBaseOrb;
 
         vec3 N = normalize(vNormal);
@@ -247,11 +247,11 @@ function setupInteractiveOrb({
         vec3 L = normalize(vec3(3.2, 3.8, 4.6));
         float diff = max(dot(N, L), 0.0) * 0.48 + (0.52 * uAmbient);
 
-        // Specular clearcoat nhẹ giống clearcoat: 0.58 cũ
+        // Subtle specular clearcoat matching previous clearcoat: 0.58
         vec3 H = normalize(L + V);
         float spec = pow(max(dot(N, H), 0.0), 32.0) * 0.28;
 
-        // Inner fresnel ôm sát mặt cầu
+        // Inner fresnel hugging the sphere surface
         float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.5);
 
         vec3 finalCol = albedo * diff + uEmissive * 0.36 + vec3(spec);
@@ -266,7 +266,7 @@ function setupInteractiveOrb({
   const orbMesh = new THREE.Mesh(orbGeo, orbMat);
   orbGroup.add(orbMesh);
 
-  // Outer Fresnel rim glow (mờ dần về 0 ở mép ngoài nên không bao giờ bị cắt cạnh cứng)
+  // Outer Fresnel rim glow (fades smoothly to 0 at outer edge to prevent hard clipping)
   const fresnelUniforms = {
     uRimColor: { value: new THREE.Color(palette.idleAccent) },
     uIntensity: { value: 0.85 },
@@ -304,7 +304,7 @@ function setupInteractiveOrb({
   const fresnelMesh = new THREE.Mesh(fresnelGeo, fresnelMat);
   orbGroup.add(fresnelMesh);
 
-  // 10 hotspot flares (chuẩn hóa vector ra đúng bán kính 1.035 để không bị chìm vào trong cầu)
+  // 10 hotspot flares (normalized to radius 1.035 so they sit cleanly above the orb surface)
   const hotspotSprites: Array<{
     sprite: InstanceType<ThreeModule['Sprite']>;
     baseScale: number;
@@ -342,7 +342,7 @@ function setupInteractiveOrb({
     hotspotSprites.push({ sprite, baseScale: scale, phase: i * 0.75 });
   }
 
-  // Surface stardust particle shell (giữ nguyên màu swatches gốc)
+  // Surface stardust particle shell (original swatch colors preserved)
   const dustCount = isCompact ? 130 : 260;
   const dustPos = new Float32Array(dustCount * 3);
   const dustColors = new Float32Array(dustCount * 3);
@@ -381,7 +381,7 @@ function setupInteractiveOrb({
   const dustPoints = new THREE.Points(dustGeo, dustMat);
   orbGroup.add(dustPoints);
 
-  // Tilted luminous ring (giữ nguyên trắng + idleAccent nhưng làm mềm viền đĩa thay vì ống torus đặc)
+  // Tilted luminous ring (white + idleAccent with softened disc edges instead of a solid torus)
   const ringGroup = new THREE.Group();
   ringGroup.rotation.x = Math.PI * 0.41;
   ringGroup.rotation.y = -0.24;
@@ -412,7 +412,7 @@ function setupInteractiveOrb({
       void main() {
         float r = length(vPos.xy);
         float t = clamp((r - 1.32) / (1.62 - 1.32), 0.0, 1.0);
-        // Lõi sáng mảnh sắc nét ở giữa (t = 0.4) + quầng mờ dần 2 bên
+        // Crisp bright core line in the middle (t = 0.4) + soft fading halo on both sides
         float coreLine = exp(-pow((t - 0.4) * 14.0, 2.0));
         float softHalo = smoothstep(0.0, 0.35, t) * (1.0 - smoothstep(0.55, 1.0, t));
 
@@ -561,7 +561,7 @@ function setupInteractiveOrb({
       let targetGlowBoost = 1.0;
       let speedMultiplier = 1.0;
 
-      // Giữ nguyên y hệt logic màu trạng thái cũ của bạn
+      // Status color state machine (error / success / submitting / idle)
       if (liveState.status === 'error') {
         targetAccent.setHex(liveState.mode === 'dark' ? 0xf87171 : 0xef4444);
         targetRim.setHex(0xfca5a5);

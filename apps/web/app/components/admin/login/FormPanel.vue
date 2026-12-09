@@ -26,7 +26,7 @@ const showPassword = ref(false);
 const capsLockOn = ref(false);
 const activeField = ref<'email' | 'password' | null>(null);
 
-// Tính toán độ hoàn thiện của thông tin để điều khiển thanh năng lượng quang học
+// Compute credential completion score to drive the optical charge bar
 const clearanceCharge = computed(() => {
   let score = 0;
   if (formState.email.includes('@') && formState.email.includes('.')) score += 50;
@@ -38,7 +38,7 @@ const clearanceCharge = computed(() => {
   return score;
 });
 
-// Mã hash giả lập biến thiên theo độ dài ký tự nhập vào tạo cảm giác hệ thống đang đọc tín hiệu
+// Simulated entropy hex varying with input length to reflect live signal sync
 const liveEntropyHex = computed(() => {
   const seed = formState.email.length * 31 + formState.password.length * 17;
   if (seed === 0) return '0x0000_IDLE';
@@ -77,14 +77,14 @@ function handleSubmit() {
       { 'astral-console--focused': activeField !== null }
     ]"
   >
-    <!-- 1. Optical Spine Divider (Trục đo quang học ngăn cách với Cosmic Orb bên trái) -->
+    <!-- 1. Optical Spine Divider separating the form from the Cosmic Orb on the left -->
     <div
       class="pointer-events-none absolute inset-y-4 left-0 hidden w-4 flex-col items-center justify-between lg:flex"
       aria-hidden="true"
     >
       <span class="h-1.5 w-1.5 rotate-45 border border-sky-400/80 bg-sky-300/30" />
       <div class="relative h-full w-px bg-linear-to-b from-transparent via-sky-400/40 to-transparent">
-        <!-- Con trỏ trượt theo field đang focus -->
+        <!-- Sliding indicator tracking the focused input field -->
         <span
           class="absolute -left-[3px] h-8 w-[7px] rounded-full bg-sky-400 shadow-[0_0_12px_#38bdf8] transition-all duration-500 ease-out"
           :style="{
@@ -145,7 +145,7 @@ function handleSubmit() {
 
     <!-- 4. Centerpiece Editorial & Unified Vault Form -->
     <main class="relative z-10 my-6 space-y-6">
-      <!-- Editorial Header với số thứ tự kiến trúc -->
+      <!-- Editorial header with architectural sector label -->
       <div class="space-y-2">
         <div class="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.22em] text-(--ink-muted)">
           <span>SECTOR 01 // ARCHITECT ACCESS</span>
@@ -203,7 +203,7 @@ function handleSubmit() {
       <!-- Unified Dual-Chamber Form -->
       <UForm :schema="LoginBodySchema" :state="formState" class="space-y-5" @submit="handleSubmit">
         <div class="vault-chamber relative rounded-2xl border border-white/40 bg-white/25 p-1.5 shadow-[0_8px_32px_rgba(14,116,144,0.08)] backdrop-blur-xl dark:border-sky-300/20 dark:bg-slate-950/35">
-          <!-- Thanh tiến trình nạp năng lượng chạy dọc mép trên của khung nhập liệu -->
+          <!-- Optical charge progress bar along the top edge of the input vault -->
           <div class="mx-3 mt-1 h-[2px] overflow-hidden rounded-full bg-white/25 dark:bg-white/10">
             <div
               class="h-full bg-linear-to-r from-sky-400 via-cyan-300 to-indigo-400 transition-all duration-500 ease-out"
@@ -238,7 +238,7 @@ function handleSubmit() {
             </UFormField>
           </div>
 
-          <!-- Optical Divider giữa 2 buồng -->
+          <!-- Optical divider between chambers -->
           <div class="mx-3.5 h-px bg-linear-to-r from-transparent via-white/50 to-transparent dark:via-sky-300/20" />
 
           <!-- Chamber 02: Password -->
@@ -344,7 +344,7 @@ function handleSubmit() {
   transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Hiệu ứng khi có lỗi: viền hổ phách + rung nhẹ */
+/* Error state: rose glow + micro-shake */
 .astral-console--error {
   box-shadow: inset 0 0 40px rgba(244, 63, 94, 0.14);
   animation: micro-shake 0.38s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
@@ -354,7 +354,7 @@ function handleSubmit() {
   box-shadow: inset 0 0 50px rgba(34, 211, 238, 0.2);
 }
 
-/* Lưới tọa độ siêu mảnh tạo chiều sâu không gian */
+/* Ultra-thin coordinate grid for spatial depth */
 .astral-grid-bg {
   background-image:
     linear-gradient(to right, rgba(56, 189, 248, 0.08) 1px, transparent 1px),
@@ -363,7 +363,7 @@ function handleSubmit() {
   mask-image: radial-gradient(ellipse at 70% 50%, black 20%, transparent 78%);
 }
 
-/* Brand Emblem dạng thẻ định danh */
+/* Identity pill badge for the brand emblem */
 .astral-emblem {
   padding: 4px 10px;
   border-radius: 9999px;
@@ -372,7 +372,7 @@ function handleSubmit() {
   box-shadow: 0 0 16px rgba(56, 189, 248, 0.15);
 }
 
-/* Tia laser quét dọc khi đang xác thực */
+/* Vertical laser scanline during authentication */
 .astral-scanline {
   background: linear-gradient(
     to bottom,
@@ -399,7 +399,7 @@ function handleSubmit() {
   40%, 60% { transform: translateX(3px); }
 }
 
-/* Tinh chỉnh input không viền nằm gọn trong Unified Vault */
+/* Borderless input styling inside the Unified Vault */
 :deep(.astral-field input) {
   padding-left: 0 !important;
   background: transparent !important;

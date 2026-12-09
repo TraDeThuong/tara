@@ -39,7 +39,7 @@ const activeId = ref<string | null>(null);
 const hoveredId = ref<string | null>(null);
 const isMobileMenuOpen = ref(false);
 
-// Refs cho GSAP
+// GSAP element refs
 const navContainerRef = ref<HTMLElement | null>(null);
 const linkRefs = ref<Record<string, HTMLElement>>({});
 const laserPillRef = ref<HTMLElement | null>(null);
@@ -50,16 +50,16 @@ const mobileDrawerRef = ref<HTMLElement | null>(null);
 let observer: IntersectionObserver | null = null;
 let gsapCtx: gsap.Context | null = null;
 
-// Lưu ref của từng link item
+// Store ref for each link item
 function setLinkRef(el: unknown, id: string) {
   if (el) {
-    // NuxtLink render ra component instance, lấy $el
+    // NuxtLink renders a component instance; grab its underlying $el
     const domEl = (el as ComponentPublicInstance)?.$el || (el as HTMLElement);
     if (domEl) linkRefs.value[id] = domEl;
   }
 }
 
-// 1. Hiệu ứng Laser Pill trượt đến mục đang active hoặc hover
+// 1. Laser Pill slides to the active or hovered item
 function moveLaserTo(targetId: string | null) {
   const pill = laserPillRef.value;
   if (!pill) return;
@@ -85,12 +85,12 @@ function moveLaserTo(targetId: string | null) {
   });
 }
 
-// Theo dõi sự thay đổi của activeId và hoveredId để điều khiển thanh Laser
+// Track activeId and hoveredId changes to drive the Laser Pill
 watch([activeId, hoveredId], ([newActive, newHover]) => {
   moveLaserTo(newHover || newActive);
 });
 
-// 2. Hiệu ứng giải mã chữ (Cyber Scramble) khi hover link
+// 2. Cyber Scramble text effect on link hover
 const scrambleChars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/_#';
 function handleLinkHover(id: string, originalLabel: string, event: MouseEvent) {
   hoveredId.value = id;
@@ -116,7 +116,7 @@ function handleLinkHover(id: string, originalLabel: string, event: MouseEvent) {
   }, 22);
 }
 
-// 3. Hiệu ứng từ tính (Magnetic) cho Brand Logo
+// 3. Magnetic effect for the Brand Logo
 // Reusable quickTo setters (each call restarts from the current value) instead of a new tween per mousemove.
 type QuickSetter = (value: number) => void;
 let brandXTo: QuickSetter | null = null;
@@ -170,7 +170,7 @@ function handleBrandMouseLeave() {
   }
 }
 
-// 4. Toggle Mobile Drawer với GSAP Stagger
+// 4. Toggle Mobile Drawer with GSAP Stagger
 watch(isMobileMenuOpen, async (open) => {
   await nextTick();
   if (!mobileDrawerRef.value) return;
@@ -235,7 +235,7 @@ onMounted(() => {
   nextTick(observeSections);
 
   gsapCtx = gsap.context(() => {
-    // Entrance animation: Các thành phần bật sáng như đèn trần khởi động
+    // Entrance animation: elements ignite like an overhead luminaire booting up
     gsap.from('.lamp-stagger', {
       y: -14,
       opacity: 0,
@@ -245,7 +245,7 @@ onMounted(() => {
       clearProps: 'transform',
     });
 
-    // Nhịp thở năng lượng cho 4 chân vi xử lý
+    // Ambient energy pulse for the 4 processor pins
     gsap.to('.cpu-pin', {
       opacity: 0.25,
       scale: 0.7,
@@ -275,7 +275,7 @@ onBeforeUnmount(() => {
 <template>
   <UiLampBar housing-class="mx-auto w-full max-w-6xl">
     <div class="relative flex w-full items-center justify-between">
-      <!-- Brand: Processor-Core Emblem với hiệu ứng từ tính -->
+      <!-- Brand: Magnetic Processor-Core Emblem -->
       <div
         ref="brandRef"
         class="lamp-stagger relative z-10"
@@ -290,16 +290,16 @@ onBeforeUnmount(() => {
             class="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-(--glass-border-accent) bg-(--glass-bg-strong) shadow-[inset_0_0_12px_var(--accent-glow),0_0_15px_-5px_var(--accent-primary)] transition-colors duration-300 group-hover/brand:border-(--accent-primary)"
             aria-hidden="true"
           >
-            <!-- Vòng quét radar siêu mảnh bên trong chip -->
+            <!-- Ultra-thin radar sweep ring inside the chip -->
             <span
               class="absolute inset-1 rounded-lg border border-dashed border-(--accent-primary)/25 animate-[spin_10s_linear_infinite]"
             />
-            <!-- Lõi kim cương -->
+            <!-- Diamond core -->
             <span
               ref="coreDiamondRef"
               class="h-2.5 w-2.5 rotate-45 rounded-[2px] bg-gradient-to-br from-(--accent-primary) to-(--accent-secondary) shadow-[0_0_10px_var(--accent-primary)]"
             />
-            <!-- 4 chân mạch (Pins) -->
+            <!-- 4 circuit pins -->
             <span class="cpu-pin absolute top-1.5 left-1.5 h-0.5 w-0.5 rounded-full bg-(--accent-primary)" />
             <span class="cpu-pin absolute top-1.5 right-1.5 h-0.5 w-0.5 rounded-full bg-(--accent-primary)" />
             <span class="cpu-pin absolute bottom-1.5 left-1.5 h-0.5 w-0.5 rounded-full bg-(--accent-primary)" />
@@ -321,20 +321,20 @@ onBeforeUnmount(() => {
         </NuxtLink>
       </div>
 
-      <!-- Desktop Navigation với Sliding Laser Pill -->
+      <!-- Desktop Navigation with Sliding Laser Pill -->
       <nav
         ref="navContainerRef"
         aria-label="Primary navigation"
         class="lamp-stagger relative z-10 hidden items-center gap-1 rounded-xl border border-(--glass-border)/60 bg-(--surface-subtle)/60 p-1 backdrop-blur-md md:flex"
         @mouseleave="hoveredId = null"
       >
-        <!-- Thanh Laser trượt vật lý (Controlled by GSAP) -->
+        <!-- Physical sliding Laser Pill (Controlled by GSAP) -->
         <div
           ref="laserPillRef"
           aria-hidden="true"
           class="pointer-events-none absolute top-1 bottom-1 left-0 rounded-lg border border-(--glass-border-accent) bg-(--accent-primary)/12 opacity-0 shadow-[inset_0_0_16px_-2px_var(--accent-glow)]"
         >
-          <!-- Tia laser sáng rực ở cạnh dưới của Pill -->
+          <!-- Glowing laser beam along the bottom edge of the Pill -->
           <span
             class="absolute -bottom-px left-1/2 h-[2px] w-3/5 -translate-x-1/2 rounded-full bg-(--accent-primary) shadow-[0_0_12px_2px_var(--accent-primary)]"
           />
@@ -372,7 +372,7 @@ onBeforeUnmount(() => {
           Admin
         </UiCrystalButton>
 
-        <!-- Nút mở menu trên Mobile -->
+        <!-- Mobile menu toggle button -->
         <button
           type="button"
           :aria-expanded="isMobileMenuOpen"

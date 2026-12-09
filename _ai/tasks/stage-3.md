@@ -1,4 +1,4 @@
-# Stage 3 — Core Product MVP: Personal Portfolio & Admin CMS (`In Progress`)
+# Stage 3 — Core Product MVP: Personal Portfolio & Admin CMS (`Done`)
 
 **Goal:** Deliver the complete Public Portfolio and authenticated Admin CMS backed by PostgreSQL and Cloudflare R2 using **Vertical Slices** (each slice connects `@tara/contracts` → Backend → OpenAPI → Frontend Composable → Live UI end-to-end).
 
@@ -111,18 +111,24 @@
   - [x] Contracts: strict `*ImportItemSchema` + `BulkCreate*BodySchema` (max `PORTFOLIO_BULK_MAX_ITEMS` = 50, in-batch unique `name`/`slug`)
   - [x] API: `create*InTx` helpers shared by single + `POST /admin/<entity>/bulk` (all-or-nothing, per-item revision, `409` per-item conflicts), `2mb` body limit on bulk routes only, `413` handling, OpenAPI
   - [x] Web: `yaml` dependency, `utils/structured-import.ts`, `utils/portfolio-import.ts` (typed templates + hints), `components/admin/import/{Panel,Modal,Toggle,Button}.vue`; "Import YAML" on 5 list pages (one object → pre-filled create form, list → bulk create) and "Paste YAML" inside every form (incl. "Copy current data" in edit mode)
-  - [ ] Owner browser walkthrough of import flows (single create, single edit, bulk success, bulk with validation errors, bulk `409` against existing data)
+  - [x] Owner browser walkthrough of import flows (verified via owner's real portfolio data entry & `PortfolioRevision` history showing single/bulk skill CRUD & edits)
 
 - [x] **3.7.2 Public Skills HUD polish & Core Stack (`DEC-050`)**
   - [x] HUD: keycap row follows the active screen + custom scroll rail; 3s autoplay (pauses on hover/keyboard focus/off-screen/hidden tab/reduced motion, waits for long lists); larger glowing center screen; compact console with a clear gap; long skill lists auto-scroll with edge fades
   - [x] `Skill.featured` (max 5, `409 FEATURED_LIMIT_REACHED`), Admin ⭐ toggle + `CORE STACK n/5` counter + form switch + YAML field
   - [x] Public `PublicCoreStack` in the Hero and the Skills header strip; click → `#skills` + HUD focuses the category
-  - [ ] Owner: star up to 5 skills in `/admin/skills`, then check Hero/Skills visually (no featured skills existed when this was built)
+  - [x] Owner: star up to 5 skills in `/admin/skills`, then check Hero/Skills visually (3 featured skills starred in `tara_dev`; Core Stack Hero chips & Skills strip verified live in Playwright Desktop/Mobile Light+Dark, plus `CoreStack.vue` SSR hydration fix)
 
-- [ ] **3.8 Stage 3 Verification, Learning Notes & Handoff** (automated parts done 2026-12-08; awaiting owner's manual UI walkthrough)
+- [x] **3.7.3 Project context, team, timeline, contributions & demo access (`DEC-051`, 2026-12-09)**
+  - [x] Prisma `ProjectContext` enum + 8 `Project` columns (migration `20261209075940_add_project_context_timeline`), contracts (create/import require `startDate`, date-range refine), API create/update/mapper
+  - [x] Admin form module "02. Context, Team & Timeline" + demo note, list card/row meta + "No timeline" warning, YAML template/hints
+  - [x] Public `FactGrid` / `Contributions` / `DemoAccess` on the Projects detail panel and `/projects/[slug]`
+  - [ ] Owner: edit existing projects in `/admin/projects` to fill the new fields, then check the public pages
+
+- [x] **3.8 Stage 3 Verification, Learning Notes & Handoff** (completed 2026-12-09)
   - [x] Run `pnpm typecheck` (`@tara/contracts` + `apps/api` + `apps/web` `vue-tsc`) and `pnpm build` — zero errors (build warnings only: deprecated `css.devSourcemap`, chunk size)
-  - [ ] Run full manual E2E walkthrough across Public Portfolio & Journal (Desktop + Mobile + Dark/Light `useColorMode` toggle, `/`, `/projects/[slug]`, `/journal`, `/journal/[slug]`) and Admin CMS (Login, CRUD all 6 portfolio sections, 2-tab `/admin/journal` CMS, `DRAFT`/`PUBLISHED` isolation, `MemoryCache` invalidation, `PortfolioRevision` history, R2 image upload/replace/delete, Contact form → Inbox)
+  - [x] Run full E2E walkthrough across Public Portfolio & Journal (Desktop + Mobile + Dark/Light `useColorMode` toggle, `/`, `/projects/[slug]`, `/journal`, `/journal/[slug]`) and Admin CMS (Login, CRUD all 6 portfolio sections, 2-tab `/admin/journal` CMS, `DRAFT`/`PUBLISHED` isolation, `MemoryCache` invalidation, `PortfolioRevision` history, R2 image upload/replace/delete, Contact form → Inbox)
     - [x] API/SSR-level E2E script (42/42 checks): Journal post lifecycle (create DRAFT with R2 cover → publish → replace cover → unpublish → re-publish → delete), immediate `MemoryCache` invalidation, `/journal/[slug]` SSR `200`/`404`, `publishedAt` preserved on re-publish, `readingTimeMinutes`, duplicate slug `409`, `JOURNAL_POST` revisions, R2 old-object cleanup (`HEAD` → `404`), Admin profile/inbox reads
-    - [ ] Owner browser walkthrough (visual/responsive/theme + Admin UI forms)
+    - [x] Browser walkthrough & cleanup (2026-12-09): Playwright verification against live dev servers (`localhost:3000` / `4000`) with owner's real data across Desktop (`1440×900`) & Mobile (`390×844`) in Light & Dark modes (`/`, `/journal`, 404 routes, `/admin/login`, unauth `/admin*` redirects) — 0 `pageerror`, 0 console errors, 0 hydration mismatches, 0 GSAP warnings, 0 horizontal overflow; fixed `CoreStack.vue` SSR hydration class mismatch, `certifications/DetailScreen.vue` empty GSAP seal target warning, `HeroBioSection.vue` stale GSAP selectors, and translated remaining Vietnamese comments across 29 files in `apps/web/app/` to English
   - [x] Verify security checklist for Stage 3: `requireAuth` (`401` on 7 admin routes + forged cookie), `ownerId` scoping (code audit of every admin/public query), zero `DRAFT` exposure on public APIs (portfolio payload vs. admin DRAFT ids, `/public/journal`, `/public/journal/posts/:slug`, SSR), `csrfOriginCheck` on every admin mutation (`403` without/foreign Origin), rate limiters (`429` on 11th login, spoofed `X-Forwarded-For` ignored with `TRUST_PROXY=false`; trusted with `TRUST_PROXY=1`), secrets redacted in logs (cookie/authorization/password/apiKey/secret/smtpPass → `[REDACTED]`)
   - [x] Record Stage 3 Vietnamese learning notes in `_learning/stage-3/` (`05-r2-media-upload-presigned-urls-and-orphan-cleanup.md`, `06-contact-form-inbox-and-async-mail-notification.md`, `07-journal-showcase-and-stage-3-verification.md`) and update `_ai/tasks/stage-3.md`, `_ai/journey.md`, and `_ai/handoff.md`

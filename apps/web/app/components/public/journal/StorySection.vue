@@ -19,7 +19,7 @@ const wordCount = computed(() => {
   return plain.split(/\s+/).length;
 });
 
-// Cập nhật tọa độ ánh sáng theo chuột cho từng Tech Card
+// Update mouse-tracking spotlight coordinates per Tech Card
 const handleCardMouseMove = (event: MouseEvent) => {
   const card = event.currentTarget as HTMLElement | null;
   if (!card) return;
@@ -31,7 +31,7 @@ const handleCardMouseMove = (event: MouseEvent) => {
 useGsap(storyRef, ({ gsap, reducedMotion }) => {
   if (reducedMotion) return;
 
-  // 1. Stagger entrance cho toàn bộ section
+  // 1. Stagger entrance for the whole section
   gsap.from('[data-journal-intro]', {
     y: 20,
     opacity: 0,
@@ -41,7 +41,7 @@ useGsap(storyRef, ({ gsap, reducedMotion }) => {
     clearProps: 'transform,opacity',
   });
 
-  // 2. Stagger riêng cho các Operating Principle cards
+  // 2. Separate stagger for Operating Principle cards
   gsap.from('[data-principle-card]', {
     x: 16,
     opacity: 0,
@@ -52,7 +52,7 @@ useGsap(storyRef, ({ gsap, reducedMotion }) => {
     clearProps: 'transform,opacity',
   });
 
-  // 3. GSAP Text Scramble khi hover vào tiêu đề H1
+  // 3. GSAP Text Scramble on H1 headline hover
   const headlineEl = headlineScrambleRef.value;
   if (!headlineEl) return;
 
@@ -141,7 +141,7 @@ useGsap(storyRef, ({ gsap, reducedMotion }) => {
           </div>
         </div>
 
-        <!-- Headline với GSAP Scramble Hover (Grid overlap chống nhảy layout) -->
+        <!-- Headline with GSAP Scramble Hover (Grid overlap prevents layout shift) -->
         <div data-journal-intro class="space-y-2">
           <div class="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.2em] text-(--ink-muted)">
             <span>&gt;_ SIGNAL_HEADLINE</span>
@@ -157,11 +157,11 @@ useGsap(storyRef, ({ gsap, reducedMotion }) => {
             :aria-label="profile.headline"
             class="group relative grid cursor-default font-display text-3xl font-extrabold tracking-tight text-balance text-(--ink-primary) sm:text-5xl lg:leading-[1.12]"
           >
-            <!-- Lớp giữ khung kích thước cố định -->
+            <!-- Fixed-size placeholder layer -->
             <span aria-hidden="true" class="invisible col-start-1 row-start-1 select-none">
               {{ profile.headline }}
             </span>
-            <!-- Lớp hiển thị hiệu ứng GSAP Scramble -->
+            <!-- GSAP Scramble display layer -->
             <span
               ref="headlineScrambleRef"
               aria-hidden="true"
@@ -186,13 +186,13 @@ useGsap(storyRef, ({ gsap, reducedMotion }) => {
         <!-- LEFT CARD: High-Tech Narrative Dossier -->
         <div data-journal-intro class="lg:col-span-7">
           <UiGlassCard variant="crystal" padding="lg" class="group relative overflow-hidden">
-            <!-- 4 góc ngắm HUD -->
+            <!-- 4 HUD targeting corner brackets -->
             <span aria-hidden="true" class="pointer-events-none absolute top-0 left-0 h-3.5 w-3.5 border-t-2 border-l-2 border-(--accent-primary) opacity-75" />
             <span aria-hidden="true" class="pointer-events-none absolute top-0 right-0 h-3.5 w-3.5 border-t-2 border-r-2 border-(--accent-primary) opacity-75" />
             <span aria-hidden="true" class="pointer-events-none absolute bottom-0 left-0 h-3.5 w-3.5 border-b-2 border-l-2 border-(--accent-primary) opacity-75" />
             <span aria-hidden="true" class="pointer-events-none absolute bottom-0 right-0 h-3.5 w-3.5 border-b-2 border-r-2 border-(--accent-primary) opacity-75" />
 
-            <!-- Nền lưới kỹ thuật siêu mờ -->
+            <!-- Subtle technical grid backdrop -->
             <div
               aria-hidden="true"
               class="pointer-events-none absolute inset-0 opacity-20 [background-image:linear-gradient(to_right,var(--glass-border)_1px,transparent_1px),linear-gradient(to_bottom,var(--glass-border)_1px,transparent_1px)] [background-size:32px_32px]"
@@ -263,13 +263,13 @@ useGsap(storyRef, ({ gsap, reducedMotion }) => {
                 style="background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--accent-primary) 14%, transparent), transparent 75%);"
               />
 
-              <!-- Hiệu ứng tia quét laser ngang khi hover -->
+              <!-- Horizontal laser scanline on hover -->
               <div
                 aria-hidden="true"
                 class="pointer-events-none absolute inset-x-0 top-0 h-[1px] -translate-x-full bg-gradient-to-r from-transparent via-(--accent-primary) to-transparent opacity-80 transition-transform duration-700 ease-out group-hover:translate-x-full"
               />
 
-              <!-- Góc ngắm HUD nhỏ phát sáng khi hover -->
+              <!-- Small HUD corner brackets glowing on hover -->
               <span
                 aria-hidden="true"
                 class="pointer-events-none absolute top-2 right-2 h-2 w-2 border-t border-r border-(--accent-primary) opacity-30 transition-all duration-300 group-hover:h-3 group-hover:w-3 group-hover:opacity-100"
@@ -280,7 +280,7 @@ useGsap(storyRef, ({ gsap, reducedMotion }) => {
               />
 
               <div class="relative space-y-2.5">
-                <!-- Header Telemetry của từng Principle Card -->
+                <!-- Telemetry Header for each Principle Card -->
                 <div class="flex items-center justify-between gap-2">
                   <div class="inline-flex items-center gap-2">
                     <span class="rounded border border-(--glass-border-accent) bg-(--glass-bg) px-2 py-0.5 font-mono text-[11px] font-semibold tracking-[0.14em] text-(--accent-primary)">
@@ -291,7 +291,7 @@ useGsap(storyRef, ({ gsap, reducedMotion }) => {
                     </span>
                   </div>
 
-                  <!-- 3 vạch tín hiệu công nghệ -->
+                  <!-- 3 technical signal bars -->
                   <div aria-hidden="true" class="flex items-end gap-0.5">
                     <span class="h-1.5 w-0.5 rounded-full bg-(--accent-primary)/50 transition-colors group-hover:bg-(--accent-primary)" />
                     <span class="h-2.5 w-0.5 rounded-full bg-(--accent-primary)/70 transition-colors group-hover:bg-(--accent-primary)" />

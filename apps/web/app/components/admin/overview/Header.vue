@@ -191,12 +191,12 @@ const initHologramCore = () => {
     const isDark = document.documentElement.classList.contains('dark')
     const isMobile = w < 640
 
-    // Đẩy tâm cầu sát về rìa phải trên desktop, tràn nhẹ qua mép phải để tạo cảm giác không gian vô tận
+    // Push orb center toward the right edge on desktop, bleeding slightly past the edge for infinite spatial feel
     const cx = isMobile ? w * 0.82 : w * 0.78
     const cy = h * 0.5
     const baseRadius = isMobile ? Math.min(w, h) * 0.42 : Math.min(w * 0.34, h * 0.58)
 
-    // 1. Quầng sáng nền bao quanh khối cầu ở rìa phải
+    // 1. Ambient background glow surrounding the right-edge orb
     const ambientGlow = c.createRadialGradient(cx, cy, baseRadius * 0.1, cx, cy, baseRadius * 1.65)
     ambientGlow.addColorStop(0, isDark ? 'rgba(56, 189, 248, 0.22)' : 'rgba(14, 165, 233, 0.14)')
     ambientGlow.addColorStop(0.5, isDark ? 'rgba(99, 102, 241, 0.1)' : 'rgba(99, 102, 241, 0.05)')
@@ -206,7 +206,7 @@ const initHologramCore = () => {
     c.arc(cx, cy, baseRadius * 1.65, 0, Math.PI * 2)
     c.fill()
 
-    // 2. Sóng xung radar lan tỏa định kỳ từ tâm
+    // 2. Periodic radar pulse waves radiating from the center
     const waveProgress = (time * 0.38) % 1
     const waveRadius = baseRadius * (0.25 + waveProgress * 1.25)
     const waveAlpha = (1 - waveProgress) * (isDark ? 0.35 : 0.22)
@@ -216,7 +216,7 @@ const initHologramCore = () => {
     c.arc(cx, cy, waveRadius, 0, Math.PI * 2)
     c.stroke()
 
-    // 3. Các vòng quỹ đạo 3D Gyroscope lớn ôm sát rìa phải
+    // 3. Large 3D gyroscope orbital rings hugging the right edge
     const rings = [
       {
         r: baseRadius * 1.12,
@@ -264,7 +264,7 @@ const initHologramCore = () => {
       c.restore()
     })
 
-    // 4. Hạt năng lượng chạy dọc quỹ đạo
+    // 4. Energy nodes orbiting along the rings
     orbitNodes.forEach((node) => {
       node.angle += node.speed * (pointer.hovering ? 1.55 : 1)
       const ring = rings[node.ring]
@@ -285,7 +285,7 @@ const initHologramCore = () => {
       c.fill()
     })
 
-    // 5. Lõi phát sáng trung tâm (Singularity Core)
+    // 5. Central glowing singularity core
     const pulse = 1 + Math.sin(time * 2.8) * 0.09
     const coreR = baseRadius * 0.25 * pulse
     const coreGrad = c.createRadialGradient(cx, cy, 0, cx, cy, coreR * 2.5)
@@ -340,7 +340,7 @@ onMounted(() => {
         '-=0.6'
       )
 
-    // Animation chạy số độ trễ (12ms)
+    // Latency counter animation (12ms)
     if (latencyRef.value) {
       const counter = { val: 48 }
       gsap.to(counter, {
@@ -355,7 +355,7 @@ onMounted(() => {
       })
     }
 
-    // Luồng sáng quét qua nút CTA chính mỗi 4.5s (chỉ khi dùng CTA mặc định, không bị slot thay thế)
+    // Shimmer sweep across primary CTA button every 4.5s (only when default CTA is mounted, not overridden via slot)
     if (stageRef.value?.querySelector('.wow-cta-shimmer')) gsap.to('.wow-cta-shimmer', {
       xPercent: 260,
       duration: 1.15,
@@ -380,7 +380,7 @@ onUnmounted(() => {
     @mouseleave="handleMouseLeave"
     class="wow-banner-stage group relative"
   >
-    <!-- Hào quang nền tỏa xung quanh -->
+    <!-- Ambient background aura -->
     <div
       aria-hidden="true"
       class="wow-ambient-aura pointer-events-none absolute -inset-2.5 -z-10 rounded-[26px] opacity-80 blur-2xl transition-opacity duration-500 group-hover:opacity-100"
@@ -393,25 +393,25 @@ onUnmounted(() => {
         class="wow-crystal-shell relative overflow-hidden !rounded-[22px]"
       >
         <!-- ================================================================
-             1. LỚP NỀN KIẾN TRÚC & HIỆU ỨNG QUANG HỌC
+             1. ARCHITECTURAL BACKDROP & OPTICAL EFFECTS
              ================================================================ -->
-        <!-- Lưới tọa độ kỹ thuật mờ -->
+        <!-- Subtle technical coordinate grid -->
         <div aria-hidden="true" class="wow-grid-pattern pointer-events-none absolute inset-0 opacity-45" />
 
-        <!-- Lăng kính hội tụ ở mép trên -->
+        <!-- Top-edge converging prism notch -->
         <div
           ref="prismNotchRef"
           aria-hidden="true"
           class="wow-prism-notch pointer-events-none absolute top-0 left-1/2 h-[2px] w-[66%] -translate-x-1/2"
         />
 
-        <!-- Quầng sáng đổ từ đỉnh -->
+        <!-- Top-down floodlight glow -->
         <div
           aria-hidden="true"
           class="wow-top-flood pointer-events-none absolute inset-x-0 top-0 h-40"
         />
 
-        <!-- Spotlight theo con trỏ chuột -->
+        <!-- Cursor-tracking spotlight -->
         <div
           aria-hidden="true"
           class="pointer-events-none absolute -inset-px opacity-0 transition-opacity duration-300 group-hover:opacity-100"
@@ -425,7 +425,7 @@ onUnmounted(() => {
         />
 
         <!-- ================================================================
-             2. 3D GYROSCOPE TRÀN SÁT RÌA PHẢI (EDGE-BLEED LAYER)
+             2. 3D GYROSCOPE RIGHT EDGE-BLEED LAYER
              ================================================================ -->
         <div
           aria-hidden="true"
@@ -435,13 +435,13 @@ onUnmounted(() => {
         </div>
 
         <!-- ================================================================
-             3. NỘI DUNG CHÍNH (GỌN GÀNG, CHẶT CHẼ, ÍT KHOẢNG TRẮNG)
+             3. MAIN CONTENT (COMPACT, TIGHT, MINIMAL WHITESPACE)
              ================================================================ -->
         <div
           class="relative z-10 flex flex-col justify-between lg:max-w-[66%]"
           :class="props.compact ? 'p-4 sm:px-5 sm:py-4' : 'p-5 sm:p-6 lg:p-7'"
         >
-          <!-- Hàng 1: Badges trạng thái -->
+          <!-- Row 1: Status badges -->
           <div v-if="!props.compact" class="wow-stagger flex flex-wrap items-center gap-2.5">
             <UiStatusBadge :label="props.statusLabel" tone="success" pulse />
 
@@ -453,7 +453,7 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Hàng 2: Tiêu đề & Mô tả cô đọng -->
+          <!-- Row 2: Compact title & description -->
           <div class="wow-stagger space-y-1" :class="props.compact ? '' : 'mt-3.5 space-y-1.5'">
             <h1
               class="wow-hero-heading font-display leading-[1.12] font-extrabold tracking-tight"
@@ -471,13 +471,13 @@ onUnmounted(() => {
             </p>
           </div>
 
-          <!-- Hàng 3: Cụm nút CTA + Telemetry Strip tích hợp (slot `actions` để trang khác thay thế) -->
+          <!-- Row 3: CTA buttons + inline Telemetry Strip (`actions` slot allows page-level override) -->
           <div
             class="wow-stagger flex flex-wrap items-center gap-3"
             :class="props.compact ? 'mt-3' : 'mt-4'"
           >
             <slot name="actions">
-            <!-- Nút chính hút từ tính + tia sáng quét -->
+            <!-- Magnetic primary CTA button + shimmer beam -->
             <div
               ref="magneticBtnRef"
               @mousemove="handleMagneticMove"
@@ -493,7 +493,7 @@ onUnmounted(() => {
                 icon="i-lucide-sparkles"
                 class="wow-cta-primary group/cta relative overflow-hidden !rounded-xl !px-4.5 !py-2.5 text-sm font-semibold"
               >
-                <!-- Tia sáng quét tự động -->
+                <!-- Periodic shimmer sweep -->
                 <span
                   aria-hidden="true"
                   class="wow-cta-shimmer pointer-events-none absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/35 to-transparent"
@@ -506,7 +506,7 @@ onUnmounted(() => {
               </UButton>
             </div>
 
-            <!-- Nút phụ Revisions -->
+            <!-- Secondary Revisions button -->
             <UButton
               to="/admin/revisions"
               size="md"
@@ -523,10 +523,10 @@ onUnmounted(() => {
               </span>
             </UButton>
 
-            <!-- Divider dọc nhỏ -->
+            <!-- Subtle vertical divider -->
             <div class="hidden h-6 w-[1px] bg-(--glass-border) sm:block" />
 
-            <!-- Thanh Telemetry nhỏ gọn thay thế box thừa bên phải -->
+            <!-- Compact Telemetry Strip replacing extra right-side box -->
             <div
               class="inline-flex items-center gap-3 rounded-xl border border-(--glass-border)/80 bg-(--glass-bg)/60 px-3 py-1.5 font-mono text-[10.5px] backdrop-blur-md"
             >
@@ -546,7 +546,7 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- Đường chân trời kiến trúc sát đáy -->
+        <!-- Bottom architectural horizon line -->
         <div
           aria-hidden="true"
           class="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] bg-gradient-to-r from-transparent via-(--accent-primary)/50 to-transparent"
@@ -557,13 +557,13 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-/* Hòa tan rìa trái của canvas 3D vào nền card để không tạo đường cắt cứng */
+/* Fade left edge of 3D canvas into card background to avoid a hard seam */
 .wow-gyro-edge {
   -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.55) 28%, #000 58%);
   mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.55) 28%, #000 58%);
 }
 
-/* Lưới kiến trúc mờ tạo chiều sâu kỹ thuật */
+/* Subtle architectural grid for technical depth */
 .wow-grid-pattern {
   background-image:
     linear-gradient(to right, color-mix(in srgb, var(--ink-primary) 5%, transparent) 1px, transparent 1px),
