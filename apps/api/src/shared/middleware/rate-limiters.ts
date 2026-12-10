@@ -46,3 +46,9 @@ export const publicContactLimiter = createRateLimiter({
   limit: 5,
   message: 'Too many contact messages submitted. Please try again later.',
 });
+
+export const careerAiLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  message: 'Too many AI Career Assistant requests. Please try again later.',
+});

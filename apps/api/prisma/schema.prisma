@@ -119,6 +119,7 @@ model User {
   jobDescriptions       JobDescription[]
   compatibilityAnalyses CompatibilityAnalysis[]
   tailoredCvVersions    TailoredCvVersion[]
+  profileAiDigest       ProfileAiDigest?
 }
 
 model Session {
@@ -488,4 +489,25 @@ model TailoredCvVersion {
   @@unique([jobDescriptionId, versionNumber])
   @@unique([ownerId, idempotencyKey])
   @@index([ownerId, jobDescriptionId, createdAt])
+}
+
+model ProfileAiDigest {
+  id                  String   @id @default(uuid()) @db.Uuid
+  ownerId             String   @unique @db.Uuid
+  profileSnapshotHash String
+  digestSchemaVersion String
+  promptVersion       String
+  digestJson          Json     @db.JsonB
+  compactPromptText   String   @db.Text
+  estimatedTokens     Int
+  provider            String
+  model               String
+  inputTokens         Int
+  outputTokens        Int
+  latencyMs           Int
+  estimatedCostUsd    Decimal? @db.Decimal(10, 6)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 }

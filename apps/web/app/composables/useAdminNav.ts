@@ -61,6 +61,13 @@ export function useAdminCategories(): CategoryNavItem[] {
       description: 'Verified credentials',
     },
     {
+      label: 'Career AI',
+      to: '/admin/career-ai',
+      icon: 'i-lucide-sparkles',
+      code: 'AI',
+      description: 'JD match & tailored CVs',
+    },
+    {
       label: 'Audit Revisions',
       to: '/admin/revisions',
       icon: 'i-lucide-history',
@@ -136,6 +143,12 @@ export function useAdminNav() {
       count: unreadCount.value,
       mobile: true,
       icon: 'M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11Z',
+    },
+    {
+      label: 'Career AI',
+      to: '/admin/career-ai',
+      active: route.path.startsWith('/admin/career-ai'),
+      icon: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z',
     },
   ]);
 }

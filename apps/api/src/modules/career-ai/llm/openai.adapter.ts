@@ -1,0 +1,226 @@
+import OpenAI from 'openai';
+import type { ChatCompletionMessageParam } from 'openai/resources/chat/completions';
+import { z } from 'zod';
+import { env, isOpenAiConfigured } from '../../../shared/config/env.js';
+import { AppError } from '../../../shared/errors/app-error.js';
+import { logger } from '../../../shared/logging/logger.js';
+import type {
+  LlmProvider,
+  LlmStructuredRequest,
+  LlmStructuredResult,
+} from './llm-provider.interface.js';
+import {
+  buildUsageTelemetry,
+  parseAndValidateJson,
+  toStrictJsonSchema,
+  type ModelPricingPerMillion,
+} from './llm-utils.js';
+
+const OPENAI_PRICING_USD: Record<string, ModelPricingPerMillion> = {
+  'gpt-6-luna': { inputUsd: 0.1, outputUsd: 0.5 },
+  'gpt-6.1-terra': { inputUsd: 1.0, outputUsd: 5.0 },
+  'gpt-6.2-sol': { inputUsd: 2.0, outputUsd: 10.0 },
+  'gpt-6.2-astra': { inputUsd: 8.0, outputUsd: 40.0 },
+  'gpt-4o-mini': { inputUsd: 0.15, outputUsd: 0.6 },
+  'gpt-4.1-mini': { inputUsd: 0.4, outputUsd: 1.6 },
+  'gpt-4.1': { inputUsd: 2.0, outputUsd: 8.0 },
+  'gpt-4o': { inputUsd: 2.5, outputUsd: 10.0 },
+};
+
+function isAbortOrTimeoutError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  return err.name === 'AbortError' || err.name === 'APIConnectionTimeoutError';
+}
+
+export class OpenAiLlmProvider implements LlmProvider {
+  public readonly providerName = 'openai';
+  private client: OpenAI | null = null;
+
+  private getClient(): OpenAI {
+    if (!isOpenAiConfigured()) {
+      throw new AppError(
+        503,
+        'LLM_NOT_CONFIGURED',
+        'OpenAI API key is not configured on the server.',
+      );
+    }
+    if (!this.client) {
+      this.client = new OpenAI({
+        apiKey: env.OPENAI_API_KEY,
+        maxRetries: 1,
+      });
+    }
+    return this.client;
+  }
+
+  private resolveModel(tier: LlmStructuredRequest<z.ZodType>['modelTier']): string {
+    return tier === 'fast' ? env.OPENAI_MODEL_FAST : env.OPENAI_MODEL_PRIMARY;
+  }
+
+  private async executeCompletion(params: {
+    model: string;
+    schemaName: string;
+    jsonSchema: Record<string, unknown>;
+    messages: ChatCompletionMessageParam[];
+    temperature: number;
+    maxOutputTokens?: number;
+  }): Promise<{ rawContent: string; inputTokens: number; outputTokens: number }> {
+    const client = this.getClient();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), env.OPENAI_TIMEOUT_MS);
+
+    try {
+      const completion = await client.chat.completions.create(
+        {
+          model: params.model,
+          messages: params.messages,
+          temperature: params.temperature,
+          ...(params.maxOutputTokens !== undefined
+            ? { max_completion_tokens: params.maxOutputTokens }
+            : {}),
+          response_format: {
+            type: 'json_schema',
+            json_schema: {
+              name: params.schemaName,
+              strict: true,
+              schema: params.jsonSchema,
+            },
+          },
+        },
+        { signal: controller.signal },
+      );
+
+      const rawContent = completion.choices[0]?.message?.content;
+      if (!rawContent) {
+        throw new AppError(
+          502,
+          'LLM_PROVIDER_ERROR',
+          'OpenAI returned an empty completion payload.',
+        );
+      }
+
+      return {
+        rawContent,
+        inputTokens: completion.usage?.prompt_tokens ?? 0,
+        outputTokens: completion.usage?.completion_tokens ?? 0,
+      };
+    } catch (err) {
+      if (err instanceof AppError) {
+        throw err;
+      }
+      if (isAbortOrTimeoutError(err)) {
+        throw new AppError(
+          504,
+          'LLM_TIMEOUT',
+          `OpenAI request timed out after ${env.OPENAI_TIMEOUT_MS}ms.`,
+        );
+      }
+      logger.error({ err, model: params.model }, 'OpenAI completion failed');
+      throw new AppError(
+        502,
+        'LLM_PROVIDER_ERROR',
+        'Failed to generate structured response from OpenAI.',
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  public async generateStructured<TSchema extends z.ZodType>(
+    request: LlmStructuredRequest<TSchema>,
+  ): Promise<LlmStructuredResult<z.infer<TSchema>>> {
+    const model = this.resolveModel(request.modelTier);
+    const jsonSchema = toStrictJsonSchema(request.schema);
+    const temperature = request.temperature ?? 0.2;
+    const startedAt = Date.now();
+
+    const baseMessages: ChatCompletionMessageParam[] = [
+      { role: 'system', content: request.systemPrompt },
+      { role: 'user', content: request.userPrompt },
+    ];
+
+    const firstAttempt = await this.executeCompletion({
+      model,
+      schemaName: request.schemaName,
+      jsonSchema,
+      messages: baseMessages,
+      temperature,
+      maxOutputTokens: request.maxOutputTokens,
+    });
+
+    let totalInputTokens = firstAttempt.inputTokens;
+    let totalOutputTokens = firstAttempt.outputTokens;
+
+    const firstValidation = parseAndValidateJson(
+      firstAttempt.rawContent,
+      request.schema,
+    );
+    if (firstValidation.ok) {
+      return {
+        data: firstValidation.data,
+        usage: buildUsageTelemetry({
+          provider: this.providerName,
+          model,
+          promptVersion: request.promptVersion,
+          inputTokens: totalInputTokens,
+          outputTokens: totalOutputTokens,
+          startedAt,
+          pricingTable: OPENAI_PRICING_USD,
+        }),
+      };
+    }
+
+    logger.warn(
+      { model, schemaName: request.schemaName, error: firstValidation.errorSummary },
+      'OpenAI structured output failed Zod validation; running single repair retry',
+    );
+
+    const repairMessages: ChatCompletionMessageParam[] = [
+      ...baseMessages,
+      { role: 'assistant', content: firstAttempt.rawContent },
+      {
+        role: 'user',
+        content: `Your previous JSON failed schema validation: ${firstValidation.errorSummary}. Return corrected JSON matching the exact schema.`,
+      },
+    ];
+
+    const repairAttempt = await this.executeCompletion({
+      model,
+      schemaName: request.schemaName,
+      jsonSchema,
+      messages: repairMessages,
+      temperature: 0,
+      maxOutputTokens: request.maxOutputTokens,
+    });
+
+    totalInputTokens += repairAttempt.inputTokens;
+    totalOutputTokens += repairAttempt.outputTokens;
+
+    const repairValidation = parseAndValidateJson(
+      repairAttempt.rawContent,
+      request.schema,
+    );
+    if (!repairValidation.ok) {
+      throw AppError.unprocessable(
+        'LLM_SCHEMA_INVALID',
+        `LLM output did not match ${request.schemaName} after repair retry.`,
+        { validationError: repairValidation.errorSummary },
+      );
+    }
+
+    return {
+      data: repairValidation.data,
+      usage: buildUsageTelemetry({
+        provider: this.providerName,
+        model,
+        promptVersion: request.promptVersion,
+        inputTokens: totalInputTokens,
+        outputTokens: totalOutputTokens,
+        startedAt,
+        pricingTable: OPENAI_PRICING_USD,
+      }),
+    };
+  }
+}
+
+export const openAiLlmProvider = new OpenAiLlmProvider();

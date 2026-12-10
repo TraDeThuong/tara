@@ -46,6 +46,7 @@ import {
 } from '@tara/contracts';
 import { Router } from 'express';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { emitPortfolioPublishedChange } from '../../shared/events/portfolio-events.js';
 import { prisma } from '../../shared/db/prisma.js';
 import { AppError } from '../../shared/errors/app-error.js';
 import { csrfOriginCheck } from '../../shared/middleware/csrf-origin.js';
@@ -416,12 +417,19 @@ async function runPortfolioMutation<T>(
   ownerId: string,
   fn: (
     tx: Prisma.TransactionClient,
-  ) => Promise<{ result: T; removedStorageKeys?: string[] }>,
+  ) => Promise<{ result: T; removedStorageKeys?: string[]; affectsPublished?: boolean }>,
   options?: { maxWait?: number; timeout?: number },
 ): Promise<T> {
-  const { result, removedStorageKeys = [] } = await prisma.$transaction(fn, options);
+  const {
+    result,
+    removedStorageKeys = [],
+    affectsPublished = false,
+  } = await prisma.$transaction(fn, options);
   await cleanupRemovedMediaObjectsAfterCommit(removedStorageKeys);
   invalidatePublicPortfolioCache(ownerId);
+  if (affectsPublished) {
+    emitPortfolioPublishedChange(ownerId);
+  }
   return result;
 }
 
@@ -530,7 +538,7 @@ adminPortfolioRouter.put(
         afterJson: afterDto,
       });
 
-      return { result: afterDto, removedStorageKeys };
+      return { result: afterDto, removedStorageKeys, affectsPublished: true };
     });
 
     sendSuccess<ProfileDto>(res, dto);
@@ -560,7 +568,11 @@ adminPortfolioRouter.post(
 
     const dto = await runPortfolioMutation(ownerId, async (tx) => {
       await assertFeaturedSkillCapacity(tx, ownerId, body.featured ? 1 : 0);
-      return { result: await createSkillInTx(tx, ownerId, body) };
+      const created = await createSkillInTx(tx, ownerId, body);
+      return {
+        result: created,
+        affectsPublished: created.status === 'PUBLISHED',
+      };
     });
 
     sendSuccess<SkillDto>(res, dto, 201);
@@ -593,7 +605,10 @@ adminPortfolioRouter.post(
         for (const item of items) {
           result.push(await createSkillInTx(tx, ownerId, item));
         }
-        return { result };
+        return {
+          result,
+          affectsPublished: result.some((item) => item.status === 'PUBLISHED'),
+        };
       },
       BULK_TRANSACTION_OPTIONS,
     );
@@ -645,7 +660,10 @@ adminPortfolioRouter.patch(
         afterJson: afterDto,
       });
 
-      return { result: afterDto };
+      return {
+        result: afterDto,
+        affectsPublished: existing.status === 'PUBLISHED' || updated.status === 'PUBLISHED',
+      };
     });
 
     sendSuccess<SkillDto>(res, dto);
@@ -679,7 +697,10 @@ adminPortfolioRouter.delete(
         afterJson: null,
       });
 
-      return { result: undefined };
+      return {
+        result: undefined,
+        affectsPublished: existing.status === 'PUBLISHED',
+      };
     });
 
     res.status(204).send();
@@ -707,9 +728,13 @@ adminPortfolioRouter.post(
     const ownerId = req.auth!.ownerId;
     const body = req.validated!.body as CreateWorkExperienceBody;
 
-    const dto = await runPortfolioMutation(ownerId, async (tx) => ({
-      result: await createWorkExperienceInTx(tx, ownerId, body),
-    }));
+    const dto = await runPortfolioMutation(ownerId, async (tx) => {
+      const created = await createWorkExperienceInTx(tx, ownerId, body);
+      return {
+        result: created,
+        affectsPublished: created.status === 'PUBLISHED',
+      };
+    });
 
     sendSuccess<WorkExperienceDto>(res, dto, 201);
   },
@@ -730,7 +755,10 @@ adminPortfolioRouter.post(
         for (const item of items) {
           result.push(await createWorkExperienceInTx(tx, ownerId, item));
         }
-        return { result };
+        return {
+          result,
+          affectsPublished: result.some((item) => item.status === 'PUBLISHED'),
+        };
       },
       BULK_TRANSACTION_OPTIONS,
     );
@@ -797,7 +825,10 @@ adminPortfolioRouter.patch(
         afterJson: afterDto,
       });
 
-      return { result: afterDto };
+      return {
+        result: afterDto,
+        affectsPublished: existing.status === 'PUBLISHED' || updated.status === 'PUBLISHED',
+      };
     });
 
     sendSuccess<WorkExperienceDto>(res, dto);
@@ -831,7 +862,10 @@ adminPortfolioRouter.delete(
         afterJson: null,
       });
 
-      return { result: undefined };
+      return {
+        result: undefined,
+        affectsPublished: existing.status === 'PUBLISHED',
+      };
     });
 
     res.status(204).send();
@@ -883,7 +917,11 @@ adminPortfolioRouter.post(
 
     const dto = await runPortfolioMutation(ownerId, async (tx) => {
       const { dto: result, removedStorageKeys } = await createProjectInTx(tx, ownerId, body);
-      return { result, removedStorageKeys };
+      return {
+        result,
+        removedStorageKeys,
+        affectsPublished: result.status === 'PUBLISHED',
+      };
     });
 
     sendSuccess<ProjectDto>(res, dto, 201);
@@ -912,7 +950,10 @@ adminPortfolioRouter.post(
         for (const item of items) {
           result.push((await createProjectInTx(tx, ownerId, item)).dto);
         }
-        return { result };
+        return {
+          result,
+          affectsPublished: result.some((item) => item.status === 'PUBLISHED'),
+        };
       },
       BULK_TRANSACTION_OPTIONS,
     );
@@ -1035,7 +1076,11 @@ adminPortfolioRouter.patch(
         afterJson: afterDto,
       });
 
-      return { result: afterDto, removedStorageKeys };
+      return {
+        result: afterDto,
+        removedStorageKeys,
+        affectsPublished: existing.status === 'PUBLISHED' || updated.status === 'PUBLISHED',
+      };
     });
 
     sendSuccess<ProjectDto>(res, dto);
@@ -1082,7 +1127,11 @@ adminPortfolioRouter.delete(
         afterJson: null,
       });
 
-      return { result: undefined, removedStorageKeys };
+      return {
+        result: undefined,
+        removedStorageKeys,
+        affectsPublished: existing.status === 'PUBLISHED',
+      };
     });
 
     res.status(204).send();
@@ -1119,7 +1168,11 @@ adminPortfolioRouter.post(
 
     const dto = await runPortfolioMutation(ownerId, async (tx) => {
       const { dto: result, removedStorageKeys } = await createEducationInTx(tx, ownerId, body);
-      return { result, removedStorageKeys };
+      return {
+        result,
+        removedStorageKeys,
+        affectsPublished: result.status === 'PUBLISHED',
+      };
     });
 
     sendSuccess<EducationDto>(res, dto, 201);
@@ -1141,7 +1194,10 @@ adminPortfolioRouter.post(
         for (const item of items) {
           result.push((await createEducationInTx(tx, ownerId, item)).dto);
         }
-        return { result };
+        return {
+          result,
+          affectsPublished: result.some((item) => item.status === 'PUBLISHED'),
+        };
       },
       BULK_TRANSACTION_OPTIONS,
     );
@@ -1226,7 +1282,11 @@ adminPortfolioRouter.patch(
         afterJson: afterDto,
       });
 
-      return { result: afterDto, removedStorageKeys };
+      return {
+        result: afterDto,
+        removedStorageKeys,
+        affectsPublished: existing.status === 'PUBLISHED' || updated.status === 'PUBLISHED',
+      };
     });
 
     sendSuccess<EducationDto>(res, dto);
@@ -1267,7 +1327,11 @@ adminPortfolioRouter.delete(
         afterJson: null,
       });
 
-      return { result: undefined, removedStorageKeys };
+      return {
+        result: undefined,
+        removedStorageKeys,
+        affectsPublished: existing.status === 'PUBLISHED',
+      };
     });
 
     res.status(204).send();
@@ -1308,7 +1372,11 @@ adminPortfolioRouter.post(
         ownerId,
         body,
       );
-      return { result, removedStorageKeys };
+      return {
+        result,
+        removedStorageKeys,
+        affectsPublished: result.status === 'PUBLISHED',
+      };
     });
 
     sendSuccess<CertificationDto>(res, dto, 201);
@@ -1330,7 +1398,10 @@ adminPortfolioRouter.post(
         for (const item of items) {
           result.push((await createCertificationInTx(tx, ownerId, item)).dto);
         }
-        return { result };
+        return {
+          result,
+          affectsPublished: result.some((item) => item.status === 'PUBLISHED'),
+        };
       },
       BULK_TRANSACTION_OPTIONS,
     );
@@ -1413,7 +1484,11 @@ adminPortfolioRouter.patch(
         afterJson: afterDto,
       });
 
-      return { result: afterDto, removedStorageKeys };
+      return {
+        result: afterDto,
+        removedStorageKeys,
+        affectsPublished: existing.status === 'PUBLISHED' || updated.status === 'PUBLISHED',
+      };
     });
 
     sendSuccess<CertificationDto>(res, dto);
@@ -1454,7 +1529,11 @@ adminPortfolioRouter.delete(
         afterJson: null,
       });
 
-      return { result: undefined, removedStorageKeys };
+      return {
+        result: undefined,
+        removedStorageKeys,
+        affectsPublished: existing.status === 'PUBLISHED',
+      };
     });
 
     res.status(204).send();

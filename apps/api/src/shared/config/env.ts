@@ -97,6 +97,15 @@ const envSchema = z
     SMTP_USER: optionalEmail,
     SMTP_APP_PASSWORD: optionalSmtpPassword,
     CONTACT_NOTIFY_EMAIL: optionalEmail,
+    LLM_PROVIDER: z.enum(['gemini', 'openai']).default('gemini'),
+    GEMINI_API_KEY: optionalNonEmptyString,
+    GEMINI_MODEL_FAST: z.string().trim().min(1).default('gemini-3.5-flash-lite'),
+    GEMINI_MODEL_PRIMARY: z.string().trim().min(1).default('gemini-3.8-flash'),
+    GEMINI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(25_000),
+    OPENAI_API_KEY: optionalNonEmptyString,
+    OPENAI_MODEL_FAST: z.string().trim().min(1).default('gpt-6-luna'),
+    OPENAI_MODEL_PRIMARY: z.string().trim().min(1).default('gpt-6.1-terra'),
+    OPENAI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(20_000),
   })
   .superRefine((data, ctx) => {
     const providedCount = R2_ENV_KEYS.filter((key) => Boolean(data[key])).length;
@@ -150,4 +159,18 @@ export function isR2Configured(config: Readonly<AppEnv> = env): boolean {
 
 export function isMailConfigured(config: Readonly<AppEnv> = env): boolean {
   return Boolean(config.SMTP_USER && config.SMTP_APP_PASSWORD);
+}
+
+export function isGeminiConfigured(config: Readonly<AppEnv> = env): boolean {
+  return Boolean(config.GEMINI_API_KEY);
+}
+
+export function isOpenAiConfigured(config: Readonly<AppEnv> = env): boolean {
+  return Boolean(config.OPENAI_API_KEY);
+}
+
+export function isLlmConfigured(config: Readonly<AppEnv> = env): boolean {
+  return config.LLM_PROVIDER === 'gemini'
+    ? isGeminiConfigured(config)
+    : isOpenAiConfigured(config);
 }

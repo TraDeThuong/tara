@@ -34,7 +34,7 @@ This document tracks the macro stages of **TARA** from initial setup to producti
 - **Exit Criteria:** Public portfolio renders live DB content and all content is manageable via Admin UI.
 
 ## Stage 4 — AI Career Assistant (LLM Integration & Core Workflows)
-- **Status:** `Pending`
+- **Status:** `In Progress`
 - **Goal:** Integrate the primary LLM API into `apps/api` behind `LLMProvider` to power the full AI Career Assistant workflow.
 - **Scope:** `LLMProvider` abstraction (benchmarked primary provider via Evaluation Dataset, backend `.env` only), unified JD ingestion pipeline (Paste, transient PDF extraction, SSRF-safe URL fetch + User Review/Edit), JD requirement structuring, deterministic hybrid scoring + 18-section evidence-mapped compatibility report with immutable `profileSnapshotJson`, skill development roadmap, multi-version structured Tailored CV generation, form-based live editing & 2 ATS template previews, and Browser Print-to-PDF + Markdown export without mutating base Profile data (DOCX export deferred to v1.1).
 - **Learning Focus:** LLM Engineering, Prompt Design & Injection Defense, Structured Output / Zod validation, Deterministic Hybrid Scoring, Provider/Strategy Pattern, print CSS & cost/latency control.
