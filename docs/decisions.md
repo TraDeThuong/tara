@@ -342,3 +342,26 @@ Only decisions explicitly confirmed by the project owner are recorded here.
   - `DRAFT` portfolio items remain in the private Career AI snapshot (unlike published-only Insights) but are now counted in `scoringMeta.draftItemsIncluded` and surfaced as a warning.
   - API unit tests use Node's built-in `node:test` via `tsx --test` (`pnpm test`), with no new dependency; `tsconfig.build.json` excludes `*.test.ts` from `dist`.
 - **Rejected:** Excluding optional `NOT_EVIDENCED` from the score (non-monotonic, rewards missing proof); trusting LLM `NOT_APPLICABLE` for evaluative requirements; embedding hashes only in `reportJson` (not indexable for cache lookups); switching Career AI to published-only snapshots now (would invalidate every cached analysis/digest and hide private-but-real experience).
+
+## DEC-056: Grounded Tailored CV — Deterministic Fact Assembly + LLM Selection/Prose Only
+- **Date:** 2026-12-11
+- **Context:** Step `4.4` requires tailored CVs with zero fabricated employers, titles, dates, degrees, skills, or proficiency upgrades (`DEC-014`, `DEC-018`). Letting the LLM emit the full `CvContent` document and stripping invalid `sourceId`s afterwards still allows it to rewrite factual text attached to a valid ID (e.g. a different company name or upgraded proficiency under a real UUID).
+- **Decision:**
+  - The LLM returns a small internal `LlmTailoredCvDraft` (`summary`, relevance-ordered `skillIds`, per-entity `include` + `tailoredBullets`); `cv-generator.ts` `assembleCvContent` copies every factual field (header, company, role, period, location, project title/tech/url, degree, institution, certification name/issuer/date, skill name/category/proficiency) verbatim from the profile snapshot and validates the result against `CvContentSchema`.
+  - Unknown `sourceId`s are stripped; bullets containing any number that does not literally appear in the same entity's source text are dropped (deterministic anti-fabricated-metric guard), falling back to the entity's own achievements/contributions.
+  - CV facts come from the owner's **current** snapshot (not the analysis' frozen snapshot) so portfolio edits after an analysis are reflected; the selected (or latest) `CompatibilityAnalysis` report is used only as tailoring guidance.
+  - `TAILORED_CV_PROMPT_VERSION = 'v1.0.0'` is independent of `CAREER_AI_PROMPT_VERSION`.
+  - Owner edits via `PATCH /cvs/:versionId` are free-form text but may only reference `sourceId`s the version was grounded in (`400 CV_SOURCE_ID_INVALID`); `groundedSourceIds` is recomputed on save. Base Portfolio records are never mutated.
+  - Version numbers are allocated in a short transaction (`MAX(versionNumber) + 1`) with up to 3 retries on `P2002`, plus `Idempotency-Key` replay (`200`).
+- **Rejected:** LLM-authored full `CvContent` with post-hoc ID stripping only (cannot detect rewritten facts under valid IDs); reusing the analysis' frozen snapshot for facts (would resurrect outdated portfolio data); a structured `languages` table (out of scope — languages are entered per CV in the editor).
+
+## DEC-057: Stage 4 Verification Tooling (Gated DB Tests, Eval Harness, URL Fetch Test Seam) & IPv6 SSRF Fix
+- **Date:** 2026-12-11
+- **Context:** Step `4.5` requires verifiable gates for security, concurrency, and LLM quality without adding dependencies or touching real owner data.
+- **Decision:**
+  - Unit suites stay on `node:test`; URL fetching is tested through an injected undici `MockAgent` (`extractTextFromJobUrl(url, { dispatcher, timeoutMs })`, test-only) while `validateTargetUrl` still runs on every hop; the DNS guard is exported as `ssrfGuardedLookup` and tested directly. PDF fixtures are generated in memory (no binaries).
+  - DB integration suites (`*.integration.test.ts`) run only with `RUN_DB_TESTS=1` (`pnpm --filter api test:db`), create throwaway users, and cascade-delete them; `pnpm test` stays DB-free.
+  - The LLM evaluation harness lives in `apps/api/src/eval/career-ai/` (typechecked, excluded from `tsconfig.build.json`) with a fictional golden profile and 12 benchmark JDs; results go to gitignored `apps/api/eval-results/`. Grounding is reported both after sanitization (system guarantee) and before it (model quality); latency is wall-clock including provider fallback.
+  - **Security fix:** `validateTargetUrl` now strips IPv6 brackets (`[::1]` → `::1`) before `net.isIP`; previously bracketed IPv6 literals (incl. `[::ffff:127.0.0.1]`) bypassed both the IP check and the DNS-lookup guard (undici connects to IP literals without a lookup).
+- **Rejected:** Vitest/Jest or supertest (new dependencies for little gain); mocking Prisma for concurrency tests (would not exercise the UNIQUE constraints); benchmarking on the owner's real portfolio (non-reproducible); committing a Playwright suite now (needs a seeded test DB and login fixture — deferred to Stage 5 CI).
+

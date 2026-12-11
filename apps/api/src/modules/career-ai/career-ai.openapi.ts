@@ -5,14 +5,21 @@ import {
   CompatibilityAnalysisDtoSchema,
   CompatibilityAnalysisSummaryDtoSchema,
   CreatePasteJdBodySchema,
+  CvVersionIdParamSchema,
   EmploymentTypeSchema,
+  ExportCvEventBodySchema,
+  ExportCvEventResultDtoSchema,
   FetchUrlJdBodySchema,
+  GenerateCvBodySchema,
   JdProcessingStatusSchema,
   JobDescriptionDtoSchema,
   PaginationQuerySchema,
   ProfileAiDigestStatusDtoSchema,
   RefreshProfileDigestBodySchema,
   StructureJdBodySchema,
+  TailoredCvDtoSchema,
+  TailoredCvSummaryDtoSchema,
+  UpdateCvBodySchema,
   UpdateJdBodySchema,
   UuidParamSchema,
 } from '@tara/contracts';
@@ -427,5 +434,146 @@ openApiRegistry.registerPath({
     401: Error401,
     403: Error403,
     404: Error404,
+  },
+});
+
+// ---------------------------------------------------------------------------
+// Tailored CV Versions & Export (Step 4.4)
+// ---------------------------------------------------------------------------
+
+const TailoredCvResponseSchema = openApiRegistry.register(
+  'TailoredCvResponse',
+  dataEnvelope(TailoredCvDtoSchema),
+);
+
+const TailoredCvListResponseSchema = openApiRegistry.register(
+  'TailoredCvListResponse',
+  dataEnvelope(z.array(TailoredCvSummaryDtoSchema)),
+);
+
+const ExportCvEventResponseSchema = openApiRegistry.register(
+  'ExportCvEventResponse',
+  dataEnvelope(ExportCvEventResultDtoSchema),
+);
+
+const CvError404 = {
+  description: 'Job description, analysis, or CV version not found',
+  content: { 'application/json': { schema: ApiErrorSchema } },
+};
+
+openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/v1/admin/career-ai/jds/{id}/cvs/generate',
+  tags: ['Career AI'],
+  summary:
+    'Generate a grounded tailored CV version (new monotonic versionNumber; supports Idempotency-Key)',
+  security: [{ cookieAuth: [] }],
+  request: {
+    params: UuidParamSchema,
+    headers: AnalyzeHeadersOpenApiSchema,
+    body: {
+      required: false,
+      content: { 'application/json': { schema: GenerateCvBodySchema } },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Existing CV version returned for a repeated Idempotency-Key',
+      content: { 'application/json': { schema: TailoredCvResponseSchema } },
+    },
+    201: {
+      description: 'Tailored CV version created',
+      content: { 'application/json': { schema: TailoredCvResponseSchema } },
+    },
+    400: Error400,
+    401: Error401,
+    403: Error403,
+    404: CvError404,
+    409: Error409,
+    422: Error422,
+    429: Error429,
+    502: Error502,
+    503: Error503,
+    504: Error504,
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'get',
+  path: '/api/v1/admin/career-ai/jds/{id}/cvs',
+  tags: ['Career AI'],
+  summary: 'List tailored CV versions for a Job Description (newest first)',
+  security: [{ cookieAuth: [] }],
+  request: { params: UuidParamSchema },
+  responses: {
+    200: {
+      description: 'Tailored CV version summaries',
+      content: { 'application/json': { schema: TailoredCvListResponseSchema } },
+    },
+    401: Error401,
+    404: CvError404,
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'get',
+  path: '/api/v1/admin/career-ai/cvs/{versionId}',
+  tags: ['Career AI'],
+  summary: 'Get a tailored CV version with full CvContent',
+  security: [{ cookieAuth: [] }],
+  request: { params: CvVersionIdParamSchema },
+  responses: {
+    200: {
+      description: 'Tailored CV version',
+      content: { 'application/json': { schema: TailoredCvResponseSchema } },
+    },
+    401: Error401,
+    404: CvError404,
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'patch',
+  path: '/api/v1/admin/career-ai/cvs/{versionId}',
+  tags: ['Career AI'],
+  summary: 'Edit a tailored CV version (never mutates the base Profile)',
+  security: [{ cookieAuth: [] }],
+  request: {
+    params: CvVersionIdParamSchema,
+    body: { content: { 'application/json': { schema: UpdateCvBodySchema } } },
+  },
+  responses: {
+    200: {
+      description: 'Tailored CV version updated',
+      content: { 'application/json': { schema: TailoredCvResponseSchema } },
+    },
+    400: Error400,
+    401: Error401,
+    403: Error403,
+    404: CvError404,
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'post',
+  path: '/api/v1/admin/career-ai/cvs/{versionId}/export-event',
+  tags: ['Career AI'],
+  summary:
+    'Record a Print-to-PDF or Markdown export (returns deterministic Markdown for MARKDOWN)',
+  security: [{ cookieAuth: [] }],
+  request: {
+    params: CvVersionIdParamSchema,
+    body: { content: { 'application/json': { schema: ExportCvEventBodySchema } } },
+  },
+  responses: {
+    200: {
+      description: 'Export recorded',
+      content: { 'application/json': { schema: ExportCvEventResponseSchema } },
+    },
+    400: Error400,
+    401: Error401,
+    403: Error403,
+    404: CvError404,
+    422: Error422,
   },
 });

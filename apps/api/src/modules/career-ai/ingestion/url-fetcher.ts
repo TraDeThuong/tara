@@ -1,7 +1,7 @@
 import dns from 'node:dns';
 import net from 'node:net';
 import * as cheerio from 'cheerio';
-import { Agent, fetch as undiciFetch } from 'undici';
+import { Agent, type Dispatcher, fetch as undiciFetch } from 'undici';
 import { AppError } from '../../../shared/errors/app-error.js';
 import { logger } from '../../../shared/logging/logger.js';
 
@@ -113,7 +113,10 @@ function validateTargetUrl(rawUrl: string): URL {
     );
   }
 
-  const host = parsed.hostname.toLowerCase();
+  // WHATWG URL keeps IPv6 literals bracketed (`[::1]`); strip them so `net.isIP`
+  // recognizes the address. Undici connects to IP literals without a DNS lookup,
+  // so this check is the only guard for them.
+  const host = parsed.hostname.toLowerCase().replace(/^\[(.*)\]$/, '$1');
   if (
     host === 'localhost' ||
     host.endsWith('.localhost') ||
@@ -136,52 +139,57 @@ function validateTargetUrl(rawUrl: string): URL {
   return parsed;
 }
 
+type LookupCallback = (
+  err: NodeJS.ErrnoException | null,
+  address: string | dns.LookupAddress[],
+  family?: number,
+) => void;
+
 /**
- * Build an undici Agent that validates every DNS resolution result right before
- * opening the TCP socket, preventing DNS-rebinding TOCTOU SSRF attacks (DEC-042).
+ * DNS lookup that rejects any hostname resolving to a blocked IP. Runs right before
+ * the TCP socket opens, preventing DNS-rebinding TOCTOU SSRF attacks (DEC-042).
  */
+export function ssrfGuardedLookup(
+  hostname: string,
+  options: dns.LookupOptions,
+  callback: LookupCallback,
+): void {
+  dns.lookup(hostname, { ...options, all: true }, (err, addresses) => {
+    if (err) {
+      callback(err, [], 4);
+      return;
+    }
+    if (!addresses || addresses.length === 0) {
+      callback(AppError.forbidden('SSRF_BLOCKED', 'Host did not resolve to any IP.'), [], 4);
+      return;
+    }
+    for (const entry of addresses) {
+      if (isBlockedIp(entry.address)) {
+        callback(
+          AppError.forbidden(
+            'SSRF_BLOCKED',
+            'Target host resolved to a blocked private or loopback IP.',
+          ),
+          [],
+          4,
+        );
+        return;
+      }
+    }
+
+    if (options.all) {
+      callback(null, addresses);
+    } else {
+      const first = addresses[0]!;
+      callback(null, first.address, first.family);
+    }
+  });
+}
+
 function createSsrfGuardedAgent(): Agent {
   return new Agent({
     connect: {
-      lookup(hostname, options, callback) {
-        dns.lookup(hostname, { ...options, all: true }, (err, addresses) => {
-          if (err) {
-            callback(err, [], 4);
-            return;
-          }
-          if (!addresses || addresses.length === 0) {
-            callback(
-              AppError.forbidden('SSRF_BLOCKED', 'Host did not resolve to any IP.'),
-              [],
-              4,
-            );
-            return;
-          }
-          for (const entry of addresses) {
-            if (isBlockedIp(entry.address)) {
-              callback(
-                AppError.forbidden(
-                  'SSRF_BLOCKED',
-                  'Target host resolved to a blocked private or loopback IP.',
-                ),
-                [],
-                4,
-              );
-              return;
-            }
-          }
-
-          if (options.all) {
-            (callback as unknown as (e: null, addrs: dns.LookupAddress[]) => void)(
-              null,
-              addresses,
-            );
-          } else {
-            const first = addresses[0]!;
-            callback(null, first.address, first.family);
-          }
-        });
-      },
+      lookup: ssrfGuardedLookup,
     },
   });
 }
@@ -236,13 +244,25 @@ export interface UrlExtractionResult {
  * Fetch a remote job posting URL with lookup-level SSRF protection, manual redirect
  * verification (max 3 hops), timeout & size caps, and HTML-to-text extraction.
  */
+export interface UrlFetchTestOverrides {
+  /**
+   * Test-only transport (e.g. undici `MockAgent`). Replaces the DNS-level guard,
+   * but URL/redirect validation (`validateTargetUrl`) still runs on every hop.
+   */
+  dispatcher?: Dispatcher;
+  timeoutMs?: number;
+}
+
 export async function extractTextFromJobUrl(
   rawUrl: string,
+  overrides?: UrlFetchTestOverrides,
 ): Promise<UrlExtractionResult> {
   let currentUrl = validateTargetUrl(rawUrl);
-  const agent = createSsrfGuardedAgent();
+  const ownsAgent = !overrides?.dispatcher;
+  const agent: Dispatcher = overrides?.dispatcher ?? createSsrfGuardedAgent();
+  const timeoutMs = overrides?.timeoutMs ?? URL_FETCH_TIMEOUT_MS;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), URL_FETCH_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   let redirectCount = 0;
 
@@ -408,7 +428,7 @@ export async function extractTextFromJobUrl(
       throw new AppError(
         504,
         'URL_TIMEOUT',
-        `Fetching the job posting URL timed out after ${URL_FETCH_TIMEOUT_MS / 1000}s.`,
+        `Fetching the job posting URL timed out after ${timeoutMs / 1000}s.`,
       );
     }
     logger.warn({ err, url: currentUrl.toString() }, 'URL JD fetch failed');
@@ -418,6 +438,8 @@ export async function extractTextFromJobUrl(
     );
   } finally {
     clearTimeout(timer);
-    await agent.close().catch(() => {});
+    if (ownsAgent) {
+      await agent.close().catch(() => {});
+    }
   }
 }

@@ -450,6 +450,68 @@ html.dark {
   background: #ffffff;
   color: #111827;
   min-height: 100vh;
+  color-scheme: light;
+}
+
+/* ATS-safe system font stacks (no web-font dependency when printing) */
+.cv-font-classic {
+  font-family: Georgia, Cambria, 'Times New Roman', Times, serif;
+}
+
+.cv-font-modern {
+  font-family: 'Helvetica Neue', Helvetica, Arial, 'Segoe UI', sans-serif;
+}
+
+.cv-document {
+  overflow-wrap: anywhere;
+}
+
+@page {
+  size: A4;
+  margin: 12mm 14mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+
+  .print-surface {
+    min-height: auto;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-surface .cv-sheet {
+    box-shadow: none !important;
+    border: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: auto !important;
+    max-width: none !important;
+  }
+
+  .cv-document {
+    max-width: none;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .cv-document a {
+    text-decoration: none;
+  }
+
+  .cv-entry {
+    break-inside: avoid;
+  }
+
+  .cv-section h2 {
+    break-after: avoid;
+  }
 }
 
 /* ============================================================================

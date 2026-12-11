@@ -35,3 +35,6 @@ _daily/
 tra.md
 
 
+
+# Local Career AI evaluation outputs (may contain LLM responses)
+apps/api/eval-results/

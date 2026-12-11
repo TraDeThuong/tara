@@ -568,12 +568,12 @@ function getEntityIcon(entityType: string) {
               <div class="flex items-center gap-1.5">
                 <span class="text-[11px] text-(--ink-muted)">Avg Match:</span>
                 <UBadge
-                  :color="deterministic.careerAiCrossSignals.averageJdScore >= 75 ? 'success' : 'warning'"
+                  :color="(deterministic.careerAiCrossSignals.averageJdScore ?? 0) >= 75 ? 'success' : 'warning'"
                   variant="subtle"
                   size="xs"
                   class="font-mono font-bold"
                 >
-                  {{ deterministic.careerAiCrossSignals.averageJdScore }}%
+                  {{ deterministic.careerAiCrossSignals.averageJdScore ?? '—' }}%
                 </UBadge>
               </div>
             </div>

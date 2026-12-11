@@ -5,12 +5,17 @@ import type {
   CompatibilityAnalysisDto,
   CompatibilityAnalysisSummaryDto,
   CreatePasteJdBody,
+  CvExportFormat,
   EmploymentType,
+  ExportCvEventResultDto,
   FetchUrlJdBody,
   JdProcessingStatus,
   JobDescriptionDto,
   ProfileAiDigestStatusDto,
   StructureJdBody,
+  TailoredCvDto,
+  TailoredCvSummaryDto,
+  UpdateCvBody,
   UpdateJdBody,
 } from '@tara/contracts';
 import { ApiClientError } from '~/types/api';
@@ -32,6 +37,13 @@ export interface AnalyzeJdOptions {
   forceReanalyze?: boolean;
   idempotencyKey?: string;
   onProgress?: (event: AnalyzeProgressEvent) => void;
+}
+
+export interface GenerateCvInput {
+  compatibilityAnalysisId?: string;
+  templateId?: TailoredCvDto['templateId'];
+  title?: string;
+  idempotencyKey?: string;
 }
 
 export interface AnalyzeJdResult {
@@ -318,6 +330,47 @@ export function useCareerAi() {
     return finalResult;
   }
 
+  async function generateCv(jdId: string, input?: GenerateCvInput): Promise<TailoredCvDto> {
+    const { idempotencyKey, ...body } = input ?? {};
+    return api.requestData<TailoredCvDto>(
+      `/api/v1/admin/career-ai/jds/${encodeURIComponent(jdId)}/cvs/generate`,
+      {
+        method: 'POST',
+        body,
+        ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
+      },
+    );
+  }
+
+  async function listJdCvs(jdId: string): Promise<TailoredCvSummaryDto[]> {
+    return api.requestData<TailoredCvSummaryDto[]>(
+      `/api/v1/admin/career-ai/jds/${encodeURIComponent(jdId)}/cvs`,
+    );
+  }
+
+  async function getCv(versionId: string): Promise<TailoredCvDto> {
+    return api.requestData<TailoredCvDto>(
+      `/api/v1/admin/career-ai/cvs/${encodeURIComponent(versionId)}`,
+    );
+  }
+
+  async function updateCv(versionId: string, body: UpdateCvBody): Promise<TailoredCvDto> {
+    return api.requestData<TailoredCvDto>(
+      `/api/v1/admin/career-ai/cvs/${encodeURIComponent(versionId)}`,
+      { method: 'PATCH', body },
+    );
+  }
+
+  async function recordCvExport(
+    versionId: string,
+    format: CvExportFormat,
+  ): Promise<ExportCvEventResultDto> {
+    return api.requestData<ExportCvEventResultDto>(
+      `/api/v1/admin/career-ai/cvs/${encodeURIComponent(versionId)}/export-event`,
+      { method: 'POST', body: { format } },
+    );
+  }
+
   return {
     listJds,
     getJdDetail,
@@ -332,5 +385,10 @@ export function useCareerAi() {
     analyzeJd,
     getProfileDigestStatus,
     refreshProfileDigest,
+    generateCv,
+    listJdCvs,
+    getCv,
+    updateCv,
+    recordCvExport,
   };
 }

@@ -99,10 +99,10 @@
 ### 4.3 Tailored CV Versions & Export
 | Method | Endpoint | Request | Response | Validation / Errors |
 | :--- | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/admin/career-ai/jds/:id/cvs/generate` | Header `Idempotency-Key?` + `{ compatibilityAnalysisId?, templateId?: 'classic-ats'\|'modern-clean', title? }` | `201 { data: cvVersion }` (new monotonic `versionNumber`, grounded `contentJson`) | `404 JD_NOT_FOUND`, `422 LLM_SCHEMA_INVALID`, `429 RATE_LIMITED`, `502 LLM_PROVIDER_ERROR` |
+| `POST` | `/api/v1/admin/career-ai/jds/:id/cvs/generate` | Header `Idempotency-Key?` + `{ compatibilityAnalysisId?, templateId?: 'classic-ats'\|'modern-clean', title? }` | `201 { data: cvVersion }` (new monotonic `versionNumber`, grounded `contentJson`; `200` when replaying the same `Idempotency-Key`) | `400 JD_NOT_READY`/`PROFILE_REQUIRED`, `404 JD_NOT_FOUND`/`ANALYSIS_NOT_FOUND`, `409 IDEMPOTENCY_KEY_CONFLICT`/`CV_VERSION_CONFLICT`, `422 LLM_SCHEMA_INVALID`/`CV_CONTENT_INVALID`, `429 RATE_LIMITED`, `502 LLM_PROVIDER_ERROR` |
 | `GET` | `/api/v1/admin/career-ai/jds/:id/cvs` | `params.id` (UUID) | `{ data: cvVersionsSummary[] }` | `404 JD_NOT_FOUND` |
 | `GET` | `/api/v1/admin/career-ai/cvs/:versionId` | `params.versionId` (UUID) | `{ data: cvVersion }` (used by editor & live preview) | `404 CV_VERSION_NOT_FOUND` |
-| `PATCH` | `/api/v1/admin/career-ai/cvs/:versionId` | `{ title?, templateId?, contentJson? }` (validated against `CvContentSchema`) | `{ data: cvVersion }` (never mutates base Profile) | `400 VALIDATION_ERROR`, `404 CV_VERSION_NOT_FOUND` |
+| `PATCH` | `/api/v1/admin/career-ai/cvs/:versionId` | `{ title?, templateId?, contentJson? }` (validated against `CvContentSchema`) | `{ data: cvVersion }` (never mutates base Profile; `groundedSourceIds` recomputed) | `400 VALIDATION_ERROR`, `400 CV_SOURCE_ID_INVALID` (references an entity the version was not grounded in), `404 CV_VERSION_NOT_FOUND` |
 | `POST` | `/api/v1/admin/career-ai/cvs/:versionId/export-event` | `{ format: 'PRINT_PDF' \| 'MARKDOWN' }` | `{ data: { lastExportedAt, markdown?: string } }` (V1 Print-to-PDF renders in Nuxt `@media print` view; `markdown` returned deterministically for Copy/Download; **DOCX endpoint `/export?format=docx` deferred to v1.1**) | `404 CV_VERSION_NOT_FOUND` |
 
 ### 4.4 Portfolio & Journal Insights (`/api/v1/admin/insights/*`, `DEC-054`)

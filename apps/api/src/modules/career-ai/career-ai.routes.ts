@@ -2,20 +2,28 @@ import {
   AnalysisIdParamSchema,
   AnalyzeJdBodySchema,
   CreatePasteJdBodySchema,
+  CvVersionIdParamSchema,
   EmploymentTypeSchema,
+  ExportCvEventBodySchema,
   FetchUrlJdBodySchema,
+  GenerateCvBodySchema,
   JdListQuerySchema,
   RefreshProfileDigestBodySchema,
   StructureJdBodySchema,
+  UpdateCvBodySchema,
   UpdateJdBodySchema,
   UuidParamSchema,
   type AnalysisIdParam,
   type AnalyzeJdBody,
   type CreatePasteJdBody,
+  type CvVersionIdParam,
+  type ExportCvEventBody,
   type FetchUrlJdBody,
+  type GenerateCvBody,
   type JdListQuery,
   type RefreshProfileDigestBody,
   type StructureJdBody,
+  type UpdateCvBody,
   type UpdateJdBody,
   type UuidParam,
 } from '@tara/contracts';
@@ -46,6 +54,13 @@ import {
   structureJobDescription,
   updateJd,
 } from './career-ai.service.js';
+import {
+  generateTailoredCv,
+  getTailoredCv,
+  listJdCvVersions,
+  recordCvExportEvent,
+  updateTailoredCv,
+} from './cv/index.js';
 import { PDF_MAX_BYTES } from './ingestion/index.js';
 
 const optionalFormText = z.preprocess(
@@ -73,6 +88,11 @@ const OptionalStructureJdBodySchema = z.preprocess(
 const OptionalAnalyzeJdBodySchema = z.preprocess(
   (val) => (val === undefined ? {} : val),
   AnalyzeJdBodySchema,
+);
+
+const OptionalGenerateCvBodySchema = z.preprocess(
+  (val) => (val === undefined ? {} : val),
+  GenerateCvBodySchema,
 );
 
 const OptionalRefreshDigestBodySchema = z.preprocess(
@@ -340,6 +360,64 @@ adminCareerAiRouter.get(
     const { analysisId } = req.validated!.params as AnalysisIdParam;
     const analysis = await getCompatibilityAnalysis(req.auth!.userId, analysisId);
     sendSuccess(res, analysis);
+  },
+);
+
+adminCareerAiRouter.post(
+  '/jds/:id/cvs/generate',
+  csrfOriginCheck,
+  careerAiLimiter,
+  validateRequest({ params: UuidParamSchema, body: OptionalGenerateCvBodySchema }),
+  async (req, res) => {
+    const { id } = req.validated!.params as UuidParam;
+    const body = req.validated!.body as GenerateCvBody;
+    const idempotencyKey = parseIdempotencyKeyHeader(req);
+    const result = await generateTailoredCv(req.auth!.userId, id, body, { idempotencyKey });
+    sendSuccess(res, result.cv, result.reused ? 200 : 201);
+  },
+);
+
+adminCareerAiRouter.get(
+  '/jds/:id/cvs',
+  validateRequest({ params: UuidParamSchema }),
+  async (req, res) => {
+    const { id } = req.validated!.params as UuidParam;
+    const items = await listJdCvVersions(req.auth!.userId, id);
+    sendSuccess(res, items);
+  },
+);
+
+adminCareerAiRouter.get(
+  '/cvs/:versionId',
+  validateRequest({ params: CvVersionIdParamSchema }),
+  async (req, res) => {
+    const { versionId } = req.validated!.params as CvVersionIdParam;
+    const cv = await getTailoredCv(req.auth!.userId, versionId);
+    sendSuccess(res, cv);
+  },
+);
+
+adminCareerAiRouter.patch(
+  '/cvs/:versionId',
+  csrfOriginCheck,
+  validateRequest({ params: CvVersionIdParamSchema, body: UpdateCvBodySchema }),
+  async (req, res) => {
+    const { versionId } = req.validated!.params as CvVersionIdParam;
+    const body = req.validated!.body as UpdateCvBody;
+    const cv = await updateTailoredCv(req.auth!.userId, versionId, body);
+    sendSuccess(res, cv);
+  },
+);
+
+adminCareerAiRouter.post(
+  '/cvs/:versionId/export-event',
+  csrfOriginCheck,
+  validateRequest({ params: CvVersionIdParamSchema, body: ExportCvEventBodySchema }),
+  async (req, res) => {
+    const { versionId } = req.validated!.params as CvVersionIdParam;
+    const body = req.validated!.body as ExportCvEventBody;
+    const result = await recordCvExportEvent(req.auth!.userId, versionId, body.format);
+    sendSuccess(res, result);
   },
 );
 

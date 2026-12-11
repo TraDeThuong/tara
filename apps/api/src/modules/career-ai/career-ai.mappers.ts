@@ -1,14 +1,19 @@
 import type {
   CompatibilityAnalysis,
   JobDescription,
+  TailoredCvVersion,
 } from '../../generated/prisma/client.js';
 import type {
   CategoryScoreItem,
   CompatibilityAnalysisDto,
   CompatibilityAnalysisSummaryDto,
   CompatibilityReport,
+  CvContent,
+  CvTemplateId,
   JobDescriptionDto,
   StructuredJd,
+  TailoredCvDto,
+  TailoredCvSummaryDto,
 } from '@tara/contracts';
 import { hashPersistedStructuredJd } from './analysis/jd-structurer.js';
 
@@ -81,5 +86,36 @@ export function toCompatibilityAnalysisDto(
     profileSnapshotJson: row.profileSnapshotJson as Record<string, unknown>,
     profileSnapshotHash: row.profileSnapshotHash,
     jdContentHash: row.jdContentHash,
+  };
+}
+
+export type TailoredCvSummaryRow = Omit<TailoredCvVersion, 'contentJson'>;
+
+export function toTailoredCvSummaryDto(row: TailoredCvSummaryRow): TailoredCvSummaryDto {
+  return {
+    id: row.id,
+    jobDescriptionId: row.jobDescriptionId,
+    compatibilityAnalysisId: row.compatibilityAnalysisId,
+    versionNumber: row.versionNumber,
+    title: row.title,
+    templateId: row.templateId as CvTemplateId,
+    schemaVersion: row.schemaVersion,
+    lastExportedAt: row.lastExportedAt ? row.lastExportedAt.toISOString() : null,
+    provider: row.provider,
+    model: row.model,
+    promptVersion: row.promptVersion,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export function toTailoredCvDto(row: TailoredCvVersion): TailoredCvDto {
+  return {
+    ...toTailoredCvSummaryDto(row),
+    contentJson: row.contentJson as CvContent,
+    inputTokens: row.inputTokens,
+    outputTokens: row.outputTokens,
+    latencyMs: row.latencyMs,
+    estimatedCostUsd: decimalToNumber(row.estimatedCostUsd),
   };
 }

@@ -32,7 +32,7 @@ modules/career-ai/
 │   ├── cv-generator.ts           # Generates grounded CvContent JSON from snapshot + JD + analysis
 │   ├── cv-version.service.ts     # Monotonic versionNumber allocation, edits, history
 │   ├── cv-markdown.formatter.ts  # Deterministic Markdown export from CvContent
-│   └── schemas.ts                # Zod contract: CvContentSchema
+│   └── index.ts                  # (CvContentSchema lives in @tara/contracts)
 └── career-ai.routes.ts           # /api/v1/admin/career-ai/* HTTP handlers
 ```
 
@@ -135,6 +135,14 @@ Structured JSON stored in `TailoredCvVersion.contentJson`:
 - `certifications`: `Array<{ sourceId, name, issuer, date, included: boolean }>`
 - `languages`: `Array<{ name, level? }>`
 - `groundedSourceIds`: `string[]` (verified by backend against owner's profile snapshot).
+
+#### 4.2.1 Generation Pipeline (`DEC-056`, `TAILORED_CV_PROMPT_VERSION = 'v1.0.0'`)
+1. Load the READY JD's cached `StructuredJd` (structuring on demand) and the selected — or latest — `CompatibilityAnalysis` report as **guidance only** (matched/partial/missing requirements mapped to supporting `sourceId`s, positioning strategy, strengths).
+2. Read the owner's **current** `ProfileSnapshot` and format it with `formatCompactProfileContext` (raw facts, no digest, 100% UUID anchors).
+3. Single primary-tier LLM call (outside any transaction) returning `LlmTailoredCvDraft`: `summary`, relevance-ordered `skillIds`, per-entity `{ sourceId, include, tailoredBullets[] }` for experiences/projects, `{ sourceId, include }` for education/certifications. The structured JD is wrapped in `<untrusted_jd_content>`.
+4. `assembleCvContent` builds `CvContent` deterministically: all factual fields are copied verbatim from the snapshot; unknown IDs are stripped; bullets are de-duplicated, capped (5 × 320 chars), and dropped if they contain numbers absent from the entity's own text (fallback: the entity's achievements/contributions); missing draft entries default to included (projects: only `featured`). `languages` starts empty (no structured source) and is owner-entered.
+5. Validate against `CvContentSchema`, then allocate `versionNumber` in a short transaction (retry on `P2002`).
+6. Markdown export (`cv-markdown.formatter.ts`) renders only `included` items, collapsing user text to single lines so it cannot inject Markdown structure; identical input → identical output.
 
 ---
 

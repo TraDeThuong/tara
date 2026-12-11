@@ -377,6 +377,14 @@ async function handleAnalyze(forceReanalyze: boolean) {
         @analyze="handleAnalyze"
         @select-analysis="handleSelectAnalysis"
       />
+
+      <AdminCareerAiTailoredCvPanel
+        :jd-id="detail.jd.id"
+        :jd-ready="detail.jd.processingStatus === 'READY'"
+        :selected-analysis="selectedAnalysis"
+        :busy="analyzing || saving || structuring"
+        @generated="refresh"
+      />
     </template>
   </div>
 </template>

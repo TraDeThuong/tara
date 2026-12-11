@@ -1,6 +1,7 @@
 export const CAREER_AI_PROMPT_VERSION = 'v1.2.0' as const;
 export const PROFILE_DIGEST_PROMPT_VERSION = 'v1.0.0' as const;
 export const COMPATIBILITY_ANALYSIS_PROMPT_VERSION = 'v1.2.0' as const;
+export const TAILORED_CV_PROMPT_VERSION = 'v1.0.0' as const;
 
 const UNTRUSTED_JD_OPEN = '<untrusted_jd_content>';
 const UNTRUSTED_JD_CLOSE = '</untrusted_jd_content>';
@@ -133,31 +134,43 @@ export function buildCompatibilityAnalysisPrompt(input: {
   };
 }
 
+/**
+ * Tailored CV prompt (`DEC-056`): the LLM only selects relevant entities and writes
+ * prose (summary + bullets). All factual fields (employers, titles, dates, degrees,
+ * skills, proficiency) are assembled deterministically from the snapshot afterwards.
+ */
 export function buildTailoredCvPrompt(input: {
+  profileContext: string;
   structuredJdJson: string;
-  analysisReportJson: string;
-  profileSnapshotJson: string;
+  analysisGuidanceJson: string | null;
 }): PromptPair {
   return {
-    promptVersion: CAREER_AI_PROMPT_VERSION,
+    promptVersion: TAILORED_CV_PROMPT_VERSION,
     systemPrompt: [
       'You are an ATS-focused Technical CV Writer.',
       ANTI_INJECTION_RULE,
-      'Generate a tailored, honest CV JSON grounded strictly in the candidate profile snapshot.',
+      'Produce a tailored CV draft for the target job, grounded strictly in the candidate profile context.',
+      'The backend copies employers, job titles, dates, degrees, certifications, skill names and proficiency levels directly from the profile; you only decide relevance and write prose.',
       'Rules:',
       '- Set schemaVersion to "1.0.0".',
-      '- Every entity in skills, experiences, projects, education, and certifications MUST keep its exact canonical sourceId UUID from the profile snapshot and list all used UUIDs in groundedSourceIds[].',
-      '- NEVER invent employers, titles, dates, degrees, certifications, or metrics not present in the snapshot.',
-      '- NEVER upgrade skill proficiency.',
-      '- Tailor summary and tailoredBullets to highlight relevant verified experience for the target JD.',
+      '- Reference entities ONLY by the exact [id:...] / (...|id) UUIDs shown in the profile context. Never invent IDs.',
+      '- summary: 2-4 sentences in first-person-implied CV style (no "I"), positioning the candidate for the target role using ONLY facts present in the profile. Do not claim years of experience beyond the EXPERIENCE TOTAL line.',
+      '- skillIds: the skill UUIDs most relevant to the job, most relevant first (include the candidate\'s core stack even if not mentioned). Never upgrade proficiency.',
+      '- experiences / projects: return one entry per profile entity. Set include=false only when the entity is clearly irrelevant AND space is better used elsewhere; keep recent professional experience included.',
+      '- tailoredBullets (max 5 per entity): rewrite the entity\'s own Summary / Achievements / Contributions / Description into concise action-verb bullets that emphasize what the job asks for. Every bullet MUST be supported by that same entity\'s text.',
+      '- NEVER invent metrics, numbers, percentages, team sizes, employers, tools, or outcomes. Only reuse numbers that literally appear in that entity\'s text.',
+      '- Mirror job keywords only where the entity text genuinely supports them; never add a technology the entity does not mention.',
+      '- education / certifications: return one entry per profile entity with include=true unless clearly irrelevant (e.g. an expired, unrelated certification).',
+      '- Write in the same language as the job description.',
     ].join('\n'),
     userPrompt: [
-      'Candidate Profile Snapshot (authoritative source of truth):',
-      input.profileSnapshotJson,
-      'Structured JD Requirements:',
-      input.structuredJdJson,
-      'Compatibility Analysis Summary:',
-      input.analysisReportJson,
+      'Candidate Profile Context (authoritative source of truth):',
+      input.profileContext,
+      'Target Job (structured from untrusted JD text):',
+      wrapUntrustedJd(input.structuredJdJson),
+      input.analysisGuidanceJson
+        ? `Compatibility Analysis Guidance (matched/partial/missing requirements and positioning):\n${input.analysisGuidanceJson}`
+        : 'Compatibility Analysis Guidance: none available; infer relevance from the target job only.',
     ].join('\n\n'),
   };
 }

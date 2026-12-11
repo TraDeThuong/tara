@@ -1,0 +1,445 @@
+<script setup lang="ts">
+import type { CvContent } from '@tara/contracts';
+
+/**
+ * Form-based CvContent editor (`DEC-014`). Mutates the bound model in place; list
+ * fields keep raw line/comma splits so the caret stays stable while typing, and
+ * `normalizeCvContent` cleans them for preview and save.
+ */
+const content = defineModel<CvContent>({ required: true });
+
+function linesOf(items: string[]): string {
+  return items.join('\n');
+}
+
+function splitLines(value: string | number): string[] {
+  return String(value).split('\n');
+}
+
+function commaOf(items: string[]): string {
+  return items.join(',');
+}
+
+function splitComma(value: string | number): string[] {
+  return String(value).split(',');
+}
+
+function addLink() {
+  content.value.header.links.push({ label: '', url: '' });
+}
+
+function removeLink(index: number) {
+  content.value.header.links.splice(index, 1);
+}
+
+function removeSkill(groupIndex: number, itemIndex: number) {
+  const group = content.value.skills[groupIndex];
+  if (!group) return;
+  group.items.splice(itemIndex, 1);
+  if (group.items.length === 0) {
+    content.value.skills.splice(groupIndex, 1);
+  }
+}
+
+function moveSkillGroup(index: number, direction: -1 | 1) {
+  const target = index + direction;
+  const groups = content.value.skills;
+  if (target < 0 || target >= groups.length) return;
+  const [moved] = groups.splice(index, 1);
+  if (moved) groups.splice(target, 0, moved);
+}
+
+function addLanguage() {
+  content.value.languages.push({ name: '', level: null });
+}
+
+function removeLanguage(index: number) {
+  content.value.languages.splice(index, 1);
+}
+
+const includedCounts = computed(() => ({
+  experiences: content.value.experiences.filter((item) => item.included).length,
+  projects: content.value.projects.filter((item) => item.included).length,
+  education: content.value.education.filter((item) => item.included).length,
+  certifications: content.value.certifications.filter((item) => item.included).length,
+}));
+</script>
+
+<template>
+  <div class="space-y-3">
+    <!-- Header -->
+    <details open class="cv-editor-section">
+      <summary class="cv-editor-summary">Header</summary>
+      <div class="cv-editor-body">
+        <div class="grid gap-3 sm:grid-cols-2">
+          <UFormField label="Full Name" required>
+            <UInput v-model="content.header.fullName" class="w-full" />
+          </UFormField>
+          <UFormField label="Headline" required>
+            <UInput v-model="content.header.headline" class="w-full" />
+          </UFormField>
+          <UFormField label="Email">
+            <UInput
+              :model-value="content.header.email ?? ''"
+              class="w-full"
+              @update:model-value="(v) => (content.header.email = String(v))"
+            />
+          </UFormField>
+          <UFormField label="Location">
+            <UInput
+              :model-value="content.header.location ?? ''"
+              class="w-full"
+              @update:model-value="(v) => (content.header.location = String(v))"
+            />
+          </UFormField>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-(--ink-secondary)">Links</span>
+            <UButton size="xs" variant="ghost" icon="i-lucide-plus" @click="addLink">Add link</UButton>
+          </div>
+          <div
+            v-for="(link, index) in content.header.links"
+            :key="index"
+            class="grid grid-cols-[minmax(0,0.4fr)_minmax(0,1fr)_auto] gap-2"
+          >
+            <UInput v-model="link.label" placeholder="Label" size="sm" />
+            <UInput v-model="link.url" placeholder="https://..." size="sm" />
+            <UButton
+              size="sm"
+              color="error"
+              variant="ghost"
+              icon="i-lucide-x"
+              aria-label="Remove link"
+              @click="removeLink(index)"
+            />
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <!-- Summary -->
+    <details open class="cv-editor-section">
+      <summary class="cv-editor-summary">Professional Summary</summary>
+      <div class="cv-editor-body">
+        <UTextarea v-model="content.summary" :rows="5" autoresize class="w-full" />
+      </div>
+    </details>
+
+    <!-- Skills -->
+    <details open class="cv-editor-section">
+      <summary class="cv-editor-summary">
+        Skills
+        <span class="cv-editor-count">{{ content.skills.reduce((n, g) => n + g.items.length, 0) }}</span>
+      </summary>
+      <div class="cv-editor-body">
+        <p class="text-xs text-(--ink-muted)">
+          Skills come from your portfolio with their original proficiency. Remove or reorder groups; add new skills in the Skills CMS.
+        </p>
+        <div
+          v-for="(group, groupIndex) in content.skills"
+          :key="`${group.category}-${groupIndex}`"
+          class="space-y-2 rounded-lg border border-(--glass-border) p-2.5"
+        >
+          <div class="flex items-center gap-2">
+            <UInput v-model="group.category" size="sm" class="flex-1" />
+            <UButton
+              size="xs"
+              variant="ghost"
+              icon="i-lucide-arrow-up"
+              aria-label="Move group up"
+              :disabled="groupIndex === 0"
+              @click="moveSkillGroup(groupIndex, -1)"
+            />
+            <UButton
+              size="xs"
+              variant="ghost"
+              icon="i-lucide-arrow-down"
+              aria-label="Move group down"
+              :disabled="groupIndex === content.skills.length - 1"
+              @click="moveSkillGroup(groupIndex, 1)"
+            />
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <UBadge
+              v-for="(item, itemIndex) in group.items"
+              :key="item.sourceId"
+              color="neutral"
+              variant="soft"
+              class="gap-1"
+            >
+              {{ item.name }}
+              <span class="font-mono text-[10px] opacity-60">{{ item.proficiency }}</span>
+              <button
+                type="button"
+                class="ml-0.5 rounded hover:text-(--color-error,#dc2626)"
+                :aria-label="`Remove ${item.name}`"
+                @click="removeSkill(groupIndex, itemIndex)"
+              >
+                <UIcon name="i-lucide-x" class="size-3" />
+              </button>
+            </UBadge>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <!-- Experience -->
+    <details open class="cv-editor-section">
+      <summary class="cv-editor-summary">
+        Experience
+        <span class="cv-editor-count">{{ includedCounts.experiences }}/{{ content.experiences.length }}</span>
+      </summary>
+      <div class="cv-editor-body">
+        <div
+          v-for="exp in content.experiences"
+          :key="exp.sourceId"
+          class="space-y-2.5 rounded-lg border border-(--glass-border) p-3"
+          :class="exp.included ? '' : 'opacity-60'"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="truncate text-sm font-semibold text-(--ink-primary)">
+              {{ exp.role }} — {{ exp.company }}
+            </span>
+            <USwitch v-model="exp.included" label="Include" size="sm" />
+          </div>
+          <template v-if="exp.included">
+            <div class="grid gap-2 sm:grid-cols-2">
+              <UInput v-model="exp.role" size="sm" placeholder="Role" />
+              <UInput v-model="exp.company" size="sm" placeholder="Company" />
+              <UInput v-model="exp.period" size="sm" placeholder="Period" />
+              <UInput
+                :model-value="exp.location ?? ''"
+                size="sm"
+                placeholder="Location"
+                @update:model-value="(v) => (exp.location = String(v))"
+              />
+            </div>
+            <UFormField label="Tailored bullets" hint="One per line">
+              <UTextarea
+                :model-value="linesOf(exp.tailoredBullets)"
+                :rows="4"
+                autoresize
+                class="w-full"
+                @update:model-value="(v) => (exp.tailoredBullets = splitLines(v))"
+              />
+            </UFormField>
+          </template>
+        </div>
+        <p v-if="content.experiences.length === 0" class="text-xs text-(--ink-muted)">
+          No work experience in your portfolio.
+        </p>
+      </div>
+    </details>
+
+    <!-- Projects -->
+    <details open class="cv-editor-section">
+      <summary class="cv-editor-summary">
+        Projects
+        <span class="cv-editor-count">{{ includedCounts.projects }}/{{ content.projects.length }}</span>
+      </summary>
+      <div class="cv-editor-body">
+        <div
+          v-for="project in content.projects"
+          :key="project.sourceId"
+          class="space-y-2.5 rounded-lg border border-(--glass-border) p-3"
+          :class="project.included ? '' : 'opacity-60'"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="truncate text-sm font-semibold text-(--ink-primary)">{{ project.title }}</span>
+            <USwitch v-model="project.included" label="Include" size="sm" />
+          </div>
+          <template v-if="project.included">
+            <div class="grid gap-2 sm:grid-cols-2">
+              <UInput v-model="project.title" size="sm" placeholder="Title" />
+              <UInput
+                :model-value="project.role ?? ''"
+                size="sm"
+                placeholder="Role"
+                @update:model-value="(v) => (project.role = String(v))"
+              />
+              <UInput
+                :model-value="commaOf(project.techStack)"
+                size="sm"
+                placeholder="Tech stack (comma separated)"
+                @update:model-value="(v) => (project.techStack = splitComma(v))"
+              />
+              <UInput
+                :model-value="project.url ?? ''"
+                size="sm"
+                placeholder="https://..."
+                @update:model-value="(v) => (project.url = String(v))"
+              />
+            </div>
+            <UFormField label="Tailored bullets" hint="One per line">
+              <UTextarea
+                :model-value="linesOf(project.tailoredBullets)"
+                :rows="3"
+                autoresize
+                class="w-full"
+                @update:model-value="(v) => (project.tailoredBullets = splitLines(v))"
+              />
+            </UFormField>
+          </template>
+        </div>
+        <p v-if="content.projects.length === 0" class="text-xs text-(--ink-muted)">
+          No projects in your portfolio.
+        </p>
+      </div>
+    </details>
+
+    <!-- Education -->
+    <details class="cv-editor-section">
+      <summary class="cv-editor-summary">
+        Education
+        <span class="cv-editor-count">{{ includedCounts.education }}/{{ content.education.length }}</span>
+      </summary>
+      <div class="cv-editor-body">
+        <div
+          v-for="edu in content.education"
+          :key="edu.sourceId"
+          class="space-y-2.5 rounded-lg border border-(--glass-border) p-3"
+          :class="edu.included ? '' : 'opacity-60'"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="truncate text-sm font-semibold text-(--ink-primary)">{{ edu.institution }}</span>
+            <USwitch v-model="edu.included" label="Include" size="sm" />
+          </div>
+          <template v-if="edu.included">
+            <div class="grid gap-2 sm:grid-cols-2">
+              <UInput v-model="edu.degree" size="sm" placeholder="Degree" />
+              <UInput
+                :model-value="edu.fieldOfStudy ?? ''"
+                size="sm"
+                placeholder="Field of study"
+                @update:model-value="(v) => (edu.fieldOfStudy = String(v))"
+              />
+              <UInput v-model="edu.institution" size="sm" placeholder="Institution" />
+              <UInput v-model="edu.period" size="sm" placeholder="Period" />
+            </div>
+            <UFormField label="Highlights" hint="One per line">
+              <UTextarea
+                :model-value="linesOf(edu.highlights)"
+                :rows="2"
+                autoresize
+                class="w-full"
+                @update:model-value="(v) => (edu.highlights = splitLines(v))"
+              />
+            </UFormField>
+          </template>
+        </div>
+      </div>
+    </details>
+
+    <!-- Certifications -->
+    <details class="cv-editor-section">
+      <summary class="cv-editor-summary">
+        Certifications
+        <span class="cv-editor-count">{{ includedCounts.certifications }}/{{ content.certifications.length }}</span>
+      </summary>
+      <div class="cv-editor-body">
+        <div
+          v-for="cert in content.certifications"
+          :key="cert.sourceId"
+          class="space-y-2 rounded-lg border border-(--glass-border) p-3"
+          :class="cert.included ? '' : 'opacity-60'"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="truncate text-sm font-semibold text-(--ink-primary)">{{ cert.name }}</span>
+            <USwitch v-model="cert.included" label="Include" size="sm" />
+          </div>
+          <div v-if="cert.included" class="grid gap-2 sm:grid-cols-3">
+            <UInput v-model="cert.name" size="sm" placeholder="Name" />
+            <UInput v-model="cert.issuer" size="sm" placeholder="Issuer" />
+            <UInput v-model="cert.date" size="sm" placeholder="Date" />
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <!-- Languages -->
+    <details class="cv-editor-section">
+      <summary class="cv-editor-summary">
+        Languages
+        <span class="cv-editor-count">{{ content.languages.length }}</span>
+      </summary>
+      <div class="cv-editor-body">
+        <div
+          v-for="(lang, index) in content.languages"
+          :key="index"
+          class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2"
+        >
+          <UInput v-model="lang.name" size="sm" placeholder="Language" />
+          <UInput
+            :model-value="lang.level ?? ''"
+            size="sm"
+            placeholder="Level (e.g. IELTS 7.0)"
+            @update:model-value="(v) => (lang.level = String(v))"
+          />
+          <UButton
+            size="sm"
+            color="error"
+            variant="ghost"
+            icon="i-lucide-x"
+            aria-label="Remove language"
+            @click="removeLanguage(index)"
+          />
+        </div>
+        <UButton size="xs" variant="ghost" icon="i-lucide-plus" @click="addLanguage">
+          Add language
+        </UButton>
+      </div>
+    </details>
+  </div>
+</template>
+
+<style scoped>
+.cv-editor-section {
+  border: 1px solid var(--glass-border);
+  border-radius: 0.75rem;
+  background: var(--glass-bg, transparent);
+}
+
+.cv-editor-summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  padding: 0.7rem 0.9rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  list-style: none;
+}
+
+.cv-editor-summary::-webkit-details-marker {
+  display: none;
+}
+
+.cv-editor-summary::before {
+  content: '▸';
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  transition: transform 0.15s ease;
+}
+
+.cv-editor-section[open] > .cv-editor-summary::before {
+  transform: rotate(90deg);
+}
+
+.cv-editor-count {
+  margin-left: auto;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+.cv-editor-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0 0.9rem 0.9rem;
+}
+</style>

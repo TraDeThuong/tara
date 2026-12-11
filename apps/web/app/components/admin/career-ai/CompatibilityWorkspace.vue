@@ -337,7 +337,7 @@ const tabs = computed<Array<{ key: ReportTab; label: string }>>(() => {
           <div class="flex items-center gap-3">
             <span>Snapshot {{ selectedAnalysis.profileSnapshotHash.slice(0, 10) }}</span>
             <span>·</span>
-            <span>CV Versions: {{ cvVersionsCount }} (Step 4.4)</span>
+            <span>CV Versions: {{ cvVersionsCount }}</span>
           </div>
         </div>
 

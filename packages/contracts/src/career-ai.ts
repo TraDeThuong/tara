@@ -595,6 +595,18 @@ export const ExportCvEventBodySchema = z.object({
 });
 export type ExportCvEventBody = z.infer<typeof ExportCvEventBodySchema>;
 
+export const CvVersionIdParamSchema = z.object({
+  versionId: z.string().uuid(),
+});
+export type CvVersionIdParam = z.infer<typeof CvVersionIdParamSchema>;
+
+export const ExportCvEventResultDtoSchema = z.object({
+  lastExportedAt: z.string(),
+  /** Deterministic Markdown rendering; present only for `MARKDOWN` exports. */
+  markdown: z.string().optional(),
+});
+export type ExportCvEventResultDto = z.infer<typeof ExportCvEventResultDtoSchema>;
+
 export const TailoredCvSummaryDtoSchema = z.object({
   id: z.string().uuid(),
   jobDescriptionId: z.string().uuid(),
