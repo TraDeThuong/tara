@@ -83,3 +83,12 @@ export const PortfolioRevisionActionValues = [
 ] as const;
 export const PortfolioRevisionActionSchema = z.enum(PortfolioRevisionActionValues);
 export type PortfolioRevisionAction = z.infer<typeof PortfolioRevisionActionSchema>;
+
+export const PortfolioAssessmentStatusValues = [
+  'QUEUED',
+  'RUNNING',
+  'READY',
+  'FAILED',
+] as const;
+export const PortfolioAssessmentStatusSchema = z.enum(PortfolioAssessmentStatusValues);
+export type PortfolioAssessmentStatus = z.infer<typeof PortfolioAssessmentStatusSchema>;

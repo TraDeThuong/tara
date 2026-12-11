@@ -5,7 +5,7 @@ export default defineNuxtConfig({
   modules: ['@nuxt/ui'],
   css: ['~/assets/css/main.css'],
   build: {
-    transpile: ['@tara/contracts', 'zod'],
+    transpile: ['@tara/contracts', 'zod', 'echarts', 'vue-echarts', 'zrender'],
   },
   nitro: {
     externals: {

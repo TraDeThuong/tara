@@ -105,4 +105,15 @@
 | `PATCH` | `/api/v1/admin/career-ai/cvs/:versionId` | `{ title?, templateId?, contentJson? }` (validated against `CvContentSchema`) | `{ data: cvVersion }` (never mutates base Profile) | `400 VALIDATION_ERROR`, `404 CV_VERSION_NOT_FOUND` |
 | `POST` | `/api/v1/admin/career-ai/cvs/:versionId/export-event` | `{ format: 'PRINT_PDF' \| 'MARKDOWN' }` | `{ data: { lastExportedAt, markdown?: string } }` (V1 Print-to-PDF renders in Nuxt `@media print` view; `markdown` returned deterministically for Copy/Download; **DOCX endpoint `/export?format=docx` deferred to v1.1**) | `404 CV_VERSION_NOT_FOUND` |
 
+### 4.4 Portfolio & Journal Insights (`/api/v1/admin/insights/*`, `DEC-054`)
+*All routes require `requireAuth` and evaluate strictly `PUBLISHED` Portfolio + Journal data.*
+
+| Method | Endpoint | Request | Response | Validation / Errors |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/admin/insights` | — | `{ data: { syncState, isLlmConfigured, currentSnapshotHash, deterministic, latestReadyAssessment, latestAttempt, history[], evidenceLookup[] } }` (live Tier 1 metrics + latest `READY` AI assessment + score timeline) | `401 UNAUTHORIZED` |
+| `GET` | `/api/v1/admin/insights/history` | Query `?limit` (`1–50`, default `20`) | `{ data: historyPoints[] }` (`READY` checkpoints newest-first) | `401 UNAUTHORIZED` |
+| `GET` | `/api/v1/admin/insights/assessments/:assessmentId` | `params.assessmentId` (UUID) | `{ data: assessment }` (full deterministic + AI snapshot for a historical checkpoint) | `401 UNAUTHORIZED`, `404 PORTFOLIO_ASSESSMENT_NOT_FOUND` |
+| `GET` | `/api/v1/admin/insights/events` | `Accept: text/event-stream` | SSE stream emitting `connected` and `sync` events (`QUEUED` / `RUNNING` / `UP_TO_DATE` / `FAILED`) with `15s` keepalive heartbeats | `401 UNAUTHORIZED` |
+| `POST` | `/api/v1/admin/insights/refresh` | Optional `{ force?: boolean }` (`csrfOriginCheck` + `careerAiLimiter`) | `{ data: assessment \| null }` (runs or reuses matching-hash assessment) | `400 PORTFOLIO_PUBLISHED_EMPTY`, `401 UNAUTHORIZED`, `403 CSRF_ORIGIN_MISMATCH`, `429 RATE_LIMITED`, `503 LLM_OVERLOADED` |
+
 *Future v1.1 Career AI Endpoint (Not in V1):* `POST /api/v1/admin/career-ai/growth-review` — analyzes `PortfolioRevision` history over a time window via `LLMProvider` (`DEC-030`).

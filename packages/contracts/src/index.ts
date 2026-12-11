@@ -4,6 +4,7 @@ export * from './career-ai.js';
 export * from './contact.js';
 export * from './enums.js';
 export * from './health.js';
+export * from './insights.js';
 export * from './journal.js';
 export * from './media.js';
 export * from './portfolio.js';

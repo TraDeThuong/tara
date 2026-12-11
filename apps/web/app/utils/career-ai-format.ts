@@ -1,7 +1,10 @@
 import type {
   AnalysisConfidence,
   ApplicationVerdict,
+  CompatibilityAnalysisDto,
+  CompatibilityReport,
   EvidenceSourceType,
+  JobDescriptionDto,
   ScoringCategory,
 } from '@tara/contracts';
 
@@ -217,4 +220,60 @@ export function resolveSnapshotEntity(
         adminRoute: mapping.route,
       };
   }
+}
+
+export interface AnalyzedRequirementRef {
+  reqId: string;
+  statement: string;
+  category: string | null;
+  importance: 'MANDATORY' | 'PREFERRED' | null;
+}
+
+/**
+ * Resolve a requirement strictly from the analysis report (frozen at analysis time).
+ * Legacy reports without `requirementResults` fall back to their section 4/5/6 lists,
+ * never to the live JD structure, whose REQ-xx IDs may have been re-numbered.
+ */
+export function resolveAnalyzedRequirement(
+  report: CompatibilityReport,
+  reqId: string,
+): AnalyzedRequirementRef | null {
+  const result = report.requirementResults?.find((item) => item.reqId === reqId);
+  if (result) {
+    return {
+      reqId: result.reqId,
+      statement: result.statement,
+      category: result.category,
+      importance: result.importance,
+    };
+  }
+  const missing = report.missingRequirements.find((item) => item.reqId === reqId);
+  if (missing) {
+    return { reqId, statement: missing.statement, category: null, importance: missing.importance };
+  }
+  const listed =
+    report.matchedRequirements.find((item) => item.reqId === reqId) ??
+    report.partialMatches.find((item) => item.reqId === reqId);
+  return listed ? { reqId, statement: listed.statement, category: null, importance: null } : null;
+}
+
+/** Human-readable reasons why a stored analysis no longer reflects the current JD. */
+export function getAnalysisStaleReasons(
+  analysis: CompatibilityAnalysisDto,
+  jd: Pick<JobDescriptionDto, 'contentHash' | 'structuredJdHash'>,
+): string[] {
+  const reasons: string[] = [];
+  if (analysis.jdContentHash !== jd.contentHash) {
+    reasons.push('The JD text was edited after this analysis ran.');
+  } else if (
+    analysis.structuredJdHash &&
+    jd.structuredJdHash &&
+    analysis.structuredJdHash !== jd.structuredJdHash
+  ) {
+    reasons.push('JD requirements were re-structured (REQ IDs may differ from the current blueprint).');
+  }
+  if (!analysis.scoringEngineVersion) {
+    reasons.push('This report was produced by a legacy scoring engine; re-analyze for corrected scoring and per-requirement detail.');
+  }
+  return reasons;
 }

@@ -15,6 +15,14 @@ const scoreTone = computed(() => getScoreTone(props.report.overallScore.score));
 const verdictMeta = computed(() =>
   getVerdictMeta(props.report.applicationRecommendations.shouldApply),
 );
+const verdictAdjustment = computed(() => {
+  const meta = props.report.scoringMeta;
+  if (!meta?.modelVerdict || !meta.verdictAdjustmentReason) return null;
+  return {
+    modelLabel: getVerdictMeta(meta.modelVerdict).label,
+    reason: meta.verdictAdjustmentReason,
+  };
+});
 const confidenceColor = computed(() =>
   getConfidenceColor(props.report.insufficientDataWarnings.confidenceLevel),
 );
@@ -87,6 +95,15 @@ const ringDashOffset = computed(() => {
               {{ verdictMeta.label }}
             </UBadge>
           </div>
+          <p
+            v-if="verdictAdjustment"
+            class="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-(--ink-secondary)"
+          >
+            <UIcon name="i-lucide-scale" class="mr-1 inline h-3.5 w-3.5 text-amber-500" />
+            Deterministic guardrail lowered the model verdict
+            <span class="font-semibold">{{ verdictAdjustment.modelLabel }}</span>.
+            {{ verdictAdjustment.reason }}
+          </p>
           <p class="mt-2.5 text-sm font-semibold text-(--ink-primary)">
             {{ report.executiveSummary.verdict }}
           </p>
@@ -116,7 +133,7 @@ const ringDashOffset = computed(() => {
           03 // Category Score Breakdown (Deterministic Re-Normalized Weights)
         </h4>
         <span class="font-mono text-[11px] text-(--ink-muted)">
-          MANDATORY 1.0× · PREFERRED / INFERRED 0.4×
+          MANDATORY 1.0× · PREFERRED / INFERRED 0.4× · NOT EVIDENCED PREFERRED 0.2×
         </span>
       </div>
 

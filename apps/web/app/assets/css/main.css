@@ -7,6 +7,16 @@
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
+/* Semantic tone utilities backed by the light/dark tokens below */
+@theme inline {
+  --color-tone-success: var(--tone-success);
+  --color-tone-warning: var(--tone-warning);
+  --color-tone-danger: var(--tone-danger);
+  --color-tone-info: var(--tone-info);
+  --color-tone-accent: var(--tone-accent);
+  --color-tone-signal: var(--tone-signal);
+}
+
 /* ============================================================================
  * TARA Design Tokens — Crystal Light (Default) & Cosmic Ice (Dark)
  * Defined in docs/design-system.md (DEC-039, DEC-043)
@@ -35,6 +45,18 @@
   --status-success: #059669;
   --status-warning: #D97706;
   --status-danger: #DC2626;
+
+  /* Elevated inner surface (nested panels inside glass cards) */
+  --surface-elevated: #FFFFFF;
+
+  /* Text-safe semantic tones (WCAG AA >= 4.5:1 on light glass surfaces).
+   * Use via Tailwind: text-tone-success, bg-tone-success/10, border-tone-success/30 ... */
+  --tone-success: #047857;
+  --tone-warning: #B45309;
+  --tone-danger: #BE123C;
+  --tone-info: #0369A1;
+  --tone-accent: #6D28D9;
+  --tone-signal: #0E7490;
 
   /* Effects & overlays */
   --glass-sheen: rgba(255, 255, 255, 0.34);
@@ -69,6 +91,15 @@
   --status-success: #22E59B;
   --status-warning: #FACC15;
   --status-danger: #FF5E7E;
+
+  --surface-elevated: #0F1A33;
+
+  --tone-success: #34D399;
+  --tone-warning: #FBBF24;
+  --tone-danger: #FB7185;
+  --tone-info: #38BDF8;
+  --tone-accent: #A78BFA;
+  --tone-signal: #22D3EE;
 
   --glass-sheen: rgba(255, 255, 255, 0.24);
   --glow-core: #F0F9FF;

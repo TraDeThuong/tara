@@ -11,6 +11,7 @@ import type {
 import { Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../shared/db/prisma.js';
 import { AppError } from '../../shared/errors/app-error.js';
+import { emitPortfolioPublishedChange } from '../../shared/events/portfolio-events.js';
 import {
   cleanupRemovedMediaObjectsAfterCommit,
   finalizeMediaAttachmentsInTx,
@@ -115,7 +116,7 @@ export async function upsertAdminJournalProfile(
   ownerId: string,
   body: UpdateJournalProfileBody,
 ): Promise<JournalProfileDto> {
-  const updatedDto = await prisma.$transaction(async (tx) => {
+  const { dto: updatedDto, affectsPublished } = await prisma.$transaction(async (tx) => {
     const existing = await tx.journalProfile.findUnique({
       where: { ownerId },
     });
@@ -163,10 +164,16 @@ export async function upsertAdminJournalProfile(
       afterJson: afterDto,
     });
 
-    return afterDto;
+    return {
+      dto: afterDto,
+      affectsPublished: Boolean(existing?.isPublished || saved.isPublished),
+    };
   });
 
   invalidatePublicJournalCache(ownerId);
+  if (affectsPublished) {
+    emitPortfolioPublishedChange(ownerId);
+  }
   return updatedDto;
 }
 
@@ -253,6 +260,9 @@ export async function createAdminJournalPost(
   }
 
   invalidatePublicJournalCache(ownerId);
+  if (createdDto.status === 'PUBLISHED') {
+    emitPortfolioPublishedChange(ownerId);
+  }
   return createdDto;
 }
 
@@ -341,11 +351,14 @@ export async function updateAdminJournalPost(
 
   await cleanupRemovedMediaObjectsAfterCommit(result.removedStorageKeys);
   invalidatePublicJournalCache(ownerId);
+  if (existing.status === 'PUBLISHED' || result.dto.status === 'PUBLISHED') {
+    emitPortfolioPublishedChange(ownerId);
+  }
   return result.dto;
 }
 
 export async function deleteAdminJournalPost(ownerId: string, id: string): Promise<void> {
-  const removedStorageKeys = await prisma.$transaction(async (tx) => {
+  const { removedStorageKeys, wasPublished } = await prisma.$transaction(async (tx) => {
     const existing = await tx.journalPost.findFirst({
       where: { id, ownerId },
       include: JOURNAL_POST_WITH_COVER_INCLUDE,
@@ -375,9 +388,15 @@ export async function deleteAdminJournalPost(ownerId: string, id: string): Promi
       afterJson: null,
     });
 
-    return keys;
+    return {
+      removedStorageKeys: keys,
+      wasPublished: existing.status === 'PUBLISHED',
+    };
   });
 
   await cleanupRemovedMediaObjectsAfterCommit(removedStorageKeys);
   invalidatePublicJournalCache(ownerId);
+  if (wasPublished) {
+    emitPortfolioPublishedChange(ownerId);
+  }
 }

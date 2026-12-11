@@ -15,7 +15,9 @@ import { prisma } from '../../shared/db/prisma.js';
 import { AppError } from '../../shared/errors/app-error.js';
 import {
   buildDeterministicCompatibilityReport,
+  computeStructuredJdHash,
   evaluateCompatibilityWithLlm,
+  SCORING_ENGINE_VERSION,
   isCachedStructuredJdValid,
   prismaProfileSnapshotPort,
   resolveCompactProfileContext,
@@ -513,15 +515,21 @@ export async function analyzeJobDescription(
     );
   }
 
+  // Re-structuring the same contentHash re-numbers REQ-xx IDs, so the cache must be
+  // bound to the exact structured requirement set and the deterministic engine version.
+  const structuredJdHash = computeStructuredJdHash(structuredJd);
+
   if (!options?.forceReanalyze) {
     const cachedAnalysis = await prisma.compatibilityAnalysis.findFirst({
       where: {
         ownerId,
         jobDescriptionId: jd.id,
         jdContentHash: jd.contentHash,
+        structuredJdHash,
         profileSnapshotHash: snapshotResult.snapshotHash,
         schemaVersion: CAREER_AI_SCHEMA_VERSION,
         promptVersion: COMPATIBILITY_ANALYSIS_PROMPT_VERSION,
+        scoringEngineVersion: SCORING_ENGINE_VERSION,
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -579,6 +587,8 @@ export async function analyzeJobDescription(
             snapshotResult.snapshot as unknown as Prisma.InputJsonValue,
           profileSnapshotHash: snapshotResult.snapshotHash,
           jdContentHash: jd.contentHash,
+          structuredJdHash: deterministic.structuredJdHash,
+          scoringEngineVersion: SCORING_ENGINE_VERSION,
           idempotencyKey: idempotencyKey ?? null,
           provider: usage.provider,
           model: usage.model,

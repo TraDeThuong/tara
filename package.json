@@ -8,6 +8,7 @@
     "dev:web": "pnpm --filter @tara/contracts build && pnpm --filter web dev",
     "dev:api": "pnpm --filter @tara/contracts build && pnpm --filter api dev",
     "build": "pnpm --filter @tara/contracts build && pnpm --filter api build && pnpm --filter web build",
-    "typecheck": "pnpm --filter @tara/contracts build && pnpm -r typecheck"
+    "typecheck": "pnpm --filter @tara/contracts build && pnpm -r typecheck",
+    "test": "pnpm --filter @tara/contracts build && pnpm --filter api test"
   }
 }

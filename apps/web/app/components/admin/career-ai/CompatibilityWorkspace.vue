@@ -6,7 +6,13 @@ import type {
   EvidenceItem,
   JobDescriptionDto,
 } from '@tara/contracts';
-import { formatAnalysisCost, getConfidenceColor, getScoreTone } from '~/utils/career-ai-format';
+import {
+  formatAnalysisCost,
+  getAnalysisStaleReasons,
+  getConfidenceColor,
+  getScoreTone,
+  resolveAnalyzedRequirement,
+} from '~/utils/career-ai-format';
 import { formatDateTime } from '~/utils/format';
 
 const props = defineProps<{
@@ -90,6 +96,18 @@ const filteredEvidence = computed(() => {
   );
 });
 
+const staleReasons = computed(() =>
+  props.selectedAnalysis ? getAnalysisStaleReasons(props.selectedAnalysis, props.jd) : [],
+);
+
+const drawerRequirement = computed(() => {
+  if (!activeEvidence.value || !props.selectedAnalysis) return null;
+  return resolveAnalyzedRequirement(
+    props.selectedAnalysis.reportJson,
+    activeEvidence.value.requirementId,
+  );
+});
+
 function openEvidenceById(evidenceId: string) {
   const item =
     props.selectedAnalysis?.reportJson.evidenceMap.find(
@@ -112,7 +130,7 @@ const tabs = computed<Array<{ key: ReportTab; label: string }>>(() => {
     {
       key: 'REQUIREMENTS',
       label: report
-        ? `Requirements (${report.matchedRequirements.length + report.partialMatches.length + report.missingRequirements.length})`
+        ? `Requirements (${report.requirementResults?.length ?? report.matchedRequirements.length + report.partialMatches.length + report.missingRequirements.length})`
         : 'Requirements',
     },
     { key: 'GAPS', label: 'Gap Analysis' },
@@ -282,6 +300,20 @@ const tabs = computed<Array<{ key: ReportTab; label: string }>>(() => {
       </div>
 
       <div v-else class="space-y-5">
+        <UAlert
+          v-if="staleReasons.length > 0"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-history"
+          title="This report may be outdated"
+        >
+          <template #description>
+            <ul class="mt-1 list-disc space-y-0.5 pl-4 text-xs">
+              <li v-for="reason in staleReasons" :key="reason">{{ reason }}</li>
+            </ul>
+          </template>
+        </UAlert>
+
         <!-- Telemetry Bar -->
         <div
           class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-(--glass-border) bg-(--surface-elevated)/30 px-4 py-2.5 font-mono text-[11px] text-(--ink-muted)"
@@ -290,6 +322,8 @@ const tabs = computed<Array<{ key: ReportTab; label: string }>>(() => {
             <span>{{ selectedAnalysis.provider }} / {{ selectedAnalysis.model }}</span>
             <span>·</span>
             <span>Prompt {{ selectedAnalysis.promptVersion }}</span>
+            <span>·</span>
+            <span>Engine {{ selectedAnalysis.scoringEngineVersion ?? 'legacy' }}</span>
             <span>·</span>
             <span>
               {{ selectedAnalysis.inputTokens.toLocaleString() }} in /
@@ -400,7 +434,7 @@ const tabs = computed<Array<{ key: ReportTab; label: string }>>(() => {
     <AdminCareerAiEvidenceGroundingDrawer
       v-model:open="drawerOpen"
       :evidence="activeEvidence"
-      :structured-jd="jd.structuredRequirementsJson"
+      :linked-requirement="drawerRequirement"
       :snapshot-json="selectedAnalysis?.profileSnapshotJson ?? {}"
     />
   </UiGlassCard>

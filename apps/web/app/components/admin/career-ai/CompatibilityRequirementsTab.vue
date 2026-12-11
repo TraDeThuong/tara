@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import type { CompatibilityReport } from '@tara/contracts';
+import type {
+  CompatibilityReport,
+  RequirementMatchStatus,
+  RequirementStatusSource,
+} from '@tara/contracts';
 
 const props = defineProps<{
   report: CompatibilityReport;
@@ -9,53 +13,66 @@ const emit = defineEmits<{
   'select-evidence': [evidenceId: string];
 }>();
 
-type ReqFilter = 'ALL' | 'MATCHED' | 'PARTIAL' | 'NOT_EVIDENCED' | 'NOT_MET';
+type RowKind = 'MATCHED' | 'PARTIAL' | 'NOT_EVIDENCED' | 'NOT_MET' | 'NOT_APPLICABLE';
+type ReqFilter = 'ALL' | RowKind;
 
 const activeFilter = ref<ReqFilter>('ALL');
 const searchQuery = ref('');
 
-const counts = computed(() => {
-  const notEvidenced = props.report.missingRequirements.filter(
-    (item) => item.matchStatus === 'NOT_EVIDENCED',
-  ).length;
-  const notMet = props.report.missingRequirements.filter(
-    (item) => item.matchStatus === 'NOT_MET',
-  ).length;
-  const matched = props.report.matchedRequirements.length;
-  const partial = props.report.partialMatches.length;
-
-  return {
-    all: matched + partial + notEvidenced + notMet,
-    matched,
-    partial,
-    notEvidenced,
-    notMet,
-  };
-});
-
 interface UnifiedRow {
   reqId: string;
   statement: string;
-  kind: 'MATCHED' | 'PARTIAL' | 'NOT_EVIDENCED' | 'NOT_MET';
-  evidenceIds?: string[];
+  kind: RowKind;
+  category?: string;
+  evidenceIds: string[];
   partialReason?: string | null;
   missingAspect?: string | null;
   importance?: 'MANDATORY' | 'PREFERRED';
   gapNote?: string | null;
+  statusSource?: RequirementStatusSource;
+  excludedFromScore?: boolean;
+  scoringWeight?: number;
 }
 
-const rows = computed<UnifiedRow[]>(() => {
+function toKind(status: RequirementMatchStatus): RowKind {
+  return status === 'PARTIALLY_MATCHED' ? 'PARTIAL' : status;
+}
+
+const STATUS_SOURCE_LABEL: Partial<Record<RequirementStatusSource, string>> = {
+  DOWNGRADED: 'Downgraded: no verified evidence',
+  SYNTHESIZED: 'Omitted by model',
+  RULE_NOT_APPLICABLE: 'Administrative (rule)',
+  RULE_OVERRIDE: 'N/A rejected (rule)',
+};
+
+/** All rows, preferring the self-contained engine 2.0 `requirementResults`. */
+const allRows = computed<UnifiedRow[]>(() => {
+  const results = props.report.requirementResults;
+  if (results && results.length > 0) {
+    return results.map((item) => ({
+      reqId: item.reqId,
+      statement: item.statement,
+      kind: toKind(item.matchStatus),
+      category: item.category,
+      evidenceIds: item.evidenceIds,
+      partialReason: item.partialReason,
+      missingAspect: item.missingAspect,
+      importance: item.importance,
+      gapNote: item.gapNote,
+      statusSource: item.statusSource,
+      excludedFromScore: item.excludedFromScore,
+      scoringWeight: item.scoringWeight,
+    }));
+  }
+
+  // Legacy reports (engine < 2.0.0): reconstruct from sections 4/5/6.
   const evidenceIdsByReqId = new Map<string, string[]>();
   for (const item of props.report.evidenceMap) {
     const existing = evidenceIdsByReqId.get(item.requirementId);
-    if (existing) {
-      existing.push(item.evidenceId);
-    } else {
-      evidenceIdsByReqId.set(item.requirementId, [item.evidenceId]);
-    }
+    if (existing) existing.push(item.evidenceId);
+    else evidenceIdsByReqId.set(item.requirementId, [item.evidenceId]);
   }
-
-  const all: UnifiedRow[] = [
+  return [
     ...props.report.matchedRequirements.map((item) => ({
       reqId: item.reqId,
       statement: item.statement,
@@ -74,15 +91,28 @@ const rows = computed<UnifiedRow[]>(() => {
       reqId: item.reqId,
       statement: item.statement,
       kind: item.matchStatus,
+      evidenceIds: [],
       importance: item.importance,
       gapNote: item.gapNote,
     })),
-  ];
+  ].sort((a, b) => a.reqId.localeCompare(b.reqId));
+});
 
-  all.sort((a, b) => a.reqId.localeCompare(b.reqId));
+const counts = computed(() => {
+  const count = (kind: RowKind) => allRows.value.filter((row) => row.kind === kind).length;
+  return {
+    all: allRows.value.length,
+    matched: count('MATCHED'),
+    partial: count('PARTIAL'),
+    notEvidenced: count('NOT_EVIDENCED'),
+    notMet: count('NOT_MET'),
+    notApplicable: count('NOT_APPLICABLE'),
+  };
+});
 
+const rows = computed<UnifiedRow[]>(() => {
   const q = searchQuery.value.trim().toLowerCase();
-  return all.filter((row) => {
+  return allRows.value.filter((row) => {
     if (activeFilter.value !== 'ALL' && row.kind !== activeFilter.value) {
       return false;
     }
@@ -90,6 +120,7 @@ const rows = computed<UnifiedRow[]>(() => {
     return (
       row.reqId.toLowerCase().includes(q) ||
       row.statement.toLowerCase().includes(q) ||
+      (row.category?.toLowerCase().includes(q) ?? false) ||
       (row.partialReason?.toLowerCase().includes(q) ?? false) ||
       (row.missingAspect?.toLowerCase().includes(q) ?? false) ||
       (row.gapNote?.toLowerCase().includes(q) ?? false)
@@ -103,6 +134,9 @@ const filterOptions = computed<Array<{ key: ReqFilter; label: string; count: num
   { key: 'PARTIAL', label: 'Partial (Sec 5)', count: counts.value.partial },
   { key: 'NOT_EVIDENCED', label: 'Not Evidenced (Sec 6)', count: counts.value.notEvidenced },
   { key: 'NOT_MET', label: 'Not Met (Sec 6)', count: counts.value.notMet },
+  ...(counts.value.notApplicable > 0
+    ? [{ key: 'NOT_APPLICABLE' as const, label: 'Not Scored (N/A)', count: counts.value.notApplicable }]
+    : []),
 ]);
 </script>
 
@@ -179,13 +213,16 @@ const filterOptions = computed<Array<{ key: ReqFilter; label: string; count: num
               NOT EVIDENCED
             </UBadge>
             <UBadge
-              v-else
+              v-else-if="row.kind === 'NOT_MET'"
               color="error"
               variant="subtle"
               size="xs"
               class="font-mono"
             >
               NOT MET
+            </UBadge>
+            <UBadge v-else color="neutral" variant="outline" size="xs" class="font-mono">
+              N/A
             </UBadge>
 
             <UBadge
@@ -197,10 +234,40 @@ const filterOptions = computed<Array<{ key: ReqFilter; label: string; count: num
             >
               {{ row.importance }}
             </UBadge>
+
+            <span v-if="row.category" class="font-mono text-[11px] text-(--ink-muted)">
+              {{ row.category }}
+            </span>
+
+            <UBadge
+              v-if="row.statusSource && STATUS_SOURCE_LABEL[row.statusSource]"
+              color="warning"
+              variant="outline"
+              size="xs"
+              class="font-mono"
+            >
+              {{ STATUS_SOURCE_LABEL[row.statusSource] }}
+            </UBadge>
+
+            <UBadge
+              v-if="row.excludedFromScore && row.kind !== 'NOT_APPLICABLE'"
+              color="neutral"
+              variant="outline"
+              size="xs"
+              class="font-mono"
+            >
+              Not scored
+            </UBadge>
+            <span
+              v-else-if="row.scoringWeight !== undefined && !row.excludedFromScore"
+              class="font-mono text-[11px] text-(--ink-muted)"
+            >
+              w {{ row.scoringWeight }}
+            </span>
           </div>
 
           <div
-            v-if="row.evidenceIds && row.evidenceIds.length > 0"
+            v-if="row.evidenceIds.length > 0"
             class="flex flex-wrap items-center gap-1.5"
           >
             <UButton

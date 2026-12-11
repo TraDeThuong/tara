@@ -80,7 +80,7 @@ Before scoring, the JD is separated into contextual metadata (`hiringStatus`: `A
 2. **Five Match States (Never Conflate `NOT_EVIDENCED` with `NOT_MET`):**
    - `MATCHED` (`1.0`): Clear, verified evidence in Profile/Experience/Projects/Education/Certs.
    - `PARTIALLY_MATCHED` (`0.5`): Adjacent tech, partial scope, or `EXPLORING` proficiency when `CORE` is needed.
-   - `NOT_EVIDENCED` (`0.0` if `MANDATORY` + flagged separately in `insufficientDataWarnings`; excluded from penalty if optional/missing-context detail): Profile contains no positive or negative proof — prompts user to add missing evidence if they actually have it, rather than asserting they lack it.
+   - `NOT_EVIDENCED` (`0.0` credit, kept in the denominator: full weight if `MANDATORY`, half weight (`0.4 × 0.5 = 0.2`) if `PREFERRED`; flagged in `insufficientDataWarnings`, `DEC-055`): Profile contains no positive or negative proof — prompts user to add missing evidence if they actually have it, rather than asserting they lack it. Guarantees `PARTIALLY_MATCHED > NOT_EVIDENCED > NOT_MET`, so anti-fabrication downgrades and model omissions can never raise the score.
    - `NOT_MET` (`0.0`): Profile explicitly conflicts with the requirement (e.g., requires 5+ years enterprise Java, profile shows 1 year frontend JS).
    - `NOT_APPLICABLE` (excluded from numerator & denominator): Criteria not requested by JD or irrelevant to the role.
 3. **Starter Category Weights & Re-Normalization:**
@@ -92,6 +92,12 @@ Before scoring, the JD is separated into contextual metadata (`hiringStatus`: `A
    - **Requirement Weight Multiplier:** `MANDATORY` = `1.0`, `PREFERRED` = `0.4` (advisory/inferred capped at `0.4`).
    - **Dynamic Re-Normalization:** If a category has zero applicable requirements in the JD (e.g., JD mentions no Education or Language requirement), that category is marked `NOT_APPLICABLE` and the remaining active weights are re-normalized so their sum equals `1.0` (`overallScore = round(sum(activeCategoryScore * activeWeight) / sum(activeWeight))`).
    - **Confidence Level:** Computed from ratio of `NOT_EVIDENCED` requirements and profile completeness (`HIGH`, `MEDIUM`, `LOW`).
+4. **Deterministic Guardrails (Scoring Engine `2.0.0`, `DEC-055`):**
+   - **Category rules:** `APPLICATION_PROCESS` / `JOB_OVERVIEW` are always `NOT_APPLICABLE`; `ELIGIBILITY_LOCATION` is evaluated but excluded from the score (a `MANDATORY` `NOT_MET` caps the verdict); a model `NOT_APPLICABLE` on an evaluative category (technical, experience, seniority, project, education, certification, language, responsibility) is reset to `NOT_EVIDENCED`.
+   - **Evidence binding & grounding:** evidence counts only for the `requirementId` it was emitted for; `quotedSnippet` must be a verbatim substring of (or share `>= 50%` significant tokens with) the cited entity's raw snapshot text — never the LLM digest; duplicate `evidenceId`s are re-keyed (`EV-01.2`) instead of being treated as fabricated.
+   - **Narrative reconciliation:** section 8 `technicalSkillsGapAnalysis` is derived from `TECHNICAL_SKILL` results (`overqualified` filtered to real snapshot skills); strengths citing only invalid `EV-xx` are dropped; roadmap `relatedReqIds` are validated and steps for fully `MATCHED` requirements removed; `shouldApply` can only be lowered by caps (score band `80/65/45`, mandatory `NOT_MET` → `STRETCH`, `LOW` confidence → `YES_WITH_TAILORING`) and the original verdict is kept in `scoringMeta.modelVerdict`.
+   - **Self-contained reports & cache binding:** each report embeds `requirementResults[]` (frozen requirement copy + status source + effective weight) and `scoringMeta`; `CompatibilityAnalysis` stores `structuredJdHash` + `scoringEngineVersion`, both part of the reuse key, so re-structuring (re-numbered `REQ-xx`) or engine upgrades never serve stale reports.
+   - **Prompt context:** the compact formatter adds a deterministic merged `EXPERIENCE TOTAL` line and `EXPIRED` certification tags; fresh digests are re-rendered from `digestJson` at analysis time.
 
 ---
 
@@ -158,3 +164,12 @@ Structured JSON stored in `TailoredCvVersion.contentJson`:
   5. Tailored CV Prose Quality (15%)
   6. Cost per Full Workflow & P95 Latency + Rate-Limit Stability (10%)
 - **Confirmed V1 Provider Strategy (`DEC-022`, `DEC-052`):** Both `gemini.adapter.ts` (`@google/genai`, `LLM_PROVIDER=gemini` default for free-tier dev/learning: `gemini-3.5-flash-lite` / `gemini-3.8-flash`) and `openai.adapter.ts` (`LLM_PROVIDER=openai` ready for production: `gpt-6-luna` / `gpt-6.1-terra` / `gpt-6.2-sol`) implement `LlmProvider`, switched via `.env` without changing business code. Model choices are verified against the **V1 Evaluation Dataset** (`docs/test-strategy.md`) during Stage 4.
+
+---
+
+## 7. Published Portfolio & Journal Self-Assessment (`modules/insights/`, `DEC-054`)
+
+Separate from `ProfileAiDigest` (`DEC-053`, which compresses all portfolio data for JD matching), `apps/api/src/modules/insights/` powers `/admin/insights` as a **CQRS-lite read model** over strictly `PUBLISHED` Portfolio + Journal data:
+- **Read Port & Deterministic Tier 1 (`published-snapshot.port.ts`, `deterministic-analyzer.ts`):** Computes real-time inventory, canonical-alias Skill ↔ Experience/Project evidence coverage (`provenSkills`, `unprovenSkills`, `unlistedTech`), merged work-experience duration, quantified achievement ratio, project context/proof completeness, certification expiry alerts, Journal cadence/topics, rule-based completeness audit (`completenessScore` `0–100`), recent `PortfolioRevision` growth events, and recurring `NOT_MET`/`NOT_EVIDENCED` gaps across recent `CompatibilityAnalysis` reports.
+- **Grounded Tier 2 AI Audit (`insights.prompt.ts`, `insights.service.ts`):** Runs `PORTFOLIO_INSIGHTS_PROMPT_VERSION = 'v1.0.0'` on the primary LLM tier outside `prisma.$transaction`, sanitizing all `evidenceIds` against valid published UUIDs and action `targetPath`s against allowed CMS routes, blending `overallScore = round(completenessScore * 0.4 + aiReadinessScore * 0.6)`, and persisting versioned `PortfolioAssessment` history checkpoints (`QUEUED`/`RUNNING`/`READY`/`FAILED`).
+- **Auto-Publish Event Sync & BullMQ Seam (`insights-scheduler.ts`):** Subscribes to `emitPortfolioPublishedChange(ownerId)` from both `portfolio.admin.ts` and `journal.service.ts` with a `20s` debounce + single-flight coalescing (`InMemoryInsightsScheduler` behind `InsightsJobScheduler`) and pushes live state updates to the Admin UI over `GET /api/v1/admin/insights/events` (SSE). Stage 5 swaps in **Redis + BullMQ** behind `InsightsJobScheduler` for durable retries.

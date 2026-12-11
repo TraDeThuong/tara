@@ -340,6 +340,8 @@
 | `profileSnapshotJson` | `JSONB` | **Immutable snapshot** of Profile, Skills, WorkExperience, Projects, Education, Certifications at analysis time (preserves `sourceId`s & explainability after profile edits/deletes) |
 | `profileSnapshotHash` | `String` | SHA-256 of canonical profile snapshot (for idempotency/dedup checks) |
 | `jdContentHash` | `String` | Snapshot of `JobDescription.contentHash` used for this run |
+| `structuredJdHash` | `String?` | SHA-256 of the exact canonical `StructuredJd` evaluated (re-structuring re-numbers `REQ-xx`); part of the reuse key (`DEC-055`) |
+| `scoringEngineVersion` | `String?` | Deterministic engine version (`2.0.0`); part of the reuse key so engine upgrades never serve stale scores; `null` = legacy row (`DEC-055`) |
 | `idempotencyKey` | `String?` | Optional client request key preventing duplicate LLM calls on double-click/retry |
 | `provider` | `String` | Adapter name (e.g., `'openai'`) |
 | `model` | `String` | Model identifier (e.g., `'gpt-4.1'`) |
@@ -376,6 +378,29 @@
 | `createdAt`, `updatedAt` | `DateTime` | Audit timestamps |
 
 - **Indexes:** `UNIQUE(jobDescriptionId, versionNumber)`, `UNIQUE(ownerId, idempotencyKey)`, `(ownerId, jobDescriptionId, createdAt)`.
+
+#### `PortfolioAssessment` (`DEC-054`)
+| Field | Type & Constraints | Notes |
+| :--- | :--- | :--- |
+| `id` | `UUID` PK | Assessment checkpoint ID |
+| `ownerId` | `UUID` FK → `User.id` (`onDelete: Cascade`) | Owner scope |
+| `publishedSnapshotHash` | `String` | SHA-256 of canonical **PUBLISHED-only** Portfolio + Journal snapshot |
+| `schemaVersion` | `String` | Insights contract version (`'1.0.0'`) |
+| `promptVersion` | `String` | AI portfolio audit prompt version |
+| `status` | `PortfolioAssessmentStatus` | `QUEUED`, `RUNNING`, `READY`, `FAILED` |
+| `triggerSource` | `String` | `'AUTO_PUBLISH'` \| `'MANUAL'` |
+| `overallScore` | `Int` | Blended `0–100` readiness (`40% completenessScore + 60% aiReadinessScore`) |
+| `completenessScore` | `Int` | Deterministic rule-based `0–100` completeness score |
+| `aiReadinessScore` | `Int?` | LLM qualitative readiness score (`0–100`, populated when `READY`) |
+| `deterministicMetricsJson` | `JSONB` | Snapshot of Tier 1 deterministic inventory, skill proof matrix, depth metrics, Journal metrics, and audit checklist |
+| `aiReportJson` | `JSONB?` | Grounded `PortfolioAssessmentAiReport` (recruiter positioning, pillar scores, strengths/gaps with verified `evidenceIds`, Journal thought leadership, action plan) |
+| `errorCode`, `errorMessage` | `String?` | Populated on `FAILED` runs without discarding earlier `READY` checkpoints |
+| `provider`, `model` | `String?` | LLM provider/model telemetry |
+| `inputTokens`, `outputTokens`, `latencyMs` | `Int?` | Token & latency telemetry |
+| `estimatedCostUsd` | `Decimal(10,6)?` | Point-in-time estimated USD cost |
+| `createdAt`, `updatedAt` | `DateTime` | Audit timestamps |
+
+- **Indexes:** `(ownerId, createdAt)`, `(ownerId, status, createdAt)`, `(ownerId, publishedSnapshotHash, status)`.
 
 ---
 

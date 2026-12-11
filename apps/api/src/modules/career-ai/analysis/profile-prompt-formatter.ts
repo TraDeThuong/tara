@@ -1,4 +1,5 @@
 import type { ProfileAiDigestContent } from '@tara/contracts';
+import { computeMergedExperienceMonths } from '../../insights/deterministic-analyzer.js';
 import type { ProfileSnapshot } from './profile-snapshot.port.js';
 
 export function estimateTokenCount(text: string): number {
@@ -42,6 +43,22 @@ function formatPeriod(
 }
 
 /**
+ * Deterministic total professional experience (overlapping roles merged) so the LLM
+ * never has to add up date ranges itself when judging years/seniority requirements.
+ */
+export function formatExperienceTotalLine(snapshot: ProfileSnapshot, now: Date): string {
+  const dated = snapshot.experiences.filter(
+    (exp): exp is typeof exp & { startDate: string } => exp.startDate !== null,
+  );
+  const undatedCount = snapshot.experiences.length - dated.length;
+  const months = dated.length > 0 ? computeMergedExperienceMonths(dated, now) : 0;
+  const years = (months / 12).toFixed(1);
+  const undatedNote =
+    undatedCount > 0 ? `; ${undatedCount} role(s) without start date excluded` : '';
+  return `EXPERIENCE TOTAL (deterministic, overlaps merged, as of ${now.toISOString().slice(0, 10)}): ${years} years (${months} months) across ${dated.length} dated role(s)${undatedNote}`;
+}
+
+/**
  * Format the owner's `ProfileSnapshot` (optionally enriched with a `ProfileAiDigestContent`)
  * into a dense, human- and LLM-readable context string that cuts prompt tokens by ~50-70%
  * while preserving 100% of canonical UUID anchors (`id`) for evidence grounding.
@@ -49,7 +66,10 @@ function formatPeriod(
 export function formatCompactProfileContext(
   snapshot: ProfileSnapshot,
   digest?: ProfileAiDigestContent | null,
+  options?: { now?: Date },
 ): string {
+  const now = options?.now ?? new Date();
+  const todayIso = now.toISOString().slice(0, 10);
   const sections: string[] = [];
 
   if (snapshot.profile) {
@@ -98,7 +118,7 @@ export function formatCompactProfileContext(
   }
 
   if (snapshot.experiences.length > 0) {
-    const lines = ['EXPERIENCES:'];
+    const lines = [formatExperienceTotalLine(snapshot, now), 'EXPERIENCES:'];
     for (const exp of snapshot.experiences) {
       const meta = [
         formatPeriod(exp.startDate, exp.endDate, exp.isCurrent),
@@ -179,9 +199,11 @@ export function formatCompactProfileContext(
   if (snapshot.certifications.length > 0) {
     const lines = ['CERTIFICATIONS:'];
     for (const cert of snapshot.certifications) {
+      const isExpired = cert.expiryDate !== null && cert.expiryDate < todayIso;
       const dates = [
         cert.issueDate ? `issued ${cert.issueDate}` : null,
         cert.expiryDate ? `exp ${cert.expiryDate}` : null,
+        isExpired ? 'EXPIRED' : null,
       ]
         .filter(Boolean)
         .join(', ');

@@ -57,6 +57,19 @@
     - [x] Add Option A deterministic compact UUID-anchored formatter (`profile-prompt-formatter.ts`) + Option B `ProfileAiDigest` table (`20261210111022_add_profile_ai_digest`), decoupled `portfolio-events.ts` (`10s` debounced auto-refresh on published portfolio mutations), `GET /profile-digest`, `POST /profile-digest/refresh`, and `ProfileDigestCard.vue` on `/admin/career-ai`
     - [x] Add resilient Gemini primary→fast model fallback (`503 LLM_OVERLOADED` / `429 LLM_RATE_LIMITED` / `504 LLM_TIMEOUT`) in `gemini.adapter.ts`
 
+- [x] **4.3.1 Portfolio & Journal Insights (`/admin/insights`, `DEC-054`)**
+  - [x] **Schema & Contracts:** Added `PortfolioAssessmentStatus` + `PortfolioAssessment` model (`20261211084426_add_portfolio_assessment`) and `packages/contracts/src/insights.ts` (`PortfolioInsightsDeterministicSchema`, `PortfolioAssessmentAiReportSchema`, overview/history/SSE DTOs)
+  - [x] **Backend `insights` Module & Publish Events:** Hooked `emitPortfolioPublishedChange(ownerId)` into `journal.service.ts` alongside `portfolio.admin.ts`; implemented `published-snapshot.port.ts` (strictly `PUBLISHED` Portfolio + Journal), `deterministic-analyzer.ts` (skill alias matching, interval merging, quantified achievements, project proof metrics, credential expiry alerts, audit checklist, Career AI cross-signals), `insights.prompt.ts`, `insights.service.ts`, `insights-scheduler.ts` (`InsightsJobScheduler` seam with `20s` debounce + single-flight coalescing), `insights.routes.ts` (`/api/v1/admin/insights`, `/history`, `/assessments/:assessmentId`, `/events` SSE, `/refresh`), and OpenAPI registration
+  - [x] **Admin Insights UI & Apache ECharts (`apps/web`):** Installed `echarts` + `vue-echarts`, added `Portfolio Insights` (`/admin/insights`) to `useAdminNav.ts` & `MobileNav.vue`, created `useInsights.ts`, `components/admin/insights/{EChartBox,EvidenceDrawer,ReadinessHeader,PositioningCard,SkillEvidenceMatrix,DepthAnalyticsGrid,JournalImpactCard,ActionPlanAndHistory}.vue`, and `pages/admin/insights.vue`
+
+- [x] **4.3.2 Compatibility Scoring Engine 2.0 — Audit Hardening (`DEC-055`)**
+  - [x] Monotonic `NOT_EVIDENCED` weighting (`MANDATORY` 1.0, `PREFERRED` 0.2) so downgrades/omissions never raise scores
+  - [x] Category rules (`APPLICATION_PROCESS`/`JOB_OVERVIEW` → N/A, `ELIGIBILITY_LOCATION` unscored blocker, evaluative N/A → `NOT_EVIDENCED`)
+  - [x] Strict per-requirement evidence binding, raw-snapshot snippet grounding, duplicate `evidenceId` re-keying
+  - [x] Deterministic section 8 skill lists, roadmap sanitization, lower-only verdict cap with `scoringMeta.modelVerdict`
+  - [x] Self-contained `requirementResults[]` + `scoringMeta`; `structuredJdHash` + `scoringEngineVersion` columns in the cache key; outdated-report banner & analysis-scoped Evidence Drawer
+  - [x] Formatter `EXPERIENCE TOTAL` + `EXPIRED` tags; prompt `v1.2.0`; `pnpm test` (`node:test`) with 14 engine cases
+
 - [ ] **4.4 Vertical Slice 4 — Multi-Version Tailored CV Generator, Editor & Print/Markdown Export**
   - [ ] **CV Backend (`apps/api/src/modules/career-ai/cv/`):**
     - [ ] `cv-generator.ts`: generate grounded `CvContentSchema` from `profileSnapshotJson` + JD + `CompatibilityAnalysis` (`groundedSourceIds` verified against snapshot; zero fabricated employers/skills/proficiency upgrades)

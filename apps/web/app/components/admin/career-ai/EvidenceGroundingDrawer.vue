@@ -1,23 +1,18 @@
 <script setup lang="ts">
-import type { EvidenceItem, StructuredJd } from '@tara/contracts';
-import { resolveSnapshotEntity } from '~/utils/career-ai-format';
+import type { EvidenceItem } from '@tara/contracts';
+import {
+  resolveSnapshotEntity,
+  type AnalyzedRequirementRef,
+} from '~/utils/career-ai-format';
 
 const props = defineProps<{
   evidence: EvidenceItem | null;
-  structuredJd: StructuredJd | null;
+  /** Requirement resolved from the analysis itself (never from the live, possibly re-structured JD). */
+  linkedRequirement: AnalyzedRequirementRef | null;
   snapshotJson: Record<string, unknown>;
 }>();
 
 const open = defineModel<boolean>('open', { default: false });
-
-const linkedRequirement = computed(() => {
-  if (!props.evidence || !props.structuredJd) return null;
-  return (
-    props.structuredJd.requirements.find(
-      (req) => req.reqId === props.evidence?.requirementId,
-    ) ?? null
-  );
-});
 
 const resolvedEntity = computed(() => {
   if (!props.evidence) return null;
@@ -71,6 +66,7 @@ const resolvedEntity = computed(() => {
           <div class="rounded-xl border border-(--glass-border) bg-(--surface-elevated)/30 p-3.5">
             <div class="mb-1.5 flex items-center gap-2">
               <UBadge
+                v-if="linkedRequirement.importance"
                 :color="linkedRequirement.importance === 'MANDATORY' ? 'warning' : 'info'"
                 variant="subtle"
                 size="xs"

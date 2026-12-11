@@ -212,6 +212,8 @@ export const JobDescriptionDtoSchema = z.object({
   structuringOutputTokens: z.number().int().nullable(),
   structuringLatencyMs: z.number().int().nullable(),
   structuringCostUsd: z.number().nullable(),
+  /** SHA-256 of the canonical cached StructuredJd; null when not structured yet. */
+  structuredJdHash: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -272,6 +274,7 @@ export const TechnicalSkillsGapAnalysisSchema = z.object({
   missing: z.array(z.string()),
   overqualified: z.array(z.string()),
 });
+export type TechnicalSkillsGapAnalysis = z.infer<typeof TechnicalSkillsGapAnalysisSchema>;
 
 export const ProjectRelevanceAnalysisSchema = z.object({
   relevantProjects: z.array(z.string()),
@@ -334,6 +337,55 @@ export const CategoryScoreItemSchema = z.object({
 });
 export type CategoryScoreItem = z.infer<typeof CategoryScoreItemSchema>;
 
+/**
+ * How the final per-requirement status was decided:
+ * - MODEL: accepted from the LLM evaluation as-is
+ * - DOWNGRADED: positive LLM claim without verified evidence -> NOT_EVIDENCED
+ * - SYNTHESIZED: requirement omitted by the LLM -> NOT_EVIDENCED
+ * - RULE_NOT_APPLICABLE: administrative category forced to NOT_APPLICABLE
+ * - RULE_OVERRIDE: LLM marked an evaluative requirement NOT_APPLICABLE -> NOT_EVIDENCED
+ */
+export const RequirementStatusSourceValues = [
+  'MODEL',
+  'DOWNGRADED',
+  'SYNTHESIZED',
+  'RULE_NOT_APPLICABLE',
+  'RULE_OVERRIDE',
+] as const;
+export const RequirementStatusSourceSchema = z.enum(RequirementStatusSourceValues);
+export type RequirementStatusSource = z.infer<typeof RequirementStatusSourceSchema>;
+
+/** Self-contained per-requirement result (frozen copy of the analyzed StructuredJd requirement). */
+export const RequirementResultSchema = z.object({
+  reqId: z.string(),
+  statement: z.string(),
+  category: JdRequirementCategorySchema,
+  scoringCategory: ScoringCategorySchema,
+  importance: JdRequirementImportanceSchema,
+  originType: JdRequirementOriginSchema,
+  keywords: z.array(z.string()),
+  matchStatus: RequirementMatchStatusSchema,
+  statusSource: RequirementStatusSourceSchema,
+  /** Effective weight inside the category denominator; 0 when excluded from scoring. */
+  scoringWeight: z.number().min(0),
+  excludedFromScore: z.boolean(),
+  evidenceIds: z.array(z.string()),
+  partialReason: z.string().nullable(),
+  missingAspect: z.string().nullable(),
+  gapNote: z.string().nullable(),
+});
+export type RequirementResult = z.infer<typeof RequirementResultSchema>;
+
+export const CompatibilityScoringMetaSchema = z.object({
+  scoringEngineVersion: z.string(),
+  structuredJdHash: z.string(),
+  /** Original LLM verdict when the deterministic guardrail lowered it; otherwise null. */
+  modelVerdict: ApplicationVerdictSchema.nullable(),
+  verdictAdjustmentReason: z.string().nullable(),
+  draftItemsIncluded: z.number().int().min(0),
+});
+export type CompatibilityScoringMeta = z.infer<typeof CompatibilityScoringMetaSchema>;
+
 export const CompatibilityReportSchema = z.object({
   schemaVersion: z.literal(CAREER_AI_SCHEMA_VERSION),
   executiveSummary: ExecutiveSummarySchema,
@@ -381,6 +433,9 @@ export const CompatibilityReportSchema = z.object({
     confidenceLevel: AnalysisConfidenceSchema,
     warnings: z.array(z.string()),
   }),
+  /** Optional for legacy reports persisted before scoring engine 2.0.0. */
+  requirementResults: z.array(RequirementResultSchema).optional(),
+  scoringMeta: CompatibilityScoringMetaSchema.optional(),
 });
 export type CompatibilityReport = z.infer<typeof CompatibilityReportSchema>;
 
@@ -419,6 +474,8 @@ export const CompatibilityAnalysisSummaryDtoSchema = z.object({
   provider: z.string(),
   model: z.string(),
   promptVersion: z.string(),
+  scoringEngineVersion: z.string().nullable(),
+  structuredJdHash: z.string().nullable(),
   inputTokens: z.number().int(),
   outputTokens: z.number().int(),
   latencyMs: z.number().int(),

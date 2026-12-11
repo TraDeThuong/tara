@@ -19,6 +19,13 @@ export interface AdminNavItem {
 export function useAdminCategories(): CategoryNavItem[] {
   return [
     {
+      label: 'Portfolio Insights',
+      to: '/admin/insights',
+      icon: 'i-lucide-radar',
+      code: 'INS',
+      description: 'Readiness & skill proof',
+    },
+    {
       label: 'Manage Skills',
       to: '/admin/skills',
       icon: 'i-lucide-cpu',
@@ -90,6 +97,13 @@ export function useAdminNav() {
       active: route.path === '/admin',
       mobile: true,
       icon: 'M4 5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5Zm10 0a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5ZM4 15a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4Zm10-3a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-7Z',
+    },
+    {
+      label: 'Portfolio Insights',
+      shortLabel: 'Insights',
+      to: '/admin/insights',
+      active: route.path.startsWith('/admin/insights'),
+      icon: 'M3 3v18h18M7 14l4-4 4 3 5-7',
     },
     {
       label: 'Skills',

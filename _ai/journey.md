@@ -43,8 +43,8 @@ This document tracks the macro stages of **TARA** from initial setup to producti
 ## Stage 5 — Quality, Security Hardening & Performance
 - **Status:** `Pending`
 - **Goal:** Make v1 production-safe, tested, and performant before public deployment.
-- **Scope:** API & AI security hardening (rate limiting on Auth/LLM/Contact endpoints, strict SSRF, PDF magic-byte & prompt-injection defenses, strict CORS/CSRF, Admin route & `ownerId` tenant isolation tests, secret/PII log hygiene), automated Unit/Integration/AI-Eval/E2E tests (`docs/test-strategy.md`), DB query/index tuning, and caching evaluation (introduce Redis here only if justified).
-- **Learning Focus:** OWASP API security, SSRF & upload defenses, automated testing strategy, caching & performance profiling.
+- **Scope:** API & AI security hardening (rate limiting on Auth/LLM/Contact endpoints, strict SSRF, PDF magic-byte & prompt-injection defenses, strict CORS/CSRF, Admin route & `ownerId` tenant isolation tests, secret/PII log hygiene), automated Unit/Integration/AI-Eval/E2E tests (`docs/test-strategy.md`), DB query/index tuning, and **Redis + BullMQ** introduction: evaluate Redis caching if justified and replace the in-memory `InsightsJobScheduler` (`DEC-054`) and `ProfileAiDigest` (`DEC-053`) debounce timers with a durable BullMQ background job queue (job deduplication per `ownerId`, exponential backoff retries on upstream `429`/`503`, and dead-letter inspection).
+- **Learning Focus:** OWASP API security, SSRF & upload defenses, automated testing strategy, Redis + BullMQ durable background queues, caching & performance profiling.
 - **Exit Criteria:** Test suite passes, security checklist verified, no unguarded LLM/Admin/ingestion endpoints.
 
 ## Stage 6 — Production Containerization, CI/CD & Cloud Deployment (v1 Launch)
@@ -57,15 +57,15 @@ This document tracks the macro stages of **TARA** from initial setup to producti
 ## Stage 7 — Observability, Operations & Post-Launch Iteration
 - **Status:** `Pending`
 - **Goal:** Monitor real-world behavior, reliability, and AI usage costs after launch.
-- **Scope:** Structured production logs, health checks, uptime/error monitoring, LLM token/cost/latency tracking, iterative improvements based on real usage.
-- **Learning Focus:** Production observability, operational debugging, real-world bottleneck analysis.
+- **Scope:** Structured production logs, health checks, uptime/error monitoring, **Langfuse / OpenTelemetry** LLM observability (end-to-end prompt tracing, fallback rates, P95 latency, token/cost telemetry, and Gemini vs. OpenAI quality comparison across `Career AI`, `ProfileAiDigest`, and `PortfolioInsights`), and iterative improvements based on real usage.
+- **Learning Focus:** Production observability, OpenTelemetry / LLM tracing, operational debugging, real-world bottleneck analysis.
 - **Exit Criteria:** Active monitoring/health visibility and stable production operation.
 
 ## Stage 8 — v2 Expansion: Python AI Service, RAG & Custom ML/DL
 - **Status:** `Pending`
 - **Goal:** Extend the running Modular Monolith with a dedicated Python AI service and explore ML/DL/MLOps.
-- **Scope:** Python + FastAPI AI service integration (via internal HTTP or Message Queue when async workloads require it), Embeddings / Vector Database / RAG, AI Agents / Tool Calling, and ML/DL experiments (Scikit-learn, PyTorch, Hugging Face, fine-tuning/deployment).
-- **Learning Focus:** Python/FastAPI service integration, RAG & Vector DBs, Message Queues, ML/DL & MLOps.
+- **Scope:** Python + FastAPI AI service integration (via internal HTTP or Message Queue when async workloads require it), **PostgreSQL `pgvector` + Text Embeddings / RAG** (semantic coverage across Skills ↔ Projects ↔ Journal Posts ↔ JDs beyond exact/alias string matching), optional **GitHub REST/GraphQL API** automated code-proof verification for linked project repositories, AI Agents / Tool Calling, and ML/DL experiments (Scikit-learn, PyTorch, Hugging Face, fine-tuning/deployment).
+- **Learning Focus:** Python/FastAPI service integration, `pgvector` / RAG & Vector DBs, Message Queues, ML/DL & MLOps.
 - **Exit Criteria:** Python AI service and advanced AI/ML capabilities integrate cleanly with TARA without disrupting core Portfolio/CMS.
 
 ## Stage 9 — Recruiter Engagement Insights (Tracked Links & Section Analytics)

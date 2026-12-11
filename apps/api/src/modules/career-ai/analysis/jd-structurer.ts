@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   CAREER_AI_SCHEMA_VERSION,
   StructuredJdSchema,
@@ -13,6 +14,7 @@ import {
   type LlmProvider,
   type LlmUsageTelemetry,
 } from '../llm/index.js';
+import { canonicalJsonStringify } from './profile-snapshot.port.js';
 
 const LOW_SIGNAL_KEYWORDS = new Set([
   'experience',
@@ -162,4 +164,22 @@ export function isCachedStructuredJdValid(
 
   const parsed = StructuredJdSchema.safeParse(jd.structuredRequirementsJson);
   return parsed.success ? parsed.data : null;
+}
+
+/**
+ * Deterministic SHA-256 of a StructuredJd (canonical key order). Used to bind each
+ * CompatibilityAnalysis to the exact requirement set (`REQ-01..NN`) it evaluated,
+ * because re-structuring the same `contentHash` re-numbers requirement IDs.
+ */
+export function computeStructuredJdHash(structuredJd: StructuredJd): string {
+  return createHash('sha256')
+    .update(canonicalJsonStringify(structuredJd), 'utf8')
+    .digest('hex');
+}
+
+/** Hash of the persisted structured JD JSON, or null when absent/invalid. */
+export function hashPersistedStructuredJd(raw: unknown): string | null {
+  if (raw === null || raw === undefined) return null;
+  const parsed = StructuredJdSchema.safeParse(raw);
+  return parsed.success ? computeStructuredJdHash(parsed.data) : null;
 }

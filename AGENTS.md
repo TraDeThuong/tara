@@ -36,6 +36,7 @@ Run from repository root:
 - `pnpm dev:api` — Build `@tara/contracts` and run Express dev server (`apps/api`)
 - `pnpm typecheck` — Type-check `@tara/contracts`, `apps/api` (`tsc`), and `apps/web` (`nuxt typecheck` / `vue-tsc`)
 - `pnpm build` — Build `@tara/contracts`, `apps/api`, and `apps/web`
+- `pnpm test` — Build `@tara/contracts` and run `apps/api` unit tests (`node:test` via `tsx --test`)
 
 ## 5. Multi-Model Session & Handoff Protocol
 

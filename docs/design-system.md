@@ -30,6 +30,7 @@ All surface, glass, ink, border, and accent styles flow through semantic CSS var
 | :--- | :--- | :--- | :--- |
 | `--surface-canvas` | `#F3F8FD` | `#030712` | Base page background canvas |
 | `--surface-subtle` | `#E6F0FA` | `#091122` | Secondary band / elevated canvas backdrop |
+| `--surface-elevated` | `#FFFFFF` | `#0F1A33` | Nested inner panels inside glass cards (use with alpha, e.g. `bg-(--surface-elevated)/40`) |
 | `--glass-bg` | `rgba(255, 255, 255, 0.62)` | `rgba(10, 17, 34, 0.72)` | Standard translucent glass card surface |
 | `--glass-bg-strong` | `rgba(255, 255, 255, 0.82)` | `rgba(13, 22, 43, 0.88)` | Elevated overlays, nav bar, modals, Admin panels |
 | `--glass-border` | `rgba(148, 197, 238, 0.45)` | `rgba(56, 189, 248, 0.24)` | Crisp 1px frosted border |
@@ -44,11 +45,19 @@ All surface, glass, ink, border, and accent styles flow through semantic CSS var
 | `--status-success` | `#059669` | `#22E59B` | `PUBLISHED`, `CORE`, healthy states |
 | `--status-warning` | `#D97706` | `#FACC15` | `DRAFT`, `EXPLORING`, caution states |
 | `--status-danger` | `#DC2626` | `#FF5E7E` | Validation errors & destructive actions |
+| `--tone-success` | `#047857` | `#34D399` | Text-safe status tone (AA ≥ 4.5:1): proven, healthy, positive delta |
+| `--tone-warning` | `#B45309` | `#FBBF24` | Text-safe caution tone: medium severity, gaps, unverified |
+| `--tone-danger` | `#BE123C` | `#FB7185` | Text-safe critical tone: high severity, expired, failed |
+| `--tone-info` | `#0369A1` | `#38BDF8` | Text-safe informational / primary data tone |
+| `--tone-accent` | `#6D28D9` | `#A78BFA` | Text-safe AI / neural accent tone |
+| `--tone-signal` | `#0E7490` | `#22D3EE` | Text-safe HUD telemetry / editorial tone |
 | `--glass-sheen` | `rgba(255, 255, 255, 0.34)` | `rgba(255, 255, 255, 0.24)` | Specular spotlight / shimmer sweep on buttons |
 | `--glow-core` | `#FFFFFF` | `#F0F9FF` | Hot white core of light emitters (lamp tube, dust motes) |
 | `--overlay-scrim` | `rgba(15, 27, 45, 0.45)` | `rgba(2, 6, 18, 0.78)` | Modal / lightbox / blocking-loader backdrop |
 | `--surface-media` | `#050A14` | *(inherits)* | Dark letterbox behind video & media (both modes) |
 | `--ink-on-media` | `#F8FBFF` | *(inherits)* | Text/icons placed on `--surface-media` or `--overlay-scrim` |
+
+> `--tone-*` tokens are exposed as Tailwind colours (`text-tone-success`, `bg-tone-warning/10`, `border-tone-danger/30`, `from-tone-info` …) via `@theme inline`. Use them for coloured text, icons, bars and tinted chips in dense dashboards instead of `text-emerald-400`-style palette classes, which fail contrast on Crystal Light. Neon glows (`shadow-[…]`, `drop-shadow`) belong behind the `dark:` variant only. ECharts (canvas) reads the mirrored values from `composables/useChartTheme.ts`.
 
 > Components must not use raw hex/rgba values or Tailwind palette classes (`bg-slate-*`, `text-sky-*`, `bg-white/*`…). Use tokens via `bg-(--token)`, `bg-(--token)/<alpha>` or `color-mix(in srgb, var(--token) N%, transparent)`. Alpha-only masks (`#000`/`#fff` in `mask-image`) are exempt.
 

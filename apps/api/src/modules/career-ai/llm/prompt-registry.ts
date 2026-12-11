@@ -1,6 +1,6 @@
 export const CAREER_AI_PROMPT_VERSION = 'v1.2.0' as const;
 export const PROFILE_DIGEST_PROMPT_VERSION = 'v1.0.0' as const;
-export const COMPATIBILITY_ANALYSIS_PROMPT_VERSION = 'v1.1.0' as const;
+export const COMPATIBILITY_ANALYSIS_PROMPT_VERSION = 'v1.2.0' as const;
 
 const UNTRUSTED_JD_OPEN = '<untrusted_jd_content>';
 const UNTRUSTED_JD_CLOSE = '</untrusted_jd_content>';
@@ -102,8 +102,9 @@ export function buildCompatibilityAnalysisPrompt(input: {
       '- Scope of evaluation: Evaluate EVERY reqId from StructuredJd.requirements[] inside requirementEvaluations[]. Do NOT evaluate StructuredJd.responsibilities[] as requirementEvaluations; use responsibilities[], hiringStatus, targetTimeline, and region strictly as contextual input for narratives and positioning.',
       '- Category rationales: Provide one concise, specific rationale in categoryRationales[] for ALL 5 ScoringCategory values: TECHNICAL_SKILLS, WORK_EXPERIENCE, PROJECT_EXPERIENCE, EDUCATION_CERTIFICATIONS, and LANGUAGE_OTHER.',
       '- Evidence grounding:',
-      '  * Assign sequential evidenceId values ("EV-01", "EV-02", ...) in evidenceMap[].',
-      '  * Every entity in the candidate profile context carries its exact canonical UUID anchor (formatted as `[id:<uuid>]` or `(<PROFICIENCY>|<uuid>)`). Each evidenceMap[] entry MUST copy that exact canonical sourceId UUID and exact sourceType (PROFILE | SKILL | EXPERIENCE | PROJECT | EDUCATION | CERTIFICATION), cite a faithful quotedSnippet from the profile context, and state connectionExplanation.',
+      '  * Assign unique sequential evidenceId values ("EV-01", "EV-02", ...) in evidenceMap[]; never reuse an evidenceId.',
+      '  * Each evidenceMap[] entry belongs to exactly ONE requirementId. If the same portfolio entity supports several requirements, emit a separate evidence entry (new evidenceId) per requirement; a requirement evaluation may only cite evidenceIds whose requirementId equals its own reqId.',
+      '  * Every entity in the candidate profile context carries its exact canonical UUID anchor (formatted as `[id:<uuid>]` or `(<PROFICIENCY>|<uuid>)`). Each evidenceMap[] entry MUST copy that exact canonical sourceId UUID and exact sourceType (PROFILE | SKILL | EXPERIENCE | PROJECT | EDUCATION | CERTIFICATION), copy quotedSnippet VERBATIM (short exact phrase) from that same entity text in the profile context, and state connectionExplanation. Paraphrased or cross-entity quotes are rejected by server-side verification.',
       '  * Every MATCHED and PARTIALLY_MATCHED requirement evaluation MUST reference at least one valid evidenceId present in evidenceMap[] in its evidenceIds[].',
       '- Anti-fabrication guardrails:',
       '  * NEVER fabricate skills, employers, projects, degrees, certifications, dates, metrics, or sourceIds.',
@@ -113,11 +114,13 @@ export function buildCompatibilityAnalysisPrompt(input: {
       '  * PARTIALLY_MATCHED: Adjacent technology, partial scope, or EXPLORING proficiency where CORE/production depth is requested (explain partialReason and missingAspect).',
       '  * NOT_EVIDENCED: Profile context contains no proof either way (e.g., soft skill, language score, work authorization, or unrecorded experience). Explain what evidence to add in gapNote.',
       '  * NOT_MET: Profile context explicitly conflicts with or falls short of a concrete requirement (e.g., requires 5+ years enterprise experience while context shows 0–1 year). Explain the gap in gapNote.',
-      '  * NOT_APPLICABLE: Requirement is an administrative application step or clearly not an evaluative fit criterion (e.g., APPLICATION_PROCESS, or informational JOB_OVERVIEW).',
+      '  * NOT_APPLICABLE: ONLY for APPLICATION_PROCESS, informational JOB_OVERVIEW, or OTHER/SOFT_SKILL items that are clearly not fit criteria. NEVER use NOT_APPLICABLE for technical skills, experience, seniority, projects, education, certifications, or language requirements (use NOT_EVIDENCED or NOT_MET instead).',
+      '  * Use the deterministic "EXPERIENCE TOTAL" line and "EXPIRED" certification tags in the profile context when judging years/seniority and certification requirements.',
       '- Skill Development Roadmap:',
       '  * Sequence actionable learning steps with learningOrder starting at 1 (1, 2, 3, ...), priority (HIGH | MEDIUM | LOW), classification (CORE_FOR_JD | SUPPORTING), and relatedReqIds[].',
       '- Ground strengths[] with relevant evidenceIds (e.g., "[EV-01]") and weaknesses[] with relevant reqIds (e.g., "[REQ-03]").',
-      '- Set applicationRecommendations.shouldApply strictly from STRONG_YES | YES_WITH_TAILORING | STRETCH | NOT_RECOMMENDED_YET based on honest alignment.',
+      '- Set applicationRecommendations.shouldApply strictly from STRONG_YES | YES_WITH_TAILORING | STRETCH | NOT_RECOMMENDED_YET based on honest alignment (the server may lower it when mandatory requirements are NOT_MET).',
+      '- Skill Development Roadmap must target unmet or partially met requirements only; do not add steps for requirements already MATCHED.',
     ].join('\n'),
     userPrompt: [
       'Candidate Profile Context (authoritative source of truth with canonical UUIDs):',

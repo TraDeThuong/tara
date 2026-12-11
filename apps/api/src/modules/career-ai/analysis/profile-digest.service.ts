@@ -354,11 +354,20 @@ export async function resolveCompactProfileContext(
   const row = await prisma.profileAiDigest.findUnique({ where: { ownerId } });
 
   if (row && isDigestRowFresh(row, snapshotResult.snapshotHash)) {
-    return {
-      promptText: row.compactPromptText,
-      usedAiDigest: true,
-      estimatedTokens: row.estimatedTokens,
-    };
+    const parsedDigest = ProfileAiDigestContentSchema.safeParse(row.digestJson);
+    if (parsedDigest.success) {
+      // Re-render from the stored digest so deterministic formatter upgrades
+      // (experience totals, EXPIRED tags) apply without rebuilding the digest.
+      const promptText = formatCompactProfileContext(
+        snapshotResult.snapshot,
+        parsedDigest.data,
+      );
+      return {
+        promptText,
+        usedAiDigest: true,
+        estimatedTokens: estimateTokenCount(promptText),
+      };
+    }
   }
 
   const promptText = formatCompactProfileContext(snapshotResult.snapshot, null);

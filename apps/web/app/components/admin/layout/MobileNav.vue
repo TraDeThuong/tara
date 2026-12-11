@@ -123,6 +123,13 @@ async function handleLogout() {
 
         <div class="divide-y divide-(--glass-border) border-y border-(--glass-border)">
           <NuxtLink
+            to="/admin/insights"
+            class="flex items-center justify-between py-3 text-sm text-(--ink-secondary) active:text-(--ink-primary)"
+          >
+            <span>Portfolio Insights</span>
+            <span aria-hidden="true" class="text-(--ink-muted)">›</span>
+          </NuxtLink>
+          <NuxtLink
             to="/admin/journal"
             class="flex items-center justify-between py-3 text-sm text-(--ink-secondary) active:text-(--ink-primary)"
           >

@@ -10,6 +10,7 @@ import type {
   JobDescriptionDto,
   StructuredJd,
 } from '@tara/contracts';
+import { hashPersistedStructuredJd } from './analysis/jd-structurer.js';
 
 function decimalToNumber(value: { toNumber(): number } | null | undefined): number | null {
   return value ? value.toNumber() : null;
@@ -42,6 +43,7 @@ export function toJobDescriptionDto(row: JobDescription): JobDescriptionDto {
     structuringOutputTokens: row.structuringOutputTokens,
     structuringLatencyMs: row.structuringLatencyMs,
     structuringCostUsd: decimalToNumber(row.structuringCostUsd),
+    structuredJdHash: hashPersistedStructuredJd(row.structuredRequirementsJson),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -59,6 +61,8 @@ export function toCompatibilityAnalysisSummaryDto(
     provider: row.provider,
     model: row.model,
     promptVersion: row.promptVersion,
+    scoringEngineVersion: row.scoringEngineVersion,
+    structuredJdHash: row.structuredJdHash,
     inputTokens: row.inputTokens,
     outputTokens: row.outputTokens,
     latencyMs: row.latencyMs,
