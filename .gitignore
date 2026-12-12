@@ -38,3 +38,8 @@ tra.md
 
 # Local Career AI evaluation outputs (may contain LLM responses)
 apps/api/eval-results/
+
+# Playwright artifacts
+test-results/
+playwright-report/
+e2e/.auth/

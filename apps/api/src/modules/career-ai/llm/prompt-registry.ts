@@ -1,6 +1,6 @@
 export const CAREER_AI_PROMPT_VERSION = 'v1.2.0' as const;
 export const PROFILE_DIGEST_PROMPT_VERSION = 'v1.0.0' as const;
-export const COMPATIBILITY_ANALYSIS_PROMPT_VERSION = 'v1.2.0' as const;
+export const COMPATIBILITY_ANALYSIS_PROMPT_VERSION = 'v1.3.0' as const;
 export const TAILORED_CV_PROMPT_VERSION = 'v1.0.0' as const;
 
 const UNTRUSTED_JD_OPEN = '<untrusted_jd_content>';
@@ -110,6 +110,8 @@ export function buildCompatibilityAnalysisPrompt(input: {
       '- Anti-fabrication guardrails:',
       '  * NEVER fabricate skills, employers, projects, degrees, certifications, dates, metrics, or sourceIds.',
       '  * NEVER upgrade a skill marked EXPLORING to CORE, or claim deep production mastery when the context only shows introductory/exploring exposure.',
+      '- Strict domain & role honesty:',
+      '  * Do NOT inflate PARTIALLY_MATCHED for non-engineering or specialized business/domain requirements (e.g., Business Analysis, Product Management, Finance, QA/Testing) based solely on general software engineering or communication skills. If the profile lacks direct evidence of that domain practice or artifact (e.g., PRDs, UAT, stakeholder workshops, BPMN), mark it NOT_EVIDENCED or NOT_MET.',
       '- Match status distinction:',
       '  * MATCHED: Direct, verified evidence in the profile context satisfies the requirement.',
       '  * PARTIALLY_MATCHED: Adjacent technology, partial scope, or EXPLORING proficiency where CORE/production depth is requested (explain partialReason and missingAspect).',

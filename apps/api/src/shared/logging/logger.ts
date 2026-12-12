@@ -4,9 +4,11 @@ import { pino } from 'pino';
 import { pinoHttp } from 'pino-http';
 import { env } from '../config/env.js';
 
-const REDACT_PATHS = [
+export const REDACT_PATHS = [
   'req.headers.authorization',
   'req.headers.cookie',
+  'req.headers["x-api-key"]',
+  'req.headers["x-goog-api-key"]',
   'res.headers["set-cookie"]',
   '*.password',
   '*.currentPassword',
@@ -22,6 +24,36 @@ const REDACT_PATHS = [
   '*.appPassword',
   '*.smtpPass',
   '*.pass',
+  '*.authorization',
+  '*.cookie',
+  '*["x-api-key"]',
+  '*["x-goog-api-key"]',
+  '*.r2SecretAccessKey',
+  '*.databaseUrl',
+  '*.redisUrl',
+  '*.*.redisUrl',
+  '*.*.password',
+  '*.*.currentPassword',
+  '*.*.newPassword',
+  '*.*.passwordHash',
+  '*.*.token',
+  '*.*.tokenHash',
+  '*.*.apiKey',
+  '*.*.geminiApiKey',
+  '*.*.openaiApiKey',
+  '*.*.openAiApiKey',
+  '*.*.secret',
+  '*.*.appPassword',
+  '*.*.smtpPass',
+  '*.*.pass',
+  '*.*.authorization',
+  '*.*.cookie',
+  'err.config.headers.authorization',
+  'err.config.headers["x-api-key"]',
+  'err.config.headers["x-goog-api-key"]',
+  'err.request.headers.authorization',
+  'err.request.headers["x-api-key"]',
+  'err.request.headers["x-goog-api-key"]',
 ];
 
 export const logger = pino({

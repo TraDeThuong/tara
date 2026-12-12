@@ -275,5 +275,8 @@ export function getAnalysisStaleReasons(
   if (!analysis.scoringEngineVersion) {
     reasons.push('This report was produced by a legacy scoring engine; re-analyze for corrected scoring and per-requirement detail.');
   }
+  if (analysis.isProfileStale) {
+    reasons.push('Your portfolio data changed after this analysis ran; re-analyze to reflect current profile evidence.');
+  }
   return reasons;
 }

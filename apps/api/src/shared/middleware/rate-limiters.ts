@@ -52,3 +52,9 @@ export const careerAiLimiter = createRateLimiter({
   limit: 20,
   message: 'Too many AI Career Assistant requests. Please try again later.',
 });
+
+export const mediaPresignLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  message: 'Too many media upload requests. Please try again later.',
+});

@@ -54,8 +54,19 @@ export function toJobDescriptionDto(row: JobDescription): JobDescriptionDto {
   };
 }
 
+export interface AnalysisDtoMetadata {
+  runNumber?: number;
+  isProfileStale?: boolean;
+}
+
+export type CompatibilityAnalysisSummaryRow = Omit<
+  CompatibilityAnalysis,
+  'categoryScoresJson' | 'reportJson' | 'profileSnapshotJson'
+>;
+
 export function toCompatibilityAnalysisSummaryDto(
-  row: CompatibilityAnalysis,
+  row: CompatibilityAnalysisSummaryRow,
+  meta?: AnalysisDtoMetadata,
 ): CompatibilityAnalysisSummaryDto {
   return {
     id: row.id,
@@ -68,6 +79,8 @@ export function toCompatibilityAnalysisSummaryDto(
     promptVersion: row.promptVersion,
     scoringEngineVersion: row.scoringEngineVersion,
     structuredJdHash: row.structuredJdHash,
+    ...(meta?.runNumber !== undefined ? { runNumber: meta.runNumber } : {}),
+    ...(meta?.isProfileStale !== undefined ? { isProfileStale: meta.isProfileStale } : {}),
     inputTokens: row.inputTokens,
     outputTokens: row.outputTokens,
     latencyMs: row.latencyMs,
@@ -78,9 +91,10 @@ export function toCompatibilityAnalysisSummaryDto(
 
 export function toCompatibilityAnalysisDto(
   row: CompatibilityAnalysis,
+  meta?: AnalysisDtoMetadata,
 ): CompatibilityAnalysisDto {
   return {
-    ...toCompatibilityAnalysisSummaryDto(row),
+    ...toCompatibilityAnalysisSummaryDto(row, meta),
     categoryScoresJson: row.categoryScoresJson as CategoryScoreItem[],
     reportJson: row.reportJson as CompatibilityReport,
     profileSnapshotJson: row.profileSnapshotJson as Record<string, unknown>,

@@ -38,7 +38,9 @@ import {
  * Bump whenever deterministic scoring/grounding semantics change so cached
  * analyses computed by an older engine are never reused (`DEC-055`).
  */
-export const SCORING_ENGINE_VERSION = '2.0.0' as const;
+export const SCORING_ENGINE_VERSION = '2.1.0' as const;
+const MIN_SCORED_REQUIREMENTS_FOR_FULL_CONFIDENCE = 3;
+const TINY_JD_SCORE_CAP = 55;
 
 export const BASE_CATEGORY_WEIGHTS: Readonly<Record<ScoringCategory, number>> = {
   TECHNICAL_SKILLS: 0.35,
@@ -507,6 +509,9 @@ function computeCategoryScoresAndOverall(
   categoryScores: CategoryScoreItem[];
   overallScore: number;
   activeWeightSum: number;
+  scoredCount: number;
+  uncappedScore: number | null;
+  scoreCapReason: string | null;
 } {
   const accumulators = new Map<ScoringCategory, CategoryAccumulator>();
   for (const category of ScoringCategoryValues) {
@@ -576,10 +581,31 @@ function computeCategoryScoresAndOverall(
     };
   });
 
-  const overallScore =
+  const rawOverallScore =
     activeWeightSum > 0 ? clampScore((weightedRatioSum / activeWeightSum) * 100) : 0;
+  const scoredCount = results.filter((r) => !r.excludedFromScore).length;
+  let overallScore = rawOverallScore;
+  let uncappedScore: number | null = null;
+  let scoreCapReason: string | null = null;
 
-  return { categoryScores, overallScore, activeWeightSum };
+  if (
+    scoredCount > 0 &&
+    scoredCount < MIN_SCORED_REQUIREMENTS_FOR_FULL_CONFIDENCE &&
+    rawOverallScore > TINY_JD_SCORE_CAP
+  ) {
+    overallScore = TINY_JD_SCORE_CAP;
+    uncappedScore = rawOverallScore;
+    scoreCapReason = `Score capped at ${TINY_JD_SCORE_CAP}/100 (from ${rawOverallScore}/100) because the JD only produced ${scoredCount} scored requirement(s) (< ${MIN_SCORED_REQUIREMENTS_FOR_FULL_CONFIDENCE}).`;
+  }
+
+  return {
+    categoryScores,
+    overallScore,
+    activeWeightSum,
+    scoredCount,
+    uncappedScore,
+    scoreCapReason,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -853,9 +879,16 @@ function buildInsufficientDataWarnings(params: {
   const scored = results.filter((r) => !r.excludedFromScore);
   const notEvidencedRatio = scored.length > 0 ? notEvidenced.length / scored.length : 1;
 
+  if (scored.length > 0 && scored.length < MIN_SCORED_REQUIREMENTS_FOR_FULL_CONFIDENCE) {
+    warnings.push(
+      `JD contains only ${scored.length} scored requirement(s) (< ${MIN_SCORED_REQUIREMENTS_FOR_FULL_CONFIDENCE}); confidence lowered to LOW and score capped at ${TINY_JD_SCORE_CAP}/100 due to insufficient JD signal.`,
+    );
+  }
+
   let confidenceLevel: AnalysisConfidence = 'HIGH';
   if (
     scored.length === 0 ||
+    scored.length < MIN_SCORED_REQUIREMENTS_FOR_FULL_CONFIDENCE ||
     activeWeightSum <= 0 ||
     !snapshot.profile ||
     (snapshot.experiences.length === 0 && snapshot.projects.length === 0) ||
@@ -880,6 +913,7 @@ function buildScoreExplanation(
   overallScore: number,
   categoryScores: CategoryScoreItem[],
   results: RequirementResult[],
+  uncappedScore: number | null,
 ): string {
   const scored = results.filter((r) => !r.excludedFromScore);
   const count = (status: RequirementMatchStatus) =>
@@ -894,7 +928,7 @@ function buildScoreExplanation(
     )
     .join(', ');
 
-  return `Deterministic weighted score is ${overallScore}/100 across ${scored.length} scored requirements (${count('MATCHED')} matched, ${count('PARTIALLY_MATCHED')} partial, ${count('NOT_EVIDENCED')} not evidenced, ${count('NOT_MET')} not met); ${excluded} requirement(s) excluded from scoring (administrative / eligibility / n/a).${activeSummary ? ` Active weights: ${activeSummary}.` : ''}`;
+  return `Deterministic weighted score is ${overallScore}/100${uncappedScore !== null ? ` (capped from ${uncappedScore}/100 due to < ${MIN_SCORED_REQUIREMENTS_FOR_FULL_CONFIDENCE} scored requirements)` : ''} across ${scored.length} scored requirements (${count('MATCHED')} matched, ${count('PARTIALLY_MATCHED')} partial, ${count('NOT_EVIDENCED')} not evidenced, ${count('NOT_MET')} not met); ${excluded} requirement(s) excluded from scoring (administrative / eligibility / n/a).${activeSummary ? ` Active weights: ${activeSummary}.` : ''}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -910,6 +944,7 @@ export function buildDeterministicCompatibilityReport(input: {
   assessment: LlmCompatibilityAssessment;
   snapshot: ProfileSnapshot;
   validSourceIds: Map<string, EvidenceSourceType>;
+  usedAiDigest?: boolean;
 }): DeterministicReportResult {
   const requirementById = new Map(
     input.structuredJd.requirements.map((req) => [req.reqId, req]),
@@ -931,10 +966,13 @@ export function buildDeterministicCompatibilityReport(input: {
     );
   const resultByReqId = new Map(results.map((r) => [r.reqId, r]));
 
-  const { categoryScores, overallScore, activeWeightSum } = computeCategoryScoresAndOverall(
-    results,
-    input.assessment,
-  );
+  const {
+    categoryScores,
+    overallScore,
+    activeWeightSum,
+    uncappedScore,
+    scoreCapReason,
+  } = computeCategoryScoresAndOverall(results, input.assessment);
 
   const draftItems = countDraftItems(input.snapshot);
   const insufficientDataWarnings = buildInsufficientDataWarnings({
@@ -968,7 +1006,7 @@ export function buildDeterministicCompatibilityReport(input: {
     executiveSummary: input.assessment.executiveSummary,
     overallScore: {
       score: overallScore,
-      explanation: buildScoreExplanation(overallScore, categoryScores, results),
+      explanation: buildScoreExplanation(overallScore, categoryScores, results, uncappedScore),
     },
     categoryScores,
     matchedRequirements: results
@@ -1023,6 +1061,9 @@ export function buildDeterministicCompatibilityReport(input: {
       modelVerdict: verdict.reason ? modelVerdict : null,
       verdictAdjustmentReason: verdict.reason,
       draftItemsIncluded: draftItems,
+      usedAiDigest: Boolean(input.usedAiDigest),
+      uncappedScore,
+      scoreCapReason,
     },
   });
 

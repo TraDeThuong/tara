@@ -52,6 +52,7 @@ export async function getPublicJournal(): Promise<PublicJournalData> {
     prisma.journalPost.findMany({
       where: { ownerId, status: 'PUBLISHED' },
       orderBy: [{ featured: 'desc' }, { publishedAt: 'desc' }, { createdAt: 'desc' }],
+      omit: { content: true },
       include: JOURNAL_POST_WITH_COVER_INCLUDE,
     }),
   ]);
@@ -85,6 +86,7 @@ export async function getPublicJournalPostBySlug(
     prisma.journalPost.findMany({
       where: { ownerId, status: 'PUBLISHED' },
       orderBy: [{ featured: 'desc' }, { publishedAt: 'desc' }, { createdAt: 'desc' }],
+      omit: { content: true },
       include: JOURNAL_POST_WITH_COVER_INCLUDE,
     }),
   ]);

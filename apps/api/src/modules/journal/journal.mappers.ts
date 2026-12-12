@@ -19,6 +19,8 @@ export type JournalPostWithCover = Prisma.JournalPostGetPayload<{
   include: typeof JOURNAL_POST_WITH_COVER_INCLUDE;
 }>;
 
+export type JournalPostSummaryRow = Omit<JournalPostWithCover, 'content'>;
+
 type JournalProfileRecord = Prisma.JournalProfileGetPayload<Record<string, never>>;
 
 const ValuesArraySchema = z.array(JournalValueItemSchema).catch([]);
@@ -56,7 +58,7 @@ export function mapJournalProfileDto(record: JournalProfileRecord): JournalProfi
   };
 }
 
-export function mapJournalPostSummaryDto(post: JournalPostWithCover): JournalPostSummaryDto {
+export function mapJournalPostSummaryDto(post: JournalPostSummaryRow): JournalPostSummaryDto {
   return {
     id: post.id,
     ownerId: post.ownerId,

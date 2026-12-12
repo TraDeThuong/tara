@@ -9,7 +9,7 @@ export default defineNuxtConfig({
   },
   nitro: {
     externals: {
-      inline: ['@tara/contracts', 'zod'],
+      inline: ['@tara/contracts', 'zod', 'tslib', 'echarts', 'vue-echarts', 'zrender'],
     },
   },
   colorMode: {

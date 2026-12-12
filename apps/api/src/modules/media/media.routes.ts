@@ -1,6 +1,7 @@
 import { MediaPresignBodySchema, UuidParamSchema, type MediaPresignBody, type UuidParam } from '@tara/contracts';
 import { Router } from 'express';
 import { csrfOriginCheck } from '../../shared/middleware/csrf-origin.js';
+import { mediaPresignLimiter } from '../../shared/middleware/rate-limiters.js';
 import { requireAuth } from '../../shared/middleware/require-auth.js';
 import { validateRequest } from '../../shared/middleware/validate-request.js';
 import { sendSuccess } from '../../shared/types/api.js';
@@ -13,6 +14,7 @@ mediaRouter.use(requireAuth);
 mediaRouter.post(
   '/presign',
   csrfOriginCheck,
+  mediaPresignLimiter,
   validateRequest({ body: MediaPresignBodySchema }),
   async (req, res) => {
     const body = req.validated!.body as MediaPresignBody;

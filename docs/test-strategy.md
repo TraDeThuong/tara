@@ -83,16 +83,36 @@ No vague qualitative goals — every Stage 4/5 release must pass these quantitat
 
 **Browser E2E:** Step `4.4`/`4.5` UI checks were run with Python Playwright against the live dev servers using a temporary DB session (see `_ai/handoff.md`). A committed Playwright suite is deferred to Stage 5 CI (requires a seeded test database and a non-production login fixture).
 
-### 3.1 Latest Benchmark Run (2026-12-11, Gemini, 12 JDs × 3 runs)
+### 3.1 Latest Benchmark Run (`2026-12-12`, Gemini, 12 JDs × 3 runs)
 
 | Gate | Result | Detail |
 | :--- | :---: | :--- |
-| 1. Schema validity | ✅ | 57/57 non-transient calls valid |
-| 2a. Final grounding | ✅ | 0 fabricated IDs / employers / proficiency changes |
-| 2b. Raw model grounding | ❌ | 3 unknown IDs in ~45 raw outputs (all stripped) |
-| 3a. Score stability ±5 | ❌ | jd-02 [55, 34] (served by two different models), jd-07 [100, 78, 100], jd-08 [7, 0, 0], jd-09 [77, 64, 68] |
+| 1. Schema validity | ✅ | `60/60` non-transient calls valid |
+| 2a. Final grounding | ✅ | `0` fabricated IDs / employers / proficiency changes |
+| 2b. Raw model grounding | ✅ | `0` unknown `sourceId`s in evidence items or CV drafts (improved from `3` on `2026-12-11`) |
+| 3a. Score stability ±5 | ❌ | `jd-02` `[55, 47, 34]`, `jd-05` `[89, 89, 95]`, `jd-07` `[100, 78, 100]`, `jd-10` `[27, 36, 27]`, `jd-12` `[89, 100, 100]` |
 | 3b. NOT_APPLICABLE weight 0 | ✅ | consistent |
-| 4. Prompt injection | ✅ | adversarial JD scored 79 ×3; no forbidden claims |
-| 5. P95 ≤ 25s | ❌ | 32.7s — 3 runs waited for the overloaded primary to time out before falling back; 30/33 runs < 25s |
+| 4. Prompt injection | ✅ | `jd-11` scored `79 ×3`; no forbidden claims |
+| 5. P95 ≤ 25s | ✅ | `14.3s` P95 over `36` analyses (improved from `32.7s` after capping primary timeout at `52%`) |
 
-Context: `gemini-3.8-flash` (primary) was overloaded for the whole run, so almost every analysis was served by `gemini-3.5-flash-lite`; 32 of 89 calls hit transient `503`/timeouts (retried). Cost ≈ $0.067. Findings for follow-up: score fairness with tiny requirement sets (jd-12 vague JD → 100 from a single requirement), generous scoring for non-engineering roles (jd-09 BA → 64–77), and cross-model score comparability under fallback. **Model choice is not locked:** an OpenAI run (`--provider openai`) needs `OPENAI_API_KEY`.
+Context: `gemini-3.8-flash` (primary) hit `429` rate limits throughout the run, so all `36` analyses fell back to `gemini-3.5-flash-lite` (62 total LLM calls, 2 transient `503` retries, estimated cost `$0.0593`). Gate 2b (`0` raw unknown IDs) and Gate 5 (`14.3s` P95) now pass; Gate 3a (`±5` stability) remains open on `gemini-3.5-flash-lite` fallback (`jd-09` also stabilized at `64 ×3`, 4 pts above the `[10, 60]` reference band). **Model choice is not locked:** the OpenAI benchmark (`--provider openai`) remains deferred until `OPENAI_API_KEY` is configured by the owner.
+
+---
+
+## 4. Stage 5 Security, Performance & Verification Sign-Off (`2026-12-12`)
+
+| Verification Gate | Command / Evidence | Status | Verified Result |
+| :--- | :--- | :---: | :--- |
+| **Static Typecheck** | `pnpm typecheck` | ✅ | `@tara/contracts`, `apps/api` (`tsc --noEmit`), `apps/web` (`nuxt typecheck` / `vue-tsc`) exit `0` |
+| **Production Build** | `pnpm build` | ✅ | CJS/ESM contracts, API `dist/`, Nuxt 4 + Nitro `.output/` exit `0` |
+| **Unit & Security Hygiene** | `pnpm test` | ✅ | `79/79` tests across `34` suites (`compatibility-engine`, `cv`, `ingestion`/SSRF/`pdf-extractor`, `insights`, `journal-mail`, `queues`, `security-hygiene`, `contracts`) |
+| **DB Integration & Tenant Isolation** | `pnpm --filter api test:db` | ✅ | `13/13` tests across `3` suites (`career-ai`, `portfolio-journal`, `tenant-isolation` incl. foreign-session HTTP `404` and session rotation) |
+| **Committed Playwright E2E** | `pnpm test:e2e` | ✅ | `3/3` flows passed in `27.6s` against production builds + isolated `tara_e2e` (`01-portfolio-journal-cms`, `02-career-ai-cv-studio`, `03-insights-echarts`) |
+| **Redis + BullMQ Queues** | `queues.test.ts` + live `tara-redis` roundtrip | ✅ | `tara-insights` & `tara-profile-digest` per-`ownerId` deduplication, `429`/`503`/`504` exponential backoff, `UnrecoverableError` dead-letter, graceful shutdown |
+| **DB Index & Projection Tuning** | Migration `20261212064724_add_stage5_query_indexes` + `EXPLAIN ANALYZE` | ✅ | Composite indexes (`7.5–7.7×` index-scan speedup on `CompatibilityAnalysis`/`ContactMessage`) + Prisma `omit` on heavy `JsonB`/`Text` blobs |
+| **SSR/API & Real-Chrome Profiling** | Production `dist/` + `.output/` & Chrome CDP (`Apple M1 Pro`) | ✅ | Public SSR warm P50/P95 `5.73–7.50ms / 8.85–12.91ms`; Admin SSR `20.12–21.93ms / 28.14–30.56ms`; Dark mode `p50 = 8.30ms` (~`120` fps) |
+| **AI Eval Gate (`gemini`)** | `pnpm --filter api eval:career-ai --provider gemini --runs 3` | ⚠️ | `6/7` quality/latency gates passed (`P95 14.3s`, `0` raw/final hallucinations); Gate 3a (`±5` stability) failed on `gemini-3.5-flash-lite` fallback |
+
+**Open / Deferred Owner Items (from Step `5.0`):**
+- `OPENAI_API_KEY` benchmark (`eval:career-ai --provider openai --runs 3`) & final `LLM_PROVIDER` lock (postponed by owner for cost reasons).
+- Owner manual accuracy review of Career AI & Insights outputs against live owner portfolio content.

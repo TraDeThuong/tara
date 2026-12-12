@@ -383,6 +383,9 @@ export const CompatibilityScoringMetaSchema = z.object({
   modelVerdict: ApplicationVerdictSchema.nullable(),
   verdictAdjustmentReason: z.string().nullable(),
   draftItemsIncluded: z.number().int().min(0),
+  usedAiDigest: z.boolean().optional(),
+  uncappedScore: z.number().int().min(0).max(100).nullable().optional(),
+  scoreCapReason: z.string().nullable().optional(),
 });
 export type CompatibilityScoringMeta = z.infer<typeof CompatibilityScoringMetaSchema>;
 
@@ -476,6 +479,8 @@ export const CompatibilityAnalysisSummaryDtoSchema = z.object({
   promptVersion: z.string(),
   scoringEngineVersion: z.string().nullable(),
   structuredJdHash: z.string().nullable(),
+  runNumber: z.number().int().min(1).optional(),
+  isProfileStale: z.boolean().optional(),
   inputTokens: z.number().int(),
   outputTokens: z.number().int(),
   latencyMs: z.number().int(),

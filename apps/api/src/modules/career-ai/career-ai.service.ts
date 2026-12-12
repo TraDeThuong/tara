@@ -216,20 +216,28 @@ export async function getJdDetail(
     throw AppError.notFound('JD_NOT_FOUND', 'Job description not found.');
   }
 
-  const [latestAnalysisRow, cvVersionsCount] = await Promise.all([
+  const [latestAnalysisRow, cvVersionsCount, currentSnapshot] = await Promise.all([
     prisma.compatibilityAnalysis.findFirst({
       where: { ownerId, jobDescriptionId: jd.id },
       orderBy: { createdAt: 'desc' },
+      omit: {
+        categoryScoresJson: true,
+        reportJson: true,
+        profileSnapshotJson: true,
+      },
     }),
     prisma.tailoredCvVersion.count({
       where: { ownerId, jobDescriptionId: jd.id },
     }),
+    prismaProfileSnapshotPort.getSnapshot(ownerId),
   ]);
 
   return {
     jd: toJobDescriptionDto(jd),
     latestAnalysis: latestAnalysisRow
-      ? toCompatibilityAnalysisSummaryDto(latestAnalysisRow)
+      ? toCompatibilityAnalysisSummaryDto(latestAnalysisRow, {
+          isProfileStale: latestAnalysisRow.profileSnapshotHash !== currentSnapshot.snapshotHash,
+        })
       : null,
     cvVersionsCount,
   };
@@ -569,6 +577,7 @@ export async function analyzeJobDescription(
     assessment,
     snapshot: snapshotResult.snapshot,
     validSourceIds: snapshotResult.validSourceIds,
+    usedAiDigest: compactProfile.usedAiDigest,
   });
 
   try {
@@ -602,7 +611,7 @@ export async function analyzeJobDescription(
     });
 
     return {
-      analysis: toCompatibilityAnalysisDto(created),
+      analysis: toCompatibilityAnalysisDto(created, { isProfileStale: false }),
       reused: false,
     };
   } catch (error) {
@@ -639,25 +648,46 @@ export async function listJdAnalyses(
     throw AppError.notFound('JD_NOT_FOUND', 'Job description not found.');
   }
 
-  const rows = await prisma.compatibilityAnalysis.findMany({
-    where: { ownerId, jobDescriptionId: jd.id },
-    orderBy: { createdAt: 'desc' },
-    take: 50,
-  });
+  const [rows, totalCount, currentSnapshot] = await Promise.all([
+    prisma.compatibilityAnalysis.findMany({
+      where: { ownerId, jobDescriptionId: jd.id },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      omit: {
+        categoryScoresJson: true,
+        reportJson: true,
+        profileSnapshotJson: true,
+      },
+    }),
+    prisma.compatibilityAnalysis.count({
+      where: { ownerId, jobDescriptionId: jd.id },
+    }),
+    prismaProfileSnapshotPort.getSnapshot(ownerId),
+  ]);
 
-  return rows.map(toCompatibilityAnalysisSummaryDto);
+  return rows.map((row, index) =>
+    toCompatibilityAnalysisSummaryDto(row, {
+      runNumber: Math.max(1, totalCount - index),
+      isProfileStale: row.profileSnapshotHash !== currentSnapshot.snapshotHash,
+    }),
+  );
 }
 
 export async function getCompatibilityAnalysis(
   ownerId: string,
   analysisId: string,
 ): Promise<CompatibilityAnalysisDto> {
-  const row = await prisma.compatibilityAnalysis.findFirst({
-    where: { id: analysisId, ownerId },
-  });
+  const [row, currentSnapshot] = await Promise.all([
+    prisma.compatibilityAnalysis.findFirst({
+      where: { id: analysisId, ownerId },
+    }),
+    prismaProfileSnapshotPort.getSnapshot(ownerId),
+  ]);
   if (!row) {
     throw AppError.notFound('ANALYSIS_NOT_FOUND', 'Compatibility analysis not found.');
   }
 
-  return toCompatibilityAnalysisDto(row);
+  return toCompatibilityAnalysisDto(row, {
+    isProfileStale: row.profileSnapshotHash !== currentSnapshot.snapshotHash,
+  });
 }

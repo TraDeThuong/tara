@@ -359,6 +359,7 @@ model ContactMessage {
   owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
   @@index([ownerId, isRead, createdAt])
+  @@index([ownerId, createdAt])
 }
 
 model JournalProfile {
@@ -398,6 +399,7 @@ model JournalPost {
 
   @@unique([ownerId, slug])
   @@index([ownerId, status, featured, publishedAt])
+  @@index([ownerId, updatedAt, createdAt])
 }
 
 model JobDescription {
@@ -466,6 +468,7 @@ model CompatibilityAnalysis {
   tailoredCvVersions TailoredCvVersion[]
 
   @@unique([ownerId, idempotencyKey])
+  @@index([ownerId, createdAt])
   @@index([ownerId, jobDescriptionId, createdAt])
   @@index([ownerId, jdContentHash, profileSnapshotHash])
 }

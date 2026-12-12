@@ -198,6 +198,7 @@ adminCareerAiRouter.post(
 adminCareerAiRouter.post(
   '/jds/upload-pdf',
   csrfOriginCheck,
+  careerAiLimiter,
   handlePdfUpload,
   validateRequest({ body: PdfMetadataBodySchema }),
   async (req, res) => {
@@ -210,6 +211,7 @@ adminCareerAiRouter.post(
 adminCareerAiRouter.post(
   '/jds/fetch-url',
   csrfOriginCheck,
+  careerAiLimiter,
   validateRequest({ body: FetchUrlJdBodySchema }),
   async (req, res) => {
     const body = req.validated!.body as FetchUrlJdBody;

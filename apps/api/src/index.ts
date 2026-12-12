@@ -1,11 +1,14 @@
-import { env } from './shared/config/env.js';
+import { env, isRedisConfigured } from './shared/config/env.js';
 import { createApp } from './app.js';
+import { startProfileDigestWorker } from './modules/career-ai/analysis/index.js';
+import { startInsightsWorker } from './modules/insights/insights-scheduler.js';
 import { disconnectPrisma } from './shared/db/prisma.js';
 import {
   startMaintenanceScheduler,
   stopMaintenanceScheduler,
 } from './shared/jobs/maintenance.js';
 import { logger } from './shared/logging/logger.js';
+import { closeAllQueues } from './shared/queues/redis-connection.js';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
@@ -22,6 +25,10 @@ const server = app.listen(env.PORT, () => {
     'TARA API server started',
   );
   startMaintenanceScheduler();
+  if (isRedisConfigured()) {
+    startInsightsWorker();
+    startProfileDigestWorker();
+  }
   if (env.NODE_ENV === 'development') {
     console.info(
       [
@@ -57,10 +64,11 @@ async function shutdown(signal: string): Promise<void> {
     }
 
     try {
+      await closeAllQueues();
       await disconnectPrisma();
       logger.info('Database pool closed cleanly');
     } catch (dbError) {
-      logger.error({ err: dbError }, 'Error disconnecting Prisma pool');
+      logger.error({ err: dbError }, 'Error disconnecting Prisma or Redis queues');
       process.exitCode = 1;
     } finally {
       clearTimeout(forceExitTimer);

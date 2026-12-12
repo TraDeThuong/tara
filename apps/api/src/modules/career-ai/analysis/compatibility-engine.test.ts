@@ -154,12 +154,18 @@ function makeAssessment(
   };
 }
 
-function run(jd: StructuredJd, assessment: LlmCompatibilityAssessment, snapshot = makeSnapshot()) {
+function run(
+  jd: StructuredJd,
+  assessment: LlmCompatibilityAssessment,
+  snapshot = makeSnapshot(),
+  usedAiDigest = false,
+) {
   return buildDeterministicCompatibilityReport({
     structuredJd: jd,
     assessment,
     snapshot,
     validSourceIds: validIds(snapshot),
+    usedAiDigest,
   });
 }
 
@@ -168,29 +174,61 @@ const twoTechJd = makeJd([
   req('REQ-02', 'TECHNICAL_SKILL', 'PREFERRED', ['GraphQL']),
 ]);
 
+const threeTechJd = makeJd([
+  req('REQ-01', 'TECHNICAL_SKILL', 'MANDATORY', ['React']),
+  req('REQ-02', 'TECHNICAL_SKILL', 'PREFERRED', ['GraphQL']),
+  req('REQ-03', 'TECHNICAL_SKILL', 'MANDATORY', ['React']),
+]);
+
 describe('deterministic scoring monotonicity', () => {
   it('downgrading an unsupported partial claim never raises the score', () => {
     const partialWithEvidence = run(
-      twoTechJd,
-      makeAssessment([evaluation('REQ-01', 'MATCHED', ['EV-01']), evaluation('REQ-02', 'PARTIALLY_MATCHED', ['EV-02'])], {
+      threeTechJd,
+      makeAssessment(
+        [
+          evaluation('REQ-01', 'MATCHED', ['EV-01']),
+          evaluation('REQ-02', 'PARTIALLY_MATCHED', ['EV-02']),
+          evaluation('REQ-03', 'MATCHED', ['EV-03']),
+        ],
+        {
+          evidenceMap: [
+            reactEvidence,
+            { ...reactEvidence, evidenceId: 'EV-02', requirementId: 'REQ-02', connectionExplanation: 'Adjacent.' },
+            { ...reactEvidence, evidenceId: 'EV-03', requirementId: 'REQ-03' },
+          ],
+        },
+      ),
+    );
+    const downgraded = run(
+      threeTechJd,
+      makeAssessment([
+        evaluation('REQ-01', 'MATCHED', ['EV-01']),
+        evaluation('REQ-02', 'PARTIALLY_MATCHED'),
+        evaluation('REQ-03', 'MATCHED', ['EV-03']),
+      ], {
         evidenceMap: [
           reactEvidence,
-          { ...reactEvidence, evidenceId: 'EV-02', requirementId: 'REQ-02', connectionExplanation: 'Adjacent.' },
+          { ...reactEvidence, evidenceId: 'EV-03', requirementId: 'REQ-03' },
         ],
       }),
     );
-    const downgraded = run(
-      twoTechJd,
-      makeAssessment([evaluation('REQ-01', 'MATCHED', ['EV-01']), evaluation('REQ-02', 'PARTIALLY_MATCHED')]),
-    );
     const notMet = run(
-      twoTechJd,
-      makeAssessment([evaluation('REQ-01', 'MATCHED', ['EV-01']), evaluation('REQ-02', 'NOT_MET')]),
+      threeTechJd,
+      makeAssessment([
+        evaluation('REQ-01', 'MATCHED', ['EV-01']),
+        evaluation('REQ-02', 'NOT_MET'),
+        evaluation('REQ-03', 'MATCHED', ['EV-03']),
+      ], {
+        evidenceMap: [
+          reactEvidence,
+          { ...reactEvidence, evidenceId: 'EV-03', requirementId: 'REQ-03' },
+        ],
+      }),
     );
 
-    assert.equal(partialWithEvidence.overallScore, 86);
-    assert.equal(downgraded.overallScore, 83);
-    assert.equal(notMet.overallScore, 71);
+    assert.equal(partialWithEvidence.overallScore, 92);
+    assert.equal(downgraded.overallScore, 91);
+    assert.equal(notMet.overallScore, 83);
     assert.ok(partialWithEvidence.overallScore > downgraded.overallScore);
     assert.ok(downgraded.overallScore > notMet.overallScore);
 
@@ -201,9 +239,28 @@ describe('deterministic scoring monotonicity', () => {
   });
 
   it('a requirement omitted by the model is penalized, not ignored', () => {
-    const omitted = run(twoTechJd, makeAssessment([evaluation('REQ-01', 'MATCHED', ['EV-01'])]));
-    assert.equal(omitted.overallScore, 83);
+    const omitted = run(
+      threeTechJd,
+      makeAssessment(
+        [evaluation('REQ-01', 'MATCHED', ['EV-01']), evaluation('REQ-03', 'MATCHED', ['EV-03'])],
+        {
+          evidenceMap: [
+            reactEvidence,
+            { ...reactEvidence, evidenceId: 'EV-03', requirementId: 'REQ-03' },
+          ],
+        },
+      ),
+    );
+    assert.equal(omitted.overallScore, 91);
     assert.equal(omitted.report.requirementResults![1]!.statusSource, 'SYNTHESIZED');
+  });
+
+  it('caps tiny/vague JDs (< 3 scored requirements) at 55 with LOW confidence', () => {
+    const tiny = run(twoTechJd, makeAssessment([evaluation('REQ-01', 'MATCHED', ['EV-01'])]));
+    assert.equal(tiny.overallScore, 55);
+    assert.equal(tiny.confidenceLevel, 'LOW');
+    assert.equal(tiny.report.scoringMeta!.uncappedScore, 83);
+    assert.ok(tiny.report.scoringMeta!.scoreCapReason?.includes('< 3'));
   });
 });
 
@@ -213,14 +270,27 @@ describe('category rules', () => {
       req('REQ-01', 'TECHNICAL_SKILL', 'MANDATORY', ['React']),
       req('REQ-02', 'APPLICATION_PROCESS', 'MANDATORY'),
       req('REQ-03', 'ELIGIBILITY_LOCATION', 'MANDATORY'),
+      req('REQ-04', 'TECHNICAL_SKILL', 'MANDATORY', ['React']),
+      req('REQ-05', 'TECHNICAL_SKILL', 'MANDATORY', ['React']),
     ]);
     const result = run(
       jd,
-      makeAssessment([
-        evaluation('REQ-01', 'MATCHED', ['EV-01']),
-        evaluation('REQ-02', 'NOT_EVIDENCED'),
-        evaluation('REQ-03', 'NOT_EVIDENCED'),
-      ]),
+      makeAssessment(
+        [
+          evaluation('REQ-01', 'MATCHED', ['EV-01']),
+          evaluation('REQ-02', 'NOT_EVIDENCED'),
+          evaluation('REQ-03', 'NOT_EVIDENCED'),
+          evaluation('REQ-04', 'MATCHED', ['EV-04']),
+          evaluation('REQ-05', 'MATCHED', ['EV-05']),
+        ],
+        {
+          evidenceMap: [
+            reactEvidence,
+            { ...reactEvidence, evidenceId: 'EV-04', requirementId: 'REQ-04' },
+            { ...reactEvidence, evidenceId: 'EV-05', requirementId: 'REQ-05' },
+          ],
+        },
+      ),
     );
     assert.equal(result.overallScore, 100);
     const [, appStep, eligibility] = result.report.requirementResults!;
@@ -359,11 +429,17 @@ describe('narrative reconciliation', () => {
 });
 
 describe('report binding', () => {
-  it('stores the structured JD hash and engine version in scoringMeta', () => {
-    const result = run(twoTechJd, makeAssessment([evaluation('REQ-01', 'MATCHED', ['EV-01'])]));
+  it('stores the structured JD hash, engine version, and usedAiDigest in scoringMeta', () => {
+    const result = run(
+      twoTechJd,
+      makeAssessment([evaluation('REQ-01', 'MATCHED', ['EV-01'])]),
+      makeSnapshot(),
+      true,
+    );
     assert.equal(result.structuredJdHash, computeStructuredJdHash(twoTechJd));
     assert.equal(result.report.scoringMeta!.structuredJdHash, result.structuredJdHash);
-    assert.equal(result.report.scoringMeta!.scoringEngineVersion, '2.0.0');
+    assert.equal(result.report.scoringMeta!.scoringEngineVersion, '2.1.0');
+    assert.equal(result.report.scoringMeta!.usedAiDigest, true);
     const renumbered = makeJd([twoTechJd.requirements[1]!, twoTechJd.requirements[0]!]);
     assert.notEqual(computeStructuredJdHash(renumbered), result.structuredJdHash);
   });

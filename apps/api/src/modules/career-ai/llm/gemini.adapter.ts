@@ -120,10 +120,12 @@ export class GeminiLlmProvider implements LlmProvider {
     jsonSchema: Record<string, unknown>;
     temperature: number;
     maxOutputTokens?: number;
+    timeoutMs?: number;
   }): Promise<{ rawContent: string; inputTokens: number; outputTokens: number }> {
     const client = this.getClient();
+    const timeoutMs = params.timeoutMs ?? env.GEMINI_TIMEOUT_MS;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), env.GEMINI_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
       let response: Awaited<ReturnType<typeof client.models.generateContent>> | undefined;
@@ -183,7 +185,7 @@ export class GeminiLlmProvider implements LlmProvider {
         throw new AppError(
           504,
           'LLM_TIMEOUT',
-          `Gemini request timed out after ${env.GEMINI_TIMEOUT_MS}ms.`,
+          `Gemini request timed out after ${timeoutMs}ms.`,
         );
       }
       if (isTransientGeminiError(err)) {
@@ -227,6 +229,11 @@ export class GeminiLlmProvider implements LlmProvider {
       outputTokens: number;
     };
 
+    const primaryAttemptTimeoutMs =
+      activeModel !== env.GEMINI_MODEL_FAST
+        ? Math.min(env.GEMINI_TIMEOUT_MS, Math.max(8_000, Math.floor(env.GEMINI_TIMEOUT_MS * 0.52)))
+        : env.GEMINI_TIMEOUT_MS;
+
     try {
       firstAttempt = await this.executeGenerateContent({
         model: activeModel,
@@ -235,6 +242,7 @@ export class GeminiLlmProvider implements LlmProvider {
         jsonSchema,
         temperature,
         maxOutputTokens: request.maxOutputTokens,
+        timeoutMs: primaryAttemptTimeoutMs,
       });
     } catch (err) {
       if (activeModel !== env.GEMINI_MODEL_FAST && isFallbackEligibleError(err)) {

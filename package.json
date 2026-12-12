@@ -9,6 +9,10 @@
     "dev:api": "pnpm --filter @tara/contracts build && pnpm --filter api dev",
     "build": "pnpm --filter @tara/contracts build && pnpm --filter api build && pnpm --filter web build",
     "typecheck": "pnpm --filter @tara/contracts build && pnpm -r typecheck",
-    "test": "pnpm --filter @tara/contracts build && pnpm --filter api test"
+    "test": "pnpm --filter @tara/contracts build && pnpm --filter api test",
+    "test:e2e": "pnpm --filter api exec tsx ../../e2e/global-setup.ts && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
   }
 }

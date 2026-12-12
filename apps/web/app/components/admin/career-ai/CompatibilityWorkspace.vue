@@ -41,7 +41,7 @@ const isReady = computed(() => props.jd.processingStatus === 'READY');
 
 const runOptions = computed(() =>
   props.analyses.map((item, idx) => ({
-    label: `#${props.analyses.length - idx} · ${item.overallScore}/100 (${item.confidenceLevel}) · ${formatDateTime(item.createdAt)}`,
+    label: `#${item.runNumber ?? props.analyses.length - idx} · ${item.overallScore}/100 (${item.confidenceLevel}) · ${formatDateTime(item.createdAt)}`,
     value: item.id,
   })),
 );
@@ -324,6 +324,14 @@ const tabs = computed<Array<{ key: ReportTab; label: string }>>(() => {
             <span>Prompt {{ selectedAnalysis.promptVersion }}</span>
             <span>·</span>
             <span>Engine {{ selectedAnalysis.scoringEngineVersion ?? 'legacy' }}</span>
+            <template v-if="selectedAnalysis.reportJson.scoringMeta?.usedAiDigest !== undefined">
+              <span>·</span>
+              <span>{{
+                selectedAnalysis.reportJson.scoringMeta.usedAiDigest
+                  ? 'AI Digest'
+                  : 'Compact Profile'
+              }}</span>
+            </template>
             <span>·</span>
             <span>
               {{ selectedAnalysis.inputTokens.toLocaleString() }} in /

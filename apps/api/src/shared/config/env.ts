@@ -78,6 +78,16 @@ const envSchema = z
         (value) => value.startsWith('postgresql://') || value.startsWith('postgres://'),
         'DATABASE_URL must be a PostgreSQL connection string',
       ),
+    REDIS_URL: z.preprocess(
+      (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val?.toString().trim()),
+      z
+        .string()
+        .refine(
+          (value) => value.startsWith('redis://') || value.startsWith('rediss://'),
+          'REDIS_URL must start with redis:// or rediss://',
+        )
+        .optional(),
+    ),
     SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(7),
     SESSION_COOKIE_NAME: z.string().min(1).default('tara_session'),
     MAINTENANCE_INTERVAL_MINUTES: z.coerce.number().int().min(0).max(1440).default(360),
@@ -106,6 +116,12 @@ const envSchema = z
     OPENAI_MODEL_FAST: z.string().trim().min(1).default('gpt-6-luna'),
     OPENAI_MODEL_PRIMARY: z.string().trim().min(1).default('gpt-6.1-terra'),
     OPENAI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(20_000),
+    E2E_MOCK_LLM: z
+      .preprocess(
+        (val) => val === '1' || val === 'true' || val === true,
+        z.boolean(),
+      )
+      .default(false),
   })
   .superRefine((data, ctx) => {
     const providedCount = R2_ENV_KEYS.filter((key) => Boolean(data[key])).length;
@@ -127,6 +143,14 @@ const envSchema = z
         code: 'custom',
         path: [missingKey],
         message: `${missingKey} is required when SMTP is partially configured (both SMTP_USER and SMTP_APP_PASSWORD must be set together).`,
+      });
+    }
+
+    if (data.NODE_ENV === 'production' && data.E2E_MOCK_LLM) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['E2E_MOCK_LLM'],
+        message: 'E2E_MOCK_LLM cannot be enabled when NODE_ENV=production.',
       });
     }
   });
@@ -170,7 +194,14 @@ export function isOpenAiConfigured(config: Readonly<AppEnv> = env): boolean {
 }
 
 export function isLlmConfigured(config: Readonly<AppEnv> = env): boolean {
+  if (config.E2E_MOCK_LLM && config.NODE_ENV !== 'production') {
+    return true;
+  }
   return config.LLM_PROVIDER === 'gemini'
     ? isGeminiConfigured(config)
     : isOpenAiConfigured(config);
+}
+
+export function isRedisConfigured(config: Readonly<AppEnv> = env): boolean {
+  return Boolean(config.REDIS_URL);
 }

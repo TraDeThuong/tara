@@ -66,7 +66,7 @@ export function normalizeTechToken(raw: string): string {
 }
 
 const QUANTIFIED_IMPACT_REGEX =
-  /(?:\b\d+(?:[.,]\d+)?\s*(?:%|x|ms|s|sec|secs|min|mins|hr|hrs|k|m|b|\+|users?|clients?|requests?|req\/s|rps|tokens?|gb|mb|kb|projects?|repos?|endpoints?|days?|weeks?|months?|years?)\b|\$\s*\d+(?:[.,]\d+)?)/i;
+  /(?:\b\d+(?:[.,]\d+)?\s*(?:[%+]|(?:x|ms|s|sec|secs|min|mins|hr|hrs|k|m|b|users?|clients?|requests?|req\/s|rps|tokens?|gb|mb|kb|projects?|repos?|endpoints?|days?|weeks?|months?|years?)\b)|\$\s*\d+(?:[.,]\d+)?)/i;
 
 export function isQuantifiedAchievement(text: string): boolean {
   return QUANTIFIED_IMPACT_REGEX.test(text);

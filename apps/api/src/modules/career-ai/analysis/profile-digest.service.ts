@@ -8,11 +8,18 @@ import {
   type ProfileAiDigestStatusDto,
   type ProfileDigestStatus,
 } from '@tara/contracts';
+import { Queue, Worker } from 'bullmq';
 import type { Prisma, ProfileAiDigest } from '../../../generated/prisma/client.js';
-import { isLlmConfigured } from '../../../shared/config/env.js';
+import { env, isLlmConfigured, isRedisConfigured } from '../../../shared/config/env.js';
 import { prisma } from '../../../shared/db/prisma.js';
 import { AppError } from '../../../shared/errors/app-error.js';
 import { logger } from '../../../shared/logging/logger.js';
+import {
+  parseRedisConnectionOptions,
+  registerQueueForDiagnostics,
+  registerQueueShutdownHook,
+  toBullMqJobError,
+} from '../../../shared/queues/redis-connection.js';
 import {
   buildProfileDigestPrompt,
   getLlmProvider,
@@ -32,6 +39,97 @@ import {
 } from './profile-snapshot.port.js';
 
 export const PROFILE_DIGEST_DEBOUNCE_MS = 10_000;
+export const PROFILE_DIGEST_QUEUE_NAME = 'tara-profile-digest';
+
+interface ProfileDigestJobData {
+  ownerId: string;
+}
+
+let digestQueue: Queue<ProfileDigestJobData> | null = null;
+let digestWorker: Worker<ProfileDigestJobData> | null = null;
+
+function getDigestQueue(): Queue<ProfileDigestJobData> {
+  if (digestQueue) {
+    return digestQueue;
+  }
+  if (!env.REDIS_URL) {
+    throw new Error('REDIS_URL is required for BullMQ ProfileAiDigest queue');
+  }
+
+  const queue = new Queue<ProfileDigestJobData>(PROFILE_DIGEST_QUEUE_NAME, {
+    connection: parseRedisConnectionOptions(env.REDIS_URL),
+  });
+  queue.on('error', (err) => {
+    logger.warn({ err, queue: PROFILE_DIGEST_QUEUE_NAME }, 'BullMQ profile-digest queue error');
+  });
+
+  digestQueue = queue;
+  registerQueueForDiagnostics(PROFILE_DIGEST_QUEUE_NAME, queue as unknown as Queue);
+  registerQueueShutdownHook(PROFILE_DIGEST_QUEUE_NAME, closeProfileDigestQueue);
+  return queue;
+}
+
+export function startProfileDigestWorker(): void {
+  if (!isRedisConfigured() || !env.REDIS_URL || digestWorker) {
+    return;
+  }
+
+  // Ensure queue & shutdown hook are registered before jobs arrive.
+  getDigestQueue();
+
+  const worker = new Worker<ProfileDigestJobData>(
+    PROFILE_DIGEST_QUEUE_NAME,
+    async (job) => {
+      try {
+        await refreshProfileDigest(job.data.ownerId, { force: false });
+      } catch (err) {
+        throw toBullMqJobError(err);
+      }
+    },
+    {
+      connection: parseRedisConnectionOptions(env.REDIS_URL),
+      concurrency: 2,
+    },
+  );
+
+  worker.on('failed', (job, err) => {
+    const attempts = job?.opts.attempts ?? 1;
+    const attemptsMade = job?.attemptsMade ?? 0;
+    logger.warn(
+      {
+        queue: PROFILE_DIGEST_QUEUE_NAME,
+        jobId: job?.id,
+        ownerId: job?.data.ownerId,
+        attemptsMade,
+        maxAttempts: attempts,
+        deadLetter: attemptsMade >= attempts || err.name === 'UnrecoverableError',
+        err,
+      },
+      'BullMQ profile-digest job failed',
+    );
+  });
+
+  worker.on('error', (err) => {
+    logger.warn({ err, queue: PROFILE_DIGEST_QUEUE_NAME }, 'BullMQ profile-digest worker error');
+  });
+
+  digestWorker = worker;
+  logger.info({ queue: PROFILE_DIGEST_QUEUE_NAME }, 'BullMQ profile-digest worker started');
+}
+
+export async function closeProfileDigestQueue(): Promise<void> {
+  const worker = digestWorker;
+  const queue = digestQueue;
+  digestWorker = null;
+  digestQueue = null;
+
+  if (worker) {
+    await worker.close();
+  }
+  if (queue) {
+    await queue.close();
+  }
+}
 
 const debounceTimers = new Map<string, NodeJS.Timeout>();
 const inFlightByOwner = new Map<string, Promise<ProfileAiDigestStatusDto>>();
@@ -296,6 +394,28 @@ export async function refreshProfileDigest(
     snapshotPort?: ProfileSnapshotPort;
   },
 ): Promise<ProfileAiDigestStatusDto> {
+  const existingTimer = debounceTimers.get(ownerId);
+  if (existingTimer) {
+    clearTimeout(existingTimer);
+    debounceTimers.delete(ownerId);
+  }
+  if (isRedisConfigured()) {
+    void (async () => {
+      try {
+        const queue = getDigestQueue();
+        const pendingJobId = await queue.getDeduplicationJobId(`digest:${ownerId}`);
+        if (pendingJobId) {
+          const pendingJob = await queue.getJob(pendingJobId);
+          if (pendingJob && (await pendingJob.isDelayed())) {
+            await pendingJob.remove().catch(() => undefined);
+          }
+        }
+      } catch (err) {
+        logger.warn({ err, ownerId }, 'Unable to cancel pending delayed profile-digest job');
+      }
+    })();
+  }
+
   const existingPromise = inFlightByOwner.get(ownerId);
   if (existingPromise && !options?.force) {
     return existingPromise;
@@ -319,6 +439,30 @@ export function scheduleProfileDigestRefresh(
   delayMs = PROFILE_DIGEST_DEBOUNCE_MS,
 ): void {
   if (!isLlmConfigured()) {
+    return;
+  }
+
+  if (isRedisConfigured()) {
+    void getDigestQueue()
+      .add(
+        'refresh-digest',
+        { ownerId },
+        {
+          delay: delayMs,
+          deduplication: {
+            id: `digest:${ownerId}`,
+            reschedule: true,
+            keepLastIfActive: true,
+          },
+          attempts: 4,
+          backoff: { type: 'exponential', delay: 5_000 },
+          removeOnComplete: { count: 25 },
+          removeOnFail: { count: 50 },
+        },
+      )
+      .catch((err) => {
+        logger.warn({ err, ownerId }, 'Failed to enqueue BullMQ profile-digest job');
+      });
     return;
   }
 

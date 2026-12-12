@@ -20,6 +20,7 @@ import { isLlmConfigured } from '../../shared/config/env.js';
 import { prisma } from '../../shared/db/prisma.js';
 import { AppError } from '../../shared/errors/app-error.js';
 import { logger } from '../../shared/logging/logger.js';
+import { isTransientQueueError } from '../../shared/queues/redis-connection.js';
 import { getLlmProvider, type LlmProvider } from '../career-ai/llm/index.js';
 import { computeDeterministicInsights } from './deterministic-analyzer.js';
 import {
@@ -179,7 +180,9 @@ function mapAssessmentDto(row: PortfolioAssessment): PortfolioAssessmentDto {
   };
 }
 
-function mapHistoryPoint(row: PortfolioAssessment): PortfolioAssessmentHistoryPoint {
+type PortfolioAssessmentHistoryRow = Omit<PortfolioAssessment, 'aiReportJson'>;
+
+function mapHistoryPoint(row: PortfolioAssessmentHistoryRow): PortfolioAssessmentHistoryPoint {
   const triggerSource: InsightsTriggerSource =
     row.triggerSource === 'AUTO_PUBLISH' ? 'AUTO_PUBLISH' : 'MANUAL';
   const det = row.deterministicMetricsJson as Partial<PortfolioInsightsDeterministic>;
@@ -315,6 +318,8 @@ function serializeAssessmentError(err: unknown): { code: string; message: string
 export interface RunPortfolioAssessmentOptions {
   triggerSource: InsightsTriggerSource;
   force?: boolean;
+  /** Rethrow upstream 429/503/504 errors so durable queues (BullMQ) can retry with backoff. */
+  rethrowTransientError?: boolean;
   provider?: LlmProvider;
   snapshotPort?: PublishedSnapshotPort;
   onSyncEvent?: (event: InsightsSyncEvent) => void;
@@ -465,6 +470,14 @@ export async function runPortfolioAssessment(
       throw err;
     }
 
+    if (options.rethrowTransientError && isTransientQueueError(err)) {
+      logger.warn(
+        { err, ownerId, assessmentId: runningRow.id },
+        'Transient PortfolioAssessment failure; rethrowing for queue retry',
+      );
+      throw err;
+    }
+
     logger.warn(
       { err, ownerId, assessmentId: runningRow.id },
       'Background PortfolioAssessment evaluation failed',
@@ -500,6 +513,7 @@ export async function getInsightsOverview(
         where: { ownerId, status: 'READY' },
         orderBy: [{ createdAt: 'desc' }],
         take: 20,
+        omit: { aiReportJson: true },
       }),
     ]);
 
@@ -547,6 +561,7 @@ export async function listInsightsHistory(
     where: { ownerId, status: 'READY' },
     orderBy: [{ createdAt: 'desc' }],
     take: limit,
+    omit: { aiReportJson: true },
   });
   return rows.map(mapHistoryPoint);
 }
