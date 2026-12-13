@@ -26,10 +26,24 @@ if [ ! -f "${ENV_FILE}" ]; then
   exit 1
 fi
 
-set -a
-# shellcheck disable=SC1090
-. "${ENV_FILE}"
-set +a
+load_env_file() {
+  local file="$1"
+  local line key val
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+    [[ "$line" != *=* ]] && continue
+    key="${line%%=*}"
+    val="${line#*=}"
+    key="${key//[[:space:]]/}"
+    if [[ "$val" =~ ^\"(.*)\"$ ]] || [[ "$val" =~ ^\'(.*)\'$ ]]; then
+      val="${BASH_REMATCH[1]}"
+    fi
+    export "${key}=${val}"
+  done < "$file"
+}
+
+load_env_file "${ENV_FILE}"
 
 PG_USER="${POSTGRES_USER:-tara}"
 TARGET_DB="${2:-${POSTGRES_DB:-tara_prod}}"

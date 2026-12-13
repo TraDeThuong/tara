@@ -18,14 +18,14 @@
   - [X] Confirm PostgreSQL backup storage target, schedule, and retention policy: daily compressed `pg_dump` uploaded off-site to dedicated **`tara-db-backups`** R2 bucket
   - [X] Record confirmed Stage 6 decisions in `docs/decisions.md` (`DEC-060`)
 
-- [ ] **6.1 Production Dockerfiles & Build Optimization**
+- [X] **6.1 Production Dockerfiles & Build Optimization**
 
   - [X] Add `.dockerignore` (exclude `node_modules`, `.git`, `.env*`, `*.pem`/`*.key`, `_ai`, `_learning`, `_daily`, `docs`, `e2e`, `infra`, `apps/api/eval-results`, `playwright-report`, `test-results`)
   - [X] Create multi-stage production `Dockerfile` for `apps/api` (build `@tara/contracts` + Prisma Client generation + `apps/api` `dist/`, `pnpm deploy --prod --legacy`, `tsx` for one-off seed, non-root `node` user, `HEALTHCHECK` on `/health`)
   - [X] Create multi-stage production `Dockerfile` for `apps/web` (build `@tara/contracts` + Nuxt 4 `.output/`, minimal Nitro runtime stage, non-root `node` user, `NUXT_API_BASE` runtime env, `HEALTHCHECK` on `/admin/login`)
-  - [ ] Verify both production images build cleanly locally (`docker build`) or via GHCR CI workflow and pass container startup smoke checks
+  - [X] Verify both production images build cleanly on GHCR (`sha-ea52fdf`) and start cleanly with `/health` passing
 
-- [ ] **6.2 Production Compose Stack & Same-Origin Nginx Reverse Proxy (`DEC-040`)**
+- [X] **6.2 Production Compose Stack & Same-Origin Nginx Reverse Proxy (`DEC-040`)**
 
   - [X] Create `docker-compose.prod.yml` orchestrating `postgres` (`postgres:16-alpine` tuned `shared_buffers=128MB`, `256m` limit), `redis` (`redis:7-alpine` `--appendonly yes --maxmemory 64mb --maxmemory-policy noeviction --requirepass`, `96m` limit), `api` (`320m`), `web` (`280m`), `nginx` (`64m`), and on-demand `certbot` profile on an isolated internal Docker network (only Nginx exposes `80`/`443` publicly)
   - [X] Configure Same-Origin Nginx reverse proxy (`infra/nginx/templates/tara-{http,https}.conf.template` + `infra/nginx/entrypoint.sh` auto-switching HTTP bootstrap → HTTPS once Certbot certs exist):
@@ -33,25 +33,25 @@
     - [X] Route `/` → `web:3000` and `/health` → `api:4000/health`
     - [X] Security headers (`HSTS`, `nosniff`, `Referrer-Policy`), gzip compression, and `X-Forwarded-For` / `X-Forwarded-Proto` forwarding (`TRUST_PROXY=1`)
   - [X] Prepare `.env.prod.example` matching `env.ts` & `nuxt.config.ts` (`NUXT_API_BASE=http://api:4000`, `NUXT_PUBLIC_API_BASE=""`)
-  - [ ] Verify full production Compose stack locally/on VPS including `prisma migrate deploy` & `tsx prisma/seed.ts`
+  - [X] Verify full production Compose stack on Azure VPS (`postgres`, `redis`, `api`, `web`, `nginx` all healthy) including `prisma migrate deploy` (12 migrations) & `tsx prisma/seed.ts`
 
 - [ ] **6.3 Cloud Provisioning, Domain, HTTPS/SSL & R2 Production Cutover**
 
-  - [ ] Provision server/cloud host (Linux hardening: non-root SSH key auth, UFW firewall allowing only `22`/`80`/`443`, Docker Engine + Compose plugin)
-  - [ ] Point domain DNS (`A`/`AAAA`) and configure HTTPS/SSL certificates + HTTP → HTTPS redirect
-  - [ ] Configure production R2 bucket, CORS policy, and `R2_PUBLIC_BASE_URL`
-  - [ ] Deploy initial production stack, run `prisma migrate deploy` + owner seed, and rotate initial owner password via `/admin/account`
+  - [X] Provision Azure for Students `Standard_B2ats_v2` (`East Asia`, Ubuntu 24.04 LTS, `20.255.50.203`, 2 GB SSD swap, UFW `22`/`80`/`443`, Docker Engine + Compose plugin)
+  - [X] Point `thanhtra-tara.duckdns.org` → `20.255.50.203` and issue Let's Encrypt TLS certificates via Certbot (`https://thanhtra-tara.duckdns.org`, HTTP `301` → HTTPS, `HSTS`, `nosniff`, `/api-docs` `404`)
+  - [X] Configure production R2 buckets (`tara-media-prod` with CORS + `r2.dev`; private `taradb-backups` with 30-day lifecycle rule) and `/opt/tara/.env.prod` (`chmod 600`)
+  - [ ] Owner rotates initial `OWNER` password via `https://thanhtra-tara.duckdns.org/admin/account`
 
 - [ ] **6.4 CI/CD Pipeline**
 
   - [X] Add `.github/workflows/ci.yml` on PRs and `main` (`pnpm typecheck`, `pnpm test`, PostgreSQL + Redis service containers for `pnpm --filter api test:db`, `pnpm build`, and `pnpm test:e2e`)
   - [X] Add `.github/workflows/deploy.yml` (manual `workflow_dispatch` + `v*` tags: build & push `tara-api` and `tara-web` to GHCR, sync Compose/Nginx/scripts via SSH, run `prisma migrate deploy`, optional `run_seed`, recreate containers, and verify `/health`)
-  - [ ] Configure GitHub repository Secrets (`VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, optional `GHCR_READ_TOKEN`) and verify first green CI + deploy run
+  - [ ] Configure GitHub repository Secrets (`VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`) and verify a clean end-to-end `CI` + `Build & Deploy Production` green run after the backup-script fix
 
-- [ ] **6.5 PostgreSQL Automated Backup & Verified Restore**
+- [X] **6.5 PostgreSQL Automated Backup & Verified Restore**
 
-  - [X] Add `infra/scripts/backup-postgres.sh` (`pg_dump | gzip -9`, local retention pruning, off-site upload to `tara-db-backups` R2 bucket) and `infra/scripts/restore-postgres.sh` (scratch DB drill or live restore + row-count check)
-  - [ ] Install daily cron job on VPS and execute a full **restore drill** against a scratch database (`restore-postgres.sh <file> tara_restore_test`)
+  - [X] Add `infra/scripts/backup-postgres.sh` (`pg_dump | gzip -9`, safe `.env` parser, local retention pruning, off-site upload to `taradb-backups` R2 bucket) and `infra/scripts/restore-postgres.sh` (scratch DB drill or live restore + row-count check)
+  - [X] Install daily backup cron + weekly Certbot renewal cron on VPS and execute a full **restore drill** against a scratch database (`tara_restore_test`: `User = 1`, dropped cleanly afterwards)
 
 - [ ] **6.6 Production Launch Verification Gate & Learning Notes**
 
