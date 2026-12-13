@@ -17,7 +17,7 @@ TARA is a **Personal Portfolio & AI Career Platform** operated in V1 for a singl
 - **Frontend (`apps/web`):** Vue 3, Nuxt 4 (`^4.7.1`), TypeScript (`~5.9.3` + `vue-tsc`), pure Tailwind CSS v4 for Public/Print + `@nuxt/ui` v4 (`<UApp>` scoped to `layouts/admin.vue`) for Admin CMS & Career AI (`DEC-035`, `DEC-039`)
 - **Backend (`apps/api`):** Node.js, Express (`^5.3.0`), TypeScript (`^7.0.2`), CommonJS (`"type": "commonjs"`), `tsx`, `pino` + `pino-http`, `express-rate-limit`, Zod + OpenAPI 3.0 (`@asteasolutions/zod-to-openapi`)
 - **Database & Storage:** PostgreSQL 16 (Docker in dev), Prisma 7 (`7.10.x` + `@prisma/adapter-pg`), Cloudflare R2 via `@aws-sdk/client-s3` + Presigned URLs (`StorageProvider`)
-- **Planned (Stage 4+):** LLM API behind `LLMProvider` (provisional OpenAI adapter pending benchmark)
+- **AI & Durable Queues (Stage 4–5):** Multi-module LLM orchestration behind `LLMProvider` (`gemini` primary/fallback for initial V1 launch per `DEC-059`, `openai` adapter ready) + Redis 7 / BullMQ durable background queues (`tara-insights`, `tara-profile-digest` per `DEC-058`).
 - **Architecture:** Modular Monolith behind a Same-Origin Nginx Reverse Proxy in production (`DEC-040`), structured for future Stage 8 extraction/extension to a Python AI Service, Machine Learning, and Custom Models.
 
 ## 3. Core Working Principles
@@ -37,6 +37,8 @@ Run from repository root:
 - `pnpm typecheck` — Type-check `@tara/contracts`, `apps/api` (`tsc`), and `apps/web` (`nuxt typecheck` / `vue-tsc`)
 - `pnpm build` — Build `@tara/contracts`, `apps/api`, and `apps/web`
 - `pnpm test` — Build `@tara/contracts` and run `apps/api` unit tests (`node:test` via `tsx --test`)
+- `pnpm --filter api test:db` — Run `apps/api` PostgreSQL integration tests (`RUN_DB_TESTS=1`)
+- `pnpm test:e2e` — Run Playwright E2E suite against production builds (`tara_e2e`)
 
 ## 5. Multi-Model Session & Handoff Protocol
 

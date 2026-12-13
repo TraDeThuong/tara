@@ -1,0 +1,40 @@
+# Dependencies & VCS
+**/node_modules
+**/.git
+.github
+
+# Environment files & private keys (never bake secrets into images)
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+**/*.key
+
+# OS & editor files
+**/.DS_Store
+**/.fleet
+**/.idea
+
+# Build & cache outputs
+**/dist
+**/.output
+**/.nuxt
+**/.nitro
+**/.cache
+**/.data
+**/coverage
+
+# Non-runtime docs, tests & local notes
+_ai
+_learning
+_daily
+docs
+e2e
+infra
+playwright-report
+test-results
+apps/api/eval-results
+apps/api/src/**/*.test.ts
+apps/api/src/**/*.integration.test.ts
+apps/api/src/eval
+**/*.md

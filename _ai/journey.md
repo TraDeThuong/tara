@@ -48,7 +48,7 @@ This document tracks the macro stages of **TARA** from initial setup to producti
 - **Exit Criteria:** Test suite passes, security checklist verified, no unguarded LLM/Admin/ingestion endpoints.
 
 ## Stage 6 — Production Containerization, CI/CD & Cloud Deployment (v1 Launch)
-- **Status:** `Pending`
+- **Status:** `In Progress` (Started 2026-12-12; active task list in `_ai/tasks/stage-6.md`)
 - **Goal:** Deploy TARA v1 safely to a live production environment.
 - **Scope:** Optimized multi-stage production Dockerfiles (`apps/api`, `apps/web`), `docker-compose.prod.yml`, Nginx reverse proxy, domain + HTTPS/SSL, CI/CD pipeline (typecheck, test, build, deploy), PostgreSQL backup & restore strategy.
 - **Learning Focus:** Production Docker, Linux basics, Nginx, SSL/TLS, CI/CD pipelines, Cloud hosting.

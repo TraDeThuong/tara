@@ -25,6 +25,13 @@ apps/api/src/generated/
 .env
 .env.*
 !.env.example
+!.env.prod.example
+
+# SSH private keys, TLS certificates & local DB backups (never commit)
+*.pem
+*.key
+certbot/
+backups/
 
 # Local AI overrides
 *.local.md

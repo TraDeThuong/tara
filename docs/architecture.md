@@ -23,7 +23,7 @@ tara/
 ## 2. Architectural Direction
 
 - **Initial Architecture:** **Modular Monolith** inside `apps/api`.
-  - Domain modules are self-contained (`auth`, `portfolio`, `media`, `contact`, `journal`, `career-ai`) with shared cross-cutting primitives in `shared/`.
+  - Domain modules are self-contained (`auth`, `portfolio`, `media`, `contact`, `journal`, `career-ai`, `insights`) with shared cross-cutting primitives in `shared/`.
   - Cross-module reads go through explicit service interfaces (e.g., `career-ai` reads owner portfolio snapshots via `profile-snapshot.port.ts`) rather than reaching into internal tables or mutating another module's data.
 - **Multi-User / SaaS Readiness (Without V1 Scope Creep):**
   - V1 serves a single owner in production, but every user-owned domain record carries `ownerId` and all Admin/AI service queries enforce `ownerId = req.auth.userId` at the backend boundary.
@@ -42,23 +42,28 @@ apps/api/src/
 ├── routes/
 │   └── v1.ts                # /api/v1 router mount point
 ├── shared/
-│   ├── cache/memory-cache.ts # In-memory TTL cache with instant invalidation for public portfolio reads
-│   ├── config/env.ts        # Fail-fast Zod-validated environment configuration (incl. TRUST_PROXY & R2)
+│   ├── cache/memory-cache.ts # In-memory TTL cache with instant invalidation for public reads
+│   ├── config/env.ts        # Fail-fast Zod-validated environment configuration (incl. TRUST_PROXY, R2, Redis, LLM)
 │   ├── db/prisma.ts         # PrismaClient + pg.Pool singleton (@prisma/adapter-pg)
 │   ├── errors/              # AppError hierarchy & global error handler (Express 5 native async)
+│   ├── events/portfolio-events.ts # Decoupled published-change emitter for ProfileAiDigest & Insights
 │   ├── jobs/maintenance.ts  # In-process periodic hygiene (expired Sessions & stale PENDING media)
 │   ├── logging/logger.ts    # pino + pino-http structured logging with secret redaction
+│   ├── mail/mail.provider.ts # Gmail SMTP + NoopMailProvider fallback (DEC-046)
 │   ├── middleware/          # requireAuth, validateRequest, csrfOriginCheck, rateLimiters
 │   ├── openapi/registry.ts  # Zod-first OpenAPI 3.0 registry (cookieAuth & shared schemas)
+│   ├── queues/redis-connection.ts # Redis + BullMQ connection, retry/DLQ & shutdown helpers (DEC-058)
+│   ├── security/            # Security hygiene & tenant-isolation test suites
 │   ├── types/               # Re-exports from @tara/contracts + Express RequestContext/sendSuccess
 │   └── utils/cookie.ts      # Minimal HTTP Cookie header parser
 └── modules/
-    ├── auth/                # Login, logout, current user, DB-backed Session guard
-    ├── portfolio/           # Public (PUBLISHED only) + Admin CRUD (Profile, Skill, Exp, Project, Edu, Cert)
+    ├── auth/                # Login, logout, password change, current user, DB-backed Session guard
+    ├── portfolio/           # Public (PUBLISHED only) + Admin CRUD + bulk YAML/JSON import + revisions
     ├── media/               # StorageProvider, R2StorageProvider, presign/delete (images only)
     ├── contact/             # Public submit + Admin inbox (list, detail, read, delete) + Gmail SMTP notify
     ├── journal/             # Public showcase & articles + Admin 2-tab JournalProfile & JournalPost CMS
-    └── career-ai/           # Ingestion (PDF/URL/SSRF), LLMProvider, hybrid scoring, CV versions
+    ├── career-ai/           # Ingestion (PDF/URL/SSRF), LLMProvider, ProfileAiDigest, hybrid scoring 2.1, CV versions
+    └── insights/            # Published Portfolio & Journal Insights, deterministic audit, BullMQ scheduler & SSE
 ```
 
 ### 3.2 API Prefix Split, Validation & Response Envelope
@@ -71,7 +76,8 @@ apps/api/src/
 
 ### 4.1 Media Storage Lifecycle, Public Read Cache & Revision Timeline (`DEC-018`, `DEC-030`, `DEC-041`)
 - **Upload-on-Save (`PENDING` → `ATTACHED`):** Admin previews images locally (`URL.createObjectURL`), requests a Presigned URL on Save, uploads directly to R2, and saves the parent entity atomically in `prisma.$transaction` **after** backend verifies R2 object existence/size via `HeadObjectCommand`. Replaced or unreferenced `MediaAsset` rows are deleted inside the DB transaction and removed from R2 post-commit so orphan binaries never accumulate. Stale `PENDING` uploads (`>24h`) and expired `Session` rows are cleaned periodically by `shared/jobs/maintenance.ts`. Public URLs resolve via `R2_PUBLIC_BASE_URL` (`r2.dev` in dev, Custom Domain in prod).
-- **Public Portfolio In-Memory Cache (`DEC-041`):** `GET /api/v1/public/portfolio` caches its serialized `PUBLISHED` response in `MemoryCache` (5m TTL) and invalidates synchronously on any Admin Portfolio mutation, serving recruiter SSR requests in `<1ms` without premature Redis infrastructure.
+- **Public Portfolio & Journal In-Memory Cache (`DEC-041`, `DEC-058`):** `GET /api/v1/public/portfolio` and `GET /api/v1/public/journal` cache serialized `PUBLISHED` responses in `MemoryCache` (5m TTL) with instant synchronous invalidation on Admin writes, retained for V1 single-instance deployment behind Nginx (`DEC-040`).
+- **Durable Background Queues (`DEC-058`):** `ProfileAiDigest` (`tara-profile-digest`) and `PortfolioAssessment` (`tara-insights`) run debounced per-`ownerId` background refreshes via **Redis + BullMQ** (with `reschedule` deduplication, exponential backoff on transient `429`/`503`/`504`, `UnrecoverableError` dead-letter handling, and graceful fallback to in-memory timers when `REDIS_URL` is unset).
 - **Append-Only `PortfolioRevision` (`DEC-030`):** Every Admin CMS portfolio write appends a `PortfolioRevision` (`beforeJson`/`afterJson`, `action`, `summary`) inside the same `prisma.$transaction`, preserving historical text data from V1 for future v1.1 LLM Learning & Growth Review without altering V1 `career-ai` scope.
 
 ### 4.2 Pragmatic i18n Readiness
@@ -101,14 +107,15 @@ apps/api/src/
 4. **Phase 4D — Tailored CV Builder & Export:** Grounded CV generator, monotonic versioning (`prisma.$transaction`), split Form Editor + 2 ATS Live Preview templates, Print-to-PDF `@media print` view + Copy Markdown.
 5. **Phase 4E — AI Evaluation & Hardening (Leads into Stage 5):** Automated tests for SSRF, prompt injection, grounding, concurrency, and acceptance gates.
 
-## 6. Current Technical Baseline (Stage 3 Steps `3.0`–`3.7.2` Completed)
+## 6. Current Technical Baseline (Stages 0–5 Completed)
 
 - **Shared Workspace (`packages/contracts`):** `@tara/contracts` (`zod ^4.6.7`, dual `dist/esm` + `dist/cjs` builds)
-- **Frontend (`apps/web`):** Nuxt `^4.7.1`, Vue `^3.5.46`, TypeScript `~5.9.3` + `vue-tsc ^3.2.5`, Tailwind CSS `^4.3.5`, `@nuxt/ui ^4.13.1` (`<UApp>` scoped to `layouts/admin.vue`; unified `@nuxtjs/color-mode`), `marked`, `sanitize-html`, `yaml`, `gsap`, `three` (`<ClientOnly>` scenes)
-- **Backend (`apps/api`):** Express `^5.3.0`, TypeScript `^7.0.2` (`"type": "commonjs"`, `"module": "nodenext"`), Prisma `7.10.1` (`@prisma/adapter-pg` + `pg`), `pino` + `pino-http`, `cors`, `helmet`, `express-rate-limit`, `nodemailer`, `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`, `@asteasolutions/zod-to-openapi` + `swagger-ui-express` (dev-only)
-- **Local Infrastructure:** Docker Compose PostgreSQL 16 (`127.0.0.1:5434`) with verified migrations and owner-only seed script (`DEC-048`)
-- **Planned (Stage 4+):** LLM API adapter behind `LLMProvider` (provisional OpenAI candidate pending Evaluation Dataset benchmark)
+- **Frontend (`apps/web`):** Nuxt `^4.7.1`, Vue `^3.5.46`, TypeScript `~5.9.3` + `vue-tsc ^3.2.5`, Tailwind CSS `^4.3.5`, `@nuxt/ui` v4 (`^4.13.1`, `<UApp>` scoped to `layouts/admin.vue`; unified `@nuxtjs/color-mode`), `echarts` + `vue-echarts`, `marked`, `sanitize-html`, `yaml`, `gsap`, `three` (`<ClientOnly>` scenes)
+- **Backend (`apps/api`):** Express `^5.3.0`, TypeScript `^7.0.2` (`"type": "commonjs"`, `"module": "nodenext"`), Prisma `7.10.1` (`@prisma/adapter-pg` + `pg`), `bullmq` + `ioredis`, `@google/genai` + `openai`, `pdf-parse` + `cheerio` + `undici` + `multer`, `pino` + `pino-http`, `cors`, `helmet`, `express-rate-limit`, `nodemailer`, `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`, `@asteasolutions/zod-to-openapi` + `swagger-ui-express` (dev-only)
+- **Verification Tooling:** `node:test` via `tsx --test` (`pnpm test`, `pnpm --filter api test:db`), `@playwright/test` (`pnpm test:e2e`), and `eval:career-ai` benchmark harness
+- **Local Infrastructure:** Docker Compose PostgreSQL 16 (`127.0.0.1:5434`) + Redis 7 (`127.0.0.1:6379`) with verified migrations and owner-only seed script (`DEC-048`)
+- **LLM Launch Mode (`DEC-059`):** Initial V1 launch configured for `LLM_PROVIDER=gemini` (`gemini-3.8-flash` primary / `gemini-3.5-flash-lite` fallback); paid OpenAI benchmark (`eval:career-ai --provider openai`) deferred post-launch (`Stage 7+`).
 
 ## 7. Architecture Status
 
-Stages 0, 1, and 2 plus Stage 3 Steps `3.0`–`3.7.2` and Step `3.8` automated verification (`DEC-001`–`DEC-050`) are **complete and verified**. Implemented `apps/api` modules: `auth`, `portfolio`, `media`, `contact`, and `journal`; Stage 3 awaits only the owner's manual browser walkthrough before `career-ai` begins in Stage 4. Active work continues in [_ai/tasks/stage-3.md](../_ai/tasks/stage-3.md).
+Stages 0 through 5 (`DEC-001`–`DEC-059`) are **complete and verified** (`pnpm typecheck`, `pnpm build`, `pnpm test`, `test:db`, and `pnpm test:e2e` passing). All `apps/api` V1 modules are implemented: `auth`, `portfolio`, `media`, `contact`, `journal`, `career-ai`, and `insights`. Active work now transitions to **Stage 6 (Production Containerization, CI/CD & Cloud Deployment)** in [`_ai/tasks/stage-6.md`](../_ai/tasks/stage-6.md).

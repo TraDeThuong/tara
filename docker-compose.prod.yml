@@ -1,0 +1,187 @@
+name: tara-prod
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: tara-postgres-prod
+    restart: unless-stopped
+    # Memory-tuned for 1 GB RAM host (Standard_B2ats_v2 + 2 GB SSD swap).
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=128MB"
+      - "-c"
+      - "effective_cache_size=256MB"
+      - "-c"
+      - "work_mem=4MB"
+      - "-c"
+      - "max_connections=30"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tara}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-tara_prod}
+    volumes:
+      - tara_pgdata_prod:/var/lib/postgresql/data
+    networks:
+      - tara_internal
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tara} -d ${POSTGRES_DB:-tara_prod}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  redis:
+    image: redis:7-alpine
+    container_name: tara-redis-prod
+    restart: unless-stopped
+    # BullMQ requires noeviction so delayed/queued jobs are never silently evicted (DEC-058).
+    command:
+      - "redis-server"
+      - "--appendonly"
+      - "yes"
+      - "--maxmemory"
+      - "64mb"
+      - "--maxmemory-policy"
+      - "noeviction"
+      - "--requirepass"
+      - "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    volumes:
+      - tara_redisdata_prod:/data
+    networks:
+      - tara_internal
+    mem_limit: 96m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  api:
+    image: ${TARA_API_IMAGE:-ghcr.io/tradethuong/tara-api:latest}
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: tara-api-prod
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      TRUST_PROXY: 1
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      NODE_OPTIONS: "--max-old-space-size=256"
+      WEB_ORIGIN: https://${TARA_DOMAIN:?TARA_DOMAIN is required}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-tara}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-tara_prod}?schema=public
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      SEED_OWNER_EMAIL: ${SEED_OWNER_EMAIL:-}
+      SEED_OWNER_PASSWORD: ${SEED_OWNER_PASSWORD:-}
+      SEED_OWNER_NAME: ${SEED_OWNER_NAME:-TARA Owner}
+      SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-7}
+      SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-tara_session}
+      MAINTENANCE_INTERVAL_MINUTES: ${MAINTENANCE_INTERVAL_MINUTES:-360}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_BUCKET_NAME: ${R2_BUCKET_NAME:-}
+      R2_PUBLIC_BASE_URL: ${R2_PUBLIC_BASE_URL:-}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_APP_PASSWORD: ${SMTP_APP_PASSWORD:-}
+      CONTACT_NOTIFY_EMAIL: ${CONTACT_NOTIFY_EMAIL:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL_FAST: ${GEMINI_MODEL_FAST:-gemini-3.5-flash-lite}
+      GEMINI_MODEL_PRIMARY: ${GEMINI_MODEL_PRIMARY:-gemini-3.8-flash}
+      GEMINI_TIMEOUT_MS: ${GEMINI_TIMEOUT_MS:-25000}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL_FAST: ${OPENAI_MODEL_FAST:-gpt-6-luna}
+      OPENAI_MODEL_PRIMARY: ${OPENAI_MODEL_PRIMARY:-gpt-6.1-terra}
+      OPENAI_TIMEOUT_MS: ${OPENAI_TIMEOUT_MS:-20000}
+    networks:
+      - tara_internal
+    mem_limit: 320m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/health >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+
+  web:
+    image: ${TARA_WEB_IMAGE:-ghcr.io/tradethuong/tara-web:latest}
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    container_name: tara-web-prod
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      NODE_OPTIONS: "--max-old-space-size=256"
+      # SSR container-to-container API call over Docker network (DEC-040)
+      NUXT_API_BASE: http://api:4000
+      # Browser requests use relative same-origin `/api/v1/*` paths via Nginx
+      NUXT_PUBLIC_API_BASE: ""
+    networks:
+      - tara_internal
+    mem_limit: 280m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/admin/login >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: tara-nginx-prod
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    environment:
+      TARA_DOMAIN: ${TARA_DOMAIN:?TARA_DOMAIN is required}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infra/nginx/templates:/etc/nginx/tara-templates:ro
+      - ./infra/nginx/entrypoint.sh:/opt/tara-nginx-entrypoint.sh:ro
+      - ./certbot/conf:/etc/letsencrypt:ro
+      - ./certbot/www:/var/www/certbot:ro
+    entrypoint: ["/bin/sh", "/opt/tara-nginx-entrypoint.sh"]
+    networks:
+      - tara_internal
+    mem_limit: 64m
+
+  certbot:
+    image: certbot/certbot:latest
+    container_name: tara-certbot
+    profiles: ["certbot"]
+    volumes:
+      - ./certbot/conf:/etc/letsencrypt
+      - ./certbot/www:/var/www/certbot
+
+networks:
+  tara_internal:
+    driver: bridge
+
+volumes:
+  tara_pgdata_prod:
+  tara_redisdata_prod:

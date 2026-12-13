@@ -383,3 +383,15 @@ Only decisions explicitly confirmed by the project owner are recorded here.
   - The owner will complete manual AI output accuracy review against live portfolio content in the deployed Admin CMS.
 - **Consequences:** Portfolio, Journal, Contact Inbox, and R2 Media deploy to production with zero blockers; Career AI remains fully functional on Gemini with a known `±5` score variance caveat when `gemini-3.8-flash` falls back to `gemini-3.5-flash-lite`, and switching to OpenAI later remains a zero-code-change `.env` swap (`LLM_PROVIDER=openai` + `OPENAI_API_KEY`) followed by `eval:career-ai --provider openai --runs 3`.
 
+## DEC-060: Stage 6 Production Hosting, Domain/SSL, CI/CD & Backup Strategy
+- **Date:** 2026-12-13
+- **Context:** Confirming Stage 6 infrastructure choices (`_ai/tasks/stage-6.md` Step `6.0`) before authoring production Dockerfiles, Compose topology, Nginx proxy, CI/CD workflows, and database backup automation.
+- **Decision (confirmed with owner):**
+  - **Hosting:** Single Linux VPS on **Azure for Students** (`Standard_B2ats_v2`: 2 vCPUs, 1 GB RAM, `East Asia`, Ubuntu 24.04 LTS x64, `64 GiB Premium_LRS P6`, `Delete OS disk/IP with VM`, Boot Diagnostics off) running `docker-compose.prod.yml` (`postgres`, `redis`, `api`, `web`, `nginx`). To protect the 1 GB RAM host, Docker images are **never built on the VPS**; instead, GitHub Actions builds and pushes images to **GHCR**, while the VPS enables a **2 GB SSD swapfile** and tuned PostgreSQL/Redis/Node memory limits.
+  - **Domain & SSL/TLS:** Start with a free **`*.duckdns.org`** subdomain + **Let's Encrypt / Certbot** TLS certificates on the Same-Origin Nginx Reverse Proxy (`DEC-040`), keeping Nginx config easily swappable to a custom domain + Cloudflare DNS/R2 Custom Domain later.
+  - **Storage, Mail & LLM:** Dedicated production Cloudflare R2 bucket **`tara-media-prod`** (CORS restricted to the production origin; `r2.dev` public URL initially until a custom domain is attached), live **Gmail SMTP** notifications (`DEC-046`), and **`LLM_PROVIDER=gemini`** (`DEC-059`).
+  - **CI/CD Pipeline:** **GitHub Actions** runs automated CI (`pnpm typecheck`, `pnpm test`, `test:db` against Postgres/Redis service containers, `pnpm build`, `pnpm test:e2e`) on PRs and `main`, builds/pushes `tara-api` & `tara-web` images to **GHCR**, and deploys to the Azure VPS via SSH on manual trigger (`workflow_dispatch`) or release tags (`v*`) with `prisma migrate deploy` and `/health` verification.
+  - **Database Backup & Restore:** Daily cron `pg_dump` (gzipped `.sql.gz`) uploaded off-site to a dedicated private R2 bucket (**`tara-db-backups`**) with retention pruning and a verified restore drill.
+- **Rejected:** PaaS free-tier split (`Render` + `Vercel` + `Neon`) due to 15-minute cold-start sleep, BullMQ polling exhausting Upstash 500k commands/month, and breaking `DEC-040` Same-Origin cookie topology; Oracle Cloud Always Free Singapore due to Ampere A1 capacity exhaustion and account friction.
+
+

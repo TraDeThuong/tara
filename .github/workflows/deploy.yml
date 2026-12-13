@@ -1,0 +1,155 @@
+name: Build & Deploy Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_seed:
+        description: "Run idempotent OWNER seed (only needed on first deploy to a fresh DB)"
+        type: boolean
+        default: false
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-and-push:
+    name: Build & Push Docker Images to GHCR
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      image_tag: ${{ steps.meta.outputs.image_tag }}
+      owner_lc: ${{ steps.meta.outputs.owner_lc }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compute image metadata
+        id: meta
+        run: |
+          OWNER_LC="${GITHUB_REPOSITORY_OWNER,,}"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          echo "owner_lc=${OWNER_LC}" >> "$GITHUB_OUTPUT"
+          echo "image_tag=sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.owner_lc }}/tara-api:latest
+            ghcr.io/${{ steps.meta.outputs.owner_lc }}/tara-api:${{ steps.meta.outputs.image_tag }}
+          cache-from: type=gha,scope=tara-api
+          cache-to: type=gha,mode=max,scope=tara-api
+
+      - name: Build and push Web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ steps.meta.outputs.owner_lc }}/tara-web:latest
+            ghcr.io/${{ steps.meta.outputs.owner_lc }}/tara-web:${{ steps.meta.outputs.image_tag }}
+          cache-from: type=gha,scope=tara-web
+          cache-to: type=gha,mode=max,scope=tara-web
+
+  deploy:
+    name: Deploy to Azure VPS
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+      OWNER_LC: ${{ needs.build-and-push.outputs.owner_lc }}
+      IMAGE_TAG: ${{ needs.build-and-push.outputs.image_tag }}
+      RUN_SEED: ${{ inputs.run_seed == true }}
+
+    steps:
+      - name: Checkout repository (Compose & Nginx files)
+        uses: actions/checkout@v4
+
+      - name: Prepare SSH key
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts
+
+      - name: Sync Compose & infra files to VPS
+        run: |
+          ssh -i ~/.ssh/deploy_key "${VPS_USER}@${VPS_HOST}" "mkdir -p /opt/tara/infra /opt/tara/certbot/conf /opt/tara/certbot/www /opt/tara/backups"
+          scp -i ~/.ssh/deploy_key docker-compose.prod.yml .env.prod.example "${VPS_USER}@${VPS_HOST}:/opt/tara/"
+          scp -i ~/.ssh/deploy_key -r infra/nginx infra/scripts "${VPS_USER}@${VPS_HOST}:/opt/tara/infra/"
+
+      - name: Pull images, migrate DB & restart stack
+        env:
+          GHCR_PULL_TOKEN: ${{ secrets.GHCR_READ_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          ssh -i ~/.ssh/deploy_key "${VPS_USER}@${VPS_HOST}" bash -s <<EOF
+          set -euo pipefail
+          cd /opt/tara
+
+          if [ ! -f .env.prod ]; then
+            echo "Missing /opt/tara/.env.prod on VPS. Copy .env.prod.example and fill production secrets first."
+            exit 1
+          fi
+
+          chmod +x infra/nginx/entrypoint.sh infra/scripts/*.sh
+
+          echo "${GHCR_PULL_TOKEN}" | docker login ghcr.io -u "${OWNER_LC}" --password-stdin
+
+          export TARA_API_IMAGE="ghcr.io/${OWNER_LC}/tara-api:${IMAGE_TAG}"
+          export TARA_WEB_IMAGE="ghcr.io/${OWNER_LC}/tara-web:${IMAGE_TAG}"
+
+          docker compose --env-file .env.prod -f docker-compose.prod.yml pull api web
+          docker compose --env-file .env.prod -f docker-compose.prod.yml up -d postgres redis
+
+          echo "Waiting for PostgreSQL to accept connections..."
+          for i in \$(seq 1 20); do
+            if docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T postgres pg_isready >/dev/null 2>&1; then
+              break
+            fi
+            sleep 2
+          done
+
+          docker compose --env-file .env.prod -f docker-compose.prod.yml run --rm --no-deps api ./node_modules/.bin/prisma migrate deploy
+
+          if [ "${RUN_SEED}" = "true" ]; then
+            docker compose --env-file .env.prod -f docker-compose.prod.yml run --rm --no-deps api tsx prisma/seed.ts
+          fi
+
+          docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --remove-orphans
+
+          echo "Verifying /health through Nginx..."
+          for i in \$(seq 1 20); do
+            if curl -fsS -k https://127.0.0.1/health >/dev/null 2>&1 || curl -fsS http://127.0.0.1/health >/dev/null 2>&1; then
+              echo "Health check passed!"
+              docker image prune -f >/dev/null 2>&1 || true
+              exit 0
+            fi
+            sleep 3
+          done
+
+          echo "Health check failed after deploy; recent logs:"
+          docker compose --env-file .env.prod -f docker-compose.prod.yml logs --tail=50 api web nginx
+          exit 1
+          EOF
