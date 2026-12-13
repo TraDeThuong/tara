@@ -10,6 +10,12 @@ tara/
 ├── CLAUDE.md                  # Thin pointer to AGENTS.md for Claude Code
 ├── pnpm-workspace.yaml        # Workspace definition (apps/*, packages/*)
 ├── package.json               # Root scripts and workspace orchestration
+├── docker-compose.yml         # Local PostgreSQL 16 + Redis 7 services
+├── docker-compose.prod.yml    # Production stack (Postgres, Redis, API, Web, Nginx, Certbot)
+├── playwright.config.ts       # Playwright E2E suite configuration
+├── .github/workflows/         # GitHub Actions CI & GHCR/SSH deployment workflows
+├── infra/                     # Production Nginx templates & PostgreSQL backup/restore scripts
+├── e2e/                       # Committed Playwright E2E specs & isolated tara_e2e setup
 ├── .agents/                   # Portable agent skills
 ├── _ai/                       # Multi-model session handoff and task tracking
 ├── docs/                      # Product, architecture, data model, API, AI, test & decision records
@@ -107,15 +113,16 @@ apps/api/src/
 4. **Phase 4D — Tailored CV Builder & Export:** Grounded CV generator, monotonic versioning (`prisma.$transaction`), split Form Editor + 2 ATS Live Preview templates, Print-to-PDF `@media print` view + Copy Markdown.
 5. **Phase 4E — AI Evaluation & Hardening (Leads into Stage 5):** Automated tests for SSRF, prompt injection, grounding, concurrency, and acceptance gates.
 
-## 6. Current Technical Baseline (Stages 0–5 Completed)
+## 6. Current Technical Baseline (Stages 0–6 Active)
 
 - **Shared Workspace (`packages/contracts`):** `@tara/contracts` (`zod ^4.6.7`, dual `dist/esm` + `dist/cjs` builds)
 - **Frontend (`apps/web`):** Nuxt `^4.7.1`, Vue `^3.5.46`, TypeScript `~5.9.3` + `vue-tsc ^3.2.5`, Tailwind CSS `^4.3.5`, `@nuxt/ui` v4 (`^4.13.1`, `<UApp>` scoped to `layouts/admin.vue`; unified `@nuxtjs/color-mode`), `echarts` + `vue-echarts`, `marked`, `sanitize-html`, `yaml`, `gsap`, `three` (`<ClientOnly>` scenes)
 - **Backend (`apps/api`):** Express `^5.3.0`, TypeScript `^7.0.2` (`"type": "commonjs"`, `"module": "nodenext"`), Prisma `7.10.1` (`@prisma/adapter-pg` + `pg`), `bullmq` + `ioredis`, `@google/genai` + `openai`, `pdf-parse` + `cheerio` + `undici` + `multer`, `pino` + `pino-http`, `cors`, `helmet`, `express-rate-limit`, `nodemailer`, `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`, `@asteasolutions/zod-to-openapi` + `swagger-ui-express` (dev-only)
 - **Verification Tooling:** `node:test` via `tsx --test` (`pnpm test`, `pnpm --filter api test:db`), `@playwright/test` (`pnpm test:e2e`), and `eval:career-ai` benchmark harness
 - **Local Infrastructure:** Docker Compose PostgreSQL 16 (`127.0.0.1:5434`) + Redis 7 (`127.0.0.1:6379`) with verified migrations and owner-only seed script (`DEC-048`)
+- **Production Infrastructure (`DEC-060`):** Azure for Students `Standard_B2ats_v2` (`East Asia`, Ubuntu 24.04 LTS, 1 GB RAM + 2 GB SSD swap), multi-stage `apps/api/Dockerfile` & `apps/web/Dockerfile` built in GitHub Actions → GHCR, `docker-compose.prod.yml` behind Same-Origin Nginx + Let's Encrypt HTTPS (`thanhtra-tara.duckdns.org`), R2 `tara-media-prod` + `taradb-backups` daily cron backups
 - **LLM Launch Mode (`DEC-059`):** Initial V1 launch configured for `LLM_PROVIDER=gemini` (`gemini-3.8-flash` primary / `gemini-3.5-flash-lite` fallback); paid OpenAI benchmark (`eval:career-ai --provider openai`) deferred post-launch (`Stage 7+`).
 
 ## 7. Architecture Status
 
-Stages 0 through 5 (`DEC-001`–`DEC-059`) are **complete and verified** (`pnpm typecheck`, `pnpm build`, `pnpm test`, `test:db`, and `pnpm test:e2e` passing). All `apps/api` V1 modules are implemented: `auth`, `portfolio`, `media`, `contact`, `journal`, `career-ai`, and `insights`. Active work now transitions to **Stage 6 (Production Containerization, CI/CD & Cloud Deployment)** in [`_ai/tasks/stage-6.md`](../_ai/tasks/stage-6.md).
+Stages 0 through 5 (`DEC-001`–`DEC-059`) are **complete and verified** (`pnpm typecheck`, `pnpm build`, `pnpm test`, `test:db`, and `pnpm test:e2e` passing). Stage 6 (`DEC-060`) infrastructure is **live over HTTPS** (`https://thanhtra-tara.duckdns.org`) with `postgres`, `redis`, `api`, `web`, and `nginx` running in Docker Compose, Let's Encrypt TLS active, and automated R2 backups verified; remaining manual smoke checks and closeout are tracked in [`_ai/tasks/stage-6.md`](../_ai/tasks/stage-6.md).

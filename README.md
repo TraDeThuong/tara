@@ -121,6 +121,15 @@ pnpm test:e2e
 
 ---
 
+## Production Deployment (Stage 6)
+
+Production deployment (`DEC-040`, `DEC-060`) packages `apps/api` and `apps/web` as multi-stage Docker images published to GHCR and orchestrated via [`docker-compose.prod.yml`](docker-compose.prod.yml) behind a Same-Origin Nginx Reverse Proxy with Let's Encrypt TLS (`infra/nginx/`), daily PostgreSQL off-site backups to Cloudflare R2 (`infra/scripts/`), and GitHub Actions CI/CD (`.github/workflows/ci.yml`, `.github/workflows/deploy.yml`).
+
+- Environment template: [`.env.prod.example`](.env.prod.example)
+- Active Stage 6 checklist: [`_ai/tasks/stage-6.md`](_ai/tasks/stage-6.md)
+
+---
+
 ## Documentation
 
 - [Product Specification](docs/product-spec.md)

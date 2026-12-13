@@ -62,5 +62,5 @@
     - [ ] Career AI JD ingest + Compatibility Analysis + Tailored CV Studio & Print-to-PDF (`LLM_PROVIDER=gemini`)
     - [ ] Portfolio Insights (`/admin/insights`) + Redis/BullMQ auto-assessment on publish
     - [ ] Confirm `/api-docs` is disabled in production (`404`) and `TRUST_PROXY=1` rate limiting reads real client IP
-  - [ ] Record Stage 6 learning notes in `_learning/stage-6/` (Production Docker, Linux & Nginx, SSL/TLS, CI/CD, PostgreSQL backup/restore)
+  - [X] Record Stage 6 learning notes in `_learning/stage-6/01-production-docker-nginx-https-cicd-and-backups.md` (Production Docker, Linux & Nginx, SSL/TLS, CI/CD, PostgreSQL backup/restore)
   - [ ] Update `_ai/tasks/stage-6.md`, `_ai/journey.md`, and `_ai/handoff.md` on Stage 6 completion
