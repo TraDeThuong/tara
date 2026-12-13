@@ -104,52 +104,5 @@ jobs:
         env:
           GHCR_PULL_TOKEN: ${{ secrets.GHCR_READ_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
-          ssh -i ~/.ssh/deploy_key "${VPS_USER}@${VPS_HOST}" bash -s <<EOF
-          set -euo pipefail
-          cd /opt/tara
-
-          if [ ! -f .env.prod ]; then
-            echo "Missing /opt/tara/.env.prod on VPS. Copy .env.prod.example and fill production secrets first."
-            exit 1
-          fi
-
-          chmod +x infra/nginx/entrypoint.sh infra/scripts/*.sh
-
-          echo "${GHCR_PULL_TOKEN}" | docker login ghcr.io -u "${OWNER_LC}" --password-stdin
-
-          export TARA_API_IMAGE="ghcr.io/${OWNER_LC}/tara-api:${IMAGE_TAG}"
-          export TARA_WEB_IMAGE="ghcr.io/${OWNER_LC}/tara-web:${IMAGE_TAG}"
-
-          docker compose --env-file .env.prod -f docker-compose.prod.yml pull api web
-          docker compose --env-file .env.prod -f docker-compose.prod.yml up -d postgres redis
-
-          echo "Waiting for PostgreSQL to accept connections..."
-          for i in \$(seq 1 20); do
-            if docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T postgres pg_isready >/dev/null 2>&1; then
-              break
-            fi
-            sleep 2
-          done
-
-          docker compose --env-file .env.prod -f docker-compose.prod.yml run --rm --no-deps api ./node_modules/.bin/prisma migrate deploy
-
-          if [ "${RUN_SEED}" = "true" ]; then
-            docker compose --env-file .env.prod -f docker-compose.prod.yml run --rm --no-deps api tsx prisma/seed.ts
-          fi
-
-          docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --remove-orphans
-
-          echo "Verifying /health through Nginx..."
-          for i in \$(seq 1 20); do
-            if curl -fsS -k https://127.0.0.1/health >/dev/null 2>&1 || curl -fsS http://127.0.0.1/health >/dev/null 2>&1; then
-              echo "Health check passed!"
-              docker image prune -f >/dev/null 2>&1 || true
-              exit 0
-            fi
-            sleep 3
-          done
-
-          echo "Health check failed after deploy; recent logs:"
-          docker compose --env-file .env.prod -f docker-compose.prod.yml logs --tail=50 api web nginx
-          exit 1
-          EOF
+          printf '%s\n' "${GHCR_PULL_TOKEN}" | ssh -i ~/.ssh/deploy_key "${VPS_USER}@${VPS_HOST}" \
+            "OWNER_LC='${OWNER_LC}' IMAGE_TAG='${IMAGE_TAG}' RUN_SEED='${RUN_SEED}' bash /opt/tara/infra/scripts/deploy-prod.sh /opt/tara"
