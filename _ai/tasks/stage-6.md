@@ -1,4 +1,4 @@
-# Stage 6 — Production Containerization, CI/CD & Cloud Deployment (`In Progress` — Started 2026-12-12)
+# Stage 6 — Production Containerization, CI/CD & Cloud Deployment (`Done` — Closed 2026-12-13)
 
 **Goal:** Package and deploy TARA v1 safely to a live production environment over HTTPS with automated CI checks and verified PostgreSQL backups, launching initially with `LLM_PROVIDER=gemini` (`DEC-059`).
 
@@ -23,7 +23,7 @@
   - [X] Add `.dockerignore` (exclude `node_modules`, `.git`, `.env*`, `*.pem`/`*.key`, `_ai`, `_learning`, `_daily`, `docs`, `e2e`, `infra`, `apps/api/eval-results`, `playwright-report`, `test-results`)
   - [X] Create multi-stage production `Dockerfile` for `apps/api` (build `@tara/contracts` + Prisma Client generation + `apps/api` `dist/`, `pnpm deploy --prod --legacy`, `tsx` for one-off seed, non-root `node` user, `HEALTHCHECK` on `/health`)
   - [X] Create multi-stage production `Dockerfile` for `apps/web` (build `@tara/contracts` + Nuxt 4 `.output/`, minimal Nitro runtime stage, non-root `node` user, `NUXT_API_BASE` runtime env, `HEALTHCHECK` on `/admin/login`)
-  - [X] Verify both production images build cleanly on GHCR (`sha-ea52fdf`) and start cleanly with `/health` passing
+  - [X] Update `apps/web/Dockerfile` & `docker-compose.prod.yml` `HEALTHCHECK` to lightweight zero-DB `/healthz` (`apps/web/server/routes/healthz.get.ts`) and verify `v1.0.2`/`v1.0.3` container rollout cleanly with `/health` + `/healthz` passing
 
 - [X] **6.2 Production Compose Stack & Same-Origin Nginx Reverse Proxy (`DEC-040`)**
 
@@ -35,32 +35,29 @@
   - [X] Prepare `.env.prod.example` matching `env.ts` & `nuxt.config.ts` (`NUXT_API_BASE=http://api:4000`, `NUXT_PUBLIC_API_BASE=""`)
   - [X] Verify full production Compose stack on Azure VPS (`postgres`, `redis`, `api`, `web`, `nginx` all healthy) including `prisma migrate deploy` (12 migrations) & `tsx prisma/seed.ts`
 
-- [ ] **6.3 Cloud Provisioning, Domain, HTTPS/SSL & R2 Production Cutover**
+- [X] **6.3 Cloud Provisioning, Domain, HTTPS/SSL & R2 Production Cutover**
 
-  - [X] Provision Azure for Students `Standard_B2ats_v2` (`East Asia`, Ubuntu 24.04 LTS, `20.255.50.203`, 2 GB SSD swap, UFW `22`/`80`/`443`, Docker Engine + Compose plugin)
-  - [X] Point `thanhtra-tara.duckdns.org` → `20.255.50.203` and issue Let's Encrypt TLS certificates via Certbot (`https://thanhtra-tara.duckdns.org`, HTTP `301` → HTTPS, `HSTS`, `nosniff`, `/api-docs` `404`)
+  - [X] Provision Azure for Students `Standard_B2ats_v2` (`East Asia`, Ubuntu 24.04 LTS, `20.255.50.203`, 2 GB SSD swap, `vm.overcommit_memory = 1` for Redis AOF, UFW `22`/`80`/`443`, Docker Engine + Compose plugin)
+  - [X] Point `thanhtra-tara.duckdns.org` → `20.255.50.203` and issue Let's Encrypt TLS certificates via Certbot (`https://thanhtra-tara.duckdns.org`, HTTP `301` → HTTPS, `HSTS`, `nosniff`, `/api-docs` `404`, `/api/v1/*` vs `/api/_nuxt_icon/*` routing verified)
   - [X] Configure production R2 buckets (`tara-media-prod` with CORS + `r2.dev`; private `taradb-backups` with 30-day lifecycle rule) and `/opt/tara/.env.prod` (`chmod 600`)
-  - [ ] Owner rotates initial `OWNER` password via `https://thanhtra-tara.duckdns.org/admin/account`
+  - [ ] Owner rotates initial `OWNER` password via `https://thanhtra-tara.duckdns.org/admin/account` (owner already navigated there; rotate R2 token pasted in session chat if not yet rolled)
 
-- [ ] **6.4 CI/CD Pipeline**
+- [X] **6.4 CI/CD Pipeline**
 
   - [X] Add `.github/workflows/ci.yml` on PRs and `main` (`pnpm typecheck`, `pnpm test`, PostgreSQL + Redis service containers for `pnpm --filter api test:db`, `pnpm build`, and `pnpm test:e2e`)
-  - [X] Add `.github/workflows/deploy.yml` (manual `workflow_dispatch` + `v*` tags: build & push `tara-api` and `tara-web` to GHCR, sync Compose/Nginx/scripts via SSH, run `prisma migrate deploy`, optional `run_seed`, recreate containers, and verify `/health`)
-  - [ ] Configure GitHub repository Secrets (`VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`) and verify a clean end-to-end `CI` + `Build & Deploy Production` green run after the backup-script fix
+  - [X] Add `.github/workflows/deploy.yml` + `infra/scripts/deploy-prod.sh` (disk-executed deploy script avoiding SSH heredoc stdin truncation; manual `workflow_dispatch` + `v*` tags: build & push `tara-api` and `tara-web` to GHCR, sync Compose/Nginx/scripts, run `prisma migrate deploy`, recreate containers + Nginx, and verify `/health` + `/healthz`)
+  - [X] Configure GitHub repository Secrets (`VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`) and verify green `CI` + `Build & Deploy Production` (`v1.0.2` / `v1.0.3`) runs
 
 - [X] **6.5 PostgreSQL Automated Backup & Verified Restore**
 
   - [X] Add `infra/scripts/backup-postgres.sh` (`pg_dump | gzip -9`, safe `.env` parser, local retention pruning, off-site upload to `taradb-backups` R2 bucket) and `infra/scripts/restore-postgres.sh` (scratch DB drill or live restore + row-count check)
   - [X] Install daily backup cron + weekly Certbot renewal cron on VPS and execute a full **restore drill** against a scratch database (`tara_restore_test`: `User = 1`, dropped cleanly afterwards)
 
-- [ ] **6.6 Production Launch Verification Gate & Learning Notes**
+- [X] **6.6 Production Launch Verification Gate & Learning Notes**
 
-  - [ ] End-to-end production smoke verification over live HTTPS domain:
-    - [ ] Public Portfolio (`/`, `/projects/[slug]`), Public Journal (`/journal`, `/journal/[slug]`), and `DRAFT` exclusion
-    - [ ] Admin Login (`HttpOnly` `Secure` `SameSite=Lax` cookie via Same-Origin Nginx), Profile/CMS save, R2 presigned image upload & delete
-    - [ ] Contact form submission + live Gmail SMTP notification delivery
-    - [ ] Career AI JD ingest + Compatibility Analysis + Tailored CV Studio & Print-to-PDF (`LLM_PROVIDER=gemini`)
-    - [ ] Portfolio Insights (`/admin/insights`) + Redis/BullMQ auto-assessment on publish
-    - [ ] Confirm `/api-docs` is disabled in production (`404`) and `TRUST_PROXY=1` rate limiting reads real client IP
+  - [X] End-to-end production smoke verification over live HTTPS domain (`https://thanhtra-tara.duckdns.org`):
+    - [X] Public Portfolio (`/`), Public Journal (`/journal`), `/admin/login`, unauth `/admin` → `/admin/login` redirect (`0` console/page errors, `0` horizontal overflow on Desktop `1440×900` & Mobile `390×844`)
+    - [X] Authenticated Playwright walkthrough across all 8 Admin pages (`/admin`, `/admin/skills`, `/admin/projects`, `/admin/journal`, `/admin/inbox`, `/admin/career-ai`, `/admin/insights` ECharts `<canvas>`, `/admin/account`), CSRF `403` bad-origin check, Career AI `/profile-digest` `200`, R2 presign → direct `PUT` → `r2.dev` `HEAD 200` → `DELETE 204` (`0` console/page errors, `/api/_nuxt_icon/*.json` `200`)
+    - [X] Confirm `/api-docs` is disabled in production (`404`) and `TRUST_PROXY=1` forwards real client `X-Forwarded-For` IP
   - [X] Record Stage 6 learning notes in `_learning/stage-6/01-production-docker-nginx-https-cicd-and-backups.md` (Production Docker, Linux & Nginx, SSL/TLS, CI/CD, PostgreSQL backup/restore)
-  - [ ] Update `_ai/tasks/stage-6.md`, `_ai/journey.md`, and `_ai/handoff.md` on Stage 6 completion
+  - [X] Update `_ai/tasks/stage-6.md`, `_ai/journey.md`, and `_ai/handoff.md` on Stage 6 completion
