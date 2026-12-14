@@ -18,6 +18,11 @@ enum ContentStatus {
   PUBLISHED
 }
 
+enum JournalPostKind {
+  ARTICLE
+  PRINCIPLE
+}
+
 enum SkillProficiency {
   CORE
   PROFICIENT
@@ -205,6 +210,8 @@ model WorkExperience {
 
   owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
+  journalPostEvidences JournalPostExperience[]
+
   @@index([ownerId, status, sortOrder])
 }
 
@@ -240,6 +247,7 @@ model Project {
   thumbnail      MediaAsset?    @relation("ProjectThumbnail", fields: [thumbnailId], references: [id], onDelete: SetNull)
   videoThumbnail MediaAsset?    @relation("ProjectVideoThumbnail", fields: [videoThumbnailId], references: [id], onDelete: SetNull)
   gallery        ProjectMedia[]
+  journalPostEvidences JournalPostProject[]
 
   @@unique([ownerId, slug])
   @@index([ownerId, status, featured, sortOrder])
@@ -379,27 +387,63 @@ model JournalProfile {
 }
 
 model JournalPost {
-  id                 String        @id @default(uuid()) @db.Uuid
-  ownerId            String        @db.Uuid
+  id                 String          @id @default(uuid()) @db.Uuid
+  ownerId            String          @db.Uuid
+  kind               JournalPostKind @default(ARTICLE)
   title              String
   slug               String
   excerpt            String
-  content            String        @db.Text
+  content            String          @db.Text
   category           String
-  coverImageId       String?       @db.Uuid
-  readingTimeMinutes Int           @default(1)
-  featured           Boolean       @default(false)
-  status             ContentStatus @default(DRAFT)
+  coverImageId       String?         @db.Uuid
+  readingTimeMinutes Int             @default(1)
+  featured           Boolean         @default(false)
+  status             ContentStatus   @default(DRAFT)
   publishedAt        DateTime?
-  createdAt          DateTime      @default(now())
-  updatedAt          DateTime      @updatedAt
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
 
-  owner      User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  coverImage MediaAsset? @relation("JournalPostCover", fields: [coverImageId], references: [id], onDelete: SetNull)
+  owner               User                    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  coverImage          MediaAsset?             @relation("JournalPostCover", fields: [coverImageId], references: [id], onDelete: SetNull)
+  projectEvidences    JournalPostProject[]
+  experienceEvidences JournalPostExperience[]
 
   @@unique([ownerId, slug])
   @@index([ownerId, status, featured, publishedAt])
+  @@index([ownerId, status, kind, featured, publishedAt])
   @@index([ownerId, updatedAt, createdAt])
+}
+
+model JournalPostProject {
+  id            String   @id @default(uuid()) @db.Uuid
+  journalPostId String   @db.Uuid
+  projectId     String   @db.Uuid
+  note          String?  @db.VarChar(300)
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  journalPost JournalPost @relation(fields: [journalPostId], references: [id], onDelete: Cascade)
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([journalPostId, projectId])
+  @@index([journalPostId, sortOrder])
+  @@index([projectId])
+}
+
+model JournalPostExperience {
+  id               String   @id @default(uuid()) @db.Uuid
+  journalPostId    String   @db.Uuid
+  workExperienceId String   @db.Uuid
+  note             String?  @db.VarChar(300)
+  sortOrder        Int      @default(0)
+  createdAt        DateTime @default(now())
+
+  journalPost    JournalPost    @relation(fields: [journalPostId], references: [id], onDelete: Cascade)
+  workExperience WorkExperience @relation(fields: [workExperienceId], references: [id], onDelete: Cascade)
+
+  @@unique([journalPostId, workExperienceId])
+  @@index([journalPostId, sortOrder])
+  @@index([workExperienceId])
 }
 
 model JobDescription {

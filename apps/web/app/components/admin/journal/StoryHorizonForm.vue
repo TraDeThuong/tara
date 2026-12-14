@@ -2,6 +2,7 @@
 import {
   UpdateJournalProfileBodySchema,
   type JournalHorizonNode,
+  type JournalPostDetailDto,
   type JournalProfileDto,
   type JournalValueItem,
   type UpdateJournalProfileBody,
@@ -11,6 +12,7 @@ import { parseLineList } from '~/utils/format';
 
 const props = defineProps<{
   profile: JournalProfileDto | null;
+  posts: JournalPostDetailDto[];
   loading?: boolean;
 }>();
 
@@ -21,12 +23,15 @@ const emit = defineEmits<{
 const toast = useAppToast();
 const journal = useJournal();
 
+const NONE_POST_VALUE = '__NONE__';
+
 function defaultValues(): JournalValueItem[] {
   return [
     {
       code: '01 / CLARITY',
       title: 'Architecture Before Hype',
       description: 'Clear system boundaries and reliable primitives over premature complexity.',
+      postId: null,
     },
   ];
 }
@@ -67,7 +72,12 @@ function syncFromProfile(profile: JournalProfileDto | null) {
   state.storyMarkdown = profile?.storyMarkdown ?? '';
   state.values =
     profile && profile.values.length > 0
-      ? profile.values.map((item) => ({ ...item }))
+      ? profile.values.map((item) => ({
+          code: item.code,
+          title: item.title,
+          description: item.description,
+          postId: item.postId ?? null,
+        }))
       : defaultValues();
   state.futureMarkdown = profile?.futureMarkdown ?? '';
   state.horizons =
@@ -95,6 +105,34 @@ const subheadlineInput = computed({
   },
 });
 
+const postById = computed(() => new Map(props.posts.map((post) => [post.id, post])));
+
+const linkedPostOptions = computed(() => {
+  const sorted = [...props.posts].sort((a, b) => {
+    if (a.kind !== b.kind) {
+      return a.kind === 'PRINCIPLE' ? -1 : 1;
+    }
+    return 0;
+  });
+  return [
+    { label: 'No linked proof article (static card)', value: NONE_POST_VALUE },
+    ...sorted.map((post) => ({
+      label: `[${post.kind === 'PRINCIPLE' ? 'Principle' : 'Article'}] ${post.title}${post.status === 'DRAFT' ? ' (Draft)' : ''}`,
+      value: post.id,
+    })),
+  ];
+});
+
+function getLinkedPostSelectValue(postId: string | null | undefined): string {
+  return postId && postById.value.has(postId) ? postId : NONE_POST_VALUE;
+}
+
+function setLinkedPostSelectValue(index: number, value: string) {
+  const item = state.values[index];
+  if (!item) return;
+  item.postId = value === NONE_POST_VALUE ? null : value;
+}
+
 function addValueItem() {
   if (state.values.length >= 6) return;
   const nextNum = String(state.values.length + 1).padStart(2, '0');
@@ -102,6 +140,7 @@ function addValueItem() {
     code: `${nextNum} / PRINCIPLE`,
     title: '',
     description: '',
+    postId: null,
   });
 }
 
@@ -168,6 +207,7 @@ async function handleSubmit() {
       code: item.code.trim(),
       title: item.title.trim(),
       description: item.description.trim(),
+      postId: item.postId ?? null,
     })),
     futureMarkdown: state.futureMarkdown.trim(),
     horizons: state.horizons.map((node) => ({
@@ -354,6 +394,44 @@ async function handleSubmit() {
 
             <UFormField :name="`values.${idx}.description`" label="Description" required>
               <UTextarea v-model="item.description" :rows="3" class="w-full" />
+            </UFormField>
+
+            <UFormField
+              :name="`values.${idx}.postId`"
+              label="Linked Proof Article (optional)"
+              hint="Clicking this principle card on /journal opens the linked proof post."
+            >
+              <USelect
+                :model-value="getLinkedPostSelectValue(item.postId)"
+                :items="linkedPostOptions"
+                class="w-full"
+                @update:model-value="setLinkedPostSelectValue(idx, String($event ?? NONE_POST_VALUE))"
+              />
+
+              <template v-if="item.postId && postById.get(item.postId)">
+                <p
+                  v-if="postById.get(item.postId)!.status === 'DRAFT'"
+                  class="mt-1.5 text-[11px] text-amber-500"
+                >
+                  Linked post is Draft — this card stays static on /journal until published.
+                </p>
+                <div
+                  v-else
+                  class="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-(--ink-muted)"
+                >
+                  <span>
+                    {{ postById.get(item.postId)!.projectEvidenceCount }} projects ·
+                    {{ postById.get(item.postId)!.experienceEvidenceCount }} roles attached
+                  </span>
+                  <NuxtLink
+                    :to="`/journal/${postById.get(item.postId)!.slug}`"
+                    target="_blank"
+                    class="font-mono text-(--accent-primary) hover:underline"
+                  >
+                    Preview ↗
+                  </NuxtLink>
+                </div>
+              </template>
             </UFormField>
           </div>
         </div>

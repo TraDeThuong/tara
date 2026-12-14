@@ -2,8 +2,9 @@
 import type { JournalPostDetailDto } from '@tara/contracts';
 import { formatFullDate } from '~/utils/format';
 
-defineProps<{
+const props = defineProps<{
   item: JournalPostDetailDto;
+  linkedPrincipleCode?: string | null;
   busy?: boolean;
 }>();
 
@@ -12,6 +13,17 @@ const emit = defineEmits<{
   edit: [];
   delete: [];
 }>();
+
+const evidenceSummary = computed(() => {
+  const parts: string[] = [];
+  if (props.item.projectEvidenceCount > 0) {
+    parts.push(`${props.item.projectEvidenceCount} proj`);
+  }
+  if (props.item.experienceEvidenceCount > 0) {
+    parts.push(`${props.item.experienceEvidenceCount} exp`);
+  }
+  return parts.join(' · ');
+});
 </script>
 
 <template>
@@ -28,7 +40,11 @@ const emit = defineEmits<{
           :alt="item.title"
           class="h-full w-full object-cover"
         />
-        <UIcon v-else name="i-lucide-book-open-text" class="size-5 text-(--ink-muted)" />
+        <UIcon
+          v-else
+          :name="item.kind === 'PRINCIPLE' ? 'i-lucide-shield-check' : 'i-lucide-book-open-text'"
+          class="size-5 text-(--ink-muted)"
+        />
       </div>
 
       <div class="min-w-0 flex-1 space-y-1.5">
@@ -37,6 +53,12 @@ const emit = defineEmits<{
             {{ item.title }}
           </h3>
           <AdminStatusBadge :status="item.status" />
+          <UBadge v-if="item.kind === 'PRINCIPLE'" size="xs" color="info" variant="soft">
+            Principle Proof
+          </UBadge>
+          <UBadge v-if="linkedPrincipleCode" size="xs" color="neutral" variant="outline">
+            Linked: {{ linkedPrincipleCode }}
+          </UBadge>
           <UBadge v-if="item.featured" size="xs" color="primary" variant="soft">
             Featured
           </UBadge>
@@ -51,6 +73,9 @@ const emit = defineEmits<{
             {{ item.category }}
           </span>
           <span>{{ item.readingTimeMinutes }} min read</span>
+          <span v-if="evidenceSummary" class="text-(--accent-primary)">
+            {{ evidenceSummary }}
+          </span>
           <span>/journal/{{ item.slug }}</span>
           <span>
             {{

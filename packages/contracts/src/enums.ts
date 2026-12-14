@@ -8,6 +8,10 @@ export const ContentStatusValues = ['DRAFT', 'PUBLISHED'] as const;
 export const ContentStatusSchema = z.enum(ContentStatusValues);
 export type ContentStatus = z.infer<typeof ContentStatusSchema>;
 
+export const JournalPostKindValues = ['ARTICLE', 'PRINCIPLE'] as const;
+export const JournalPostKindSchema = z.enum(JournalPostKindValues);
+export type JournalPostKind = z.infer<typeof JournalPostKindSchema>;
+
 export const SkillProficiencyValues = ['CORE', 'PROFICIENT', 'EXPLORING'] as const;
 export const SkillProficiencySchema = z.enum(SkillProficiencyValues);
 export type SkillProficiency = z.infer<typeof SkillProficiencySchema>;

@@ -143,6 +143,7 @@ openApiRegistry.registerPath({
     400: Error400,
     401: Error401,
     403: Error403,
+    404: Error404,
   },
 });
 

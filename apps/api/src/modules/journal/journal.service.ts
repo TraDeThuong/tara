@@ -1,7 +1,10 @@
 import type {
   CreateJournalPostBody,
+  JournalEvidenceInputItem,
   JournalPostDetailDto,
   JournalProfileDto,
+  JournalValueLinkedPost,
+  LinkedPrincipleContext,
   PortfolioRevisionAction,
   PublicJournalData,
   PublicJournalPostDetailData,
@@ -22,10 +25,13 @@ import { recordPortfolioRevision, resolveUpdateAction } from '../portfolio/revis
 import { getPublicJournalCacheKey, invalidatePublicJournalCache, publicJournalCache } from './journal.cache.js';
 import {
   computeReadingTimeMinutes,
-  JOURNAL_POST_WITH_COVER_INCLUDE,
+  JOURNAL_POST_DETAIL_INCLUDE_ADMIN,
+  JOURNAL_POST_DETAIL_INCLUDE_PUBLIC,
+  JOURNAL_POST_PUBLIC_SUMMARY_INCLUDE,
   mapJournalPostDetailDto,
   mapJournalPostSummaryDto,
   mapJournalProfileDto,
+  parseStoredJournalValues,
 } from './journal.mappers.js';
 
 function isUniqueConstraintError(error: unknown): boolean {
@@ -36,11 +42,54 @@ function toJsonInput(value: unknown): Prisma.InputJsonValue {
   return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 }
 
+function normalizeEvidenceNote(note: string | null | undefined): string | null {
+  const trimmed = note?.trim();
+  return trimmed ? trimmed : null;
+}
+
+async function verifyEvidenceOwnership(
+  ownerId: string,
+  projectEvidences?: JournalEvidenceInputItem[],
+  experienceEvidences?: JournalEvidenceInputItem[],
+): Promise<void> {
+  if (projectEvidences && projectEvidences.length > 0) {
+    const uniqueProjectIds = Array.from(new Set(projectEvidences.map((item) => item.id)));
+    if (uniqueProjectIds.length !== projectEvidences.length) {
+      throw AppError.badRequest('DUPLICATE_EVIDENCE', 'Duplicate project evidence items are not allowed.');
+    }
+    const ownedCount = await prisma.project.count({
+      where: { ownerId, id: { in: uniqueProjectIds } },
+    });
+    if (ownedCount !== uniqueProjectIds.length) {
+      throw AppError.notFound('PROJECT_NOT_FOUND', 'One or more attached projects were not found.');
+    }
+  }
+
+  if (experienceEvidences && experienceEvidences.length > 0) {
+    const uniqueExperienceIds = Array.from(new Set(experienceEvidences.map((item) => item.id)));
+    if (uniqueExperienceIds.length !== experienceEvidences.length) {
+      throw AppError.badRequest(
+        'DUPLICATE_EVIDENCE',
+        'Duplicate work experience evidence items are not allowed.',
+      );
+    }
+    const ownedCount = await prisma.workExperience.count({
+      where: { ownerId, id: { in: uniqueExperienceIds } },
+    });
+    if (ownedCount !== uniqueExperienceIds.length) {
+      throw AppError.notFound(
+        'WORK_EXPERIENCE_NOT_FOUND',
+        'One or more attached work experiences were not found.',
+      );
+    }
+  }
+}
+
 /**
- * Return the published personal Journal showcase and PUBLISHED article summaries via `MemoryCache`.
+ * Return the published personal Journal showcase (with hydrated PUBLISHED principle links)
+ * and PUBLISHED ARTICLE summaries for a given owner via `MemoryCache`.
  */
-export async function getPublicJournal(): Promise<PublicJournalData> {
-  const ownerId = await resolvePublicOwnerId();
+export async function getPublicJournalForOwner(ownerId: string): Promise<PublicJournalData> {
   const cacheKey = getPublicJournalCacheKey(ownerId);
   const cached = publicJournalCache.get(cacheKey);
   if (cached) {
@@ -50,15 +99,64 @@ export async function getPublicJournal(): Promise<PublicJournalData> {
   const [profile, posts] = await Promise.all([
     prisma.journalProfile.findUnique({ where: { ownerId } }),
     prisma.journalPost.findMany({
-      where: { ownerId, status: 'PUBLISHED' },
+      where: { ownerId, status: 'PUBLISHED', kind: 'ARTICLE' },
       orderBy: [{ featured: 'desc' }, { publishedAt: 'desc' }, { createdAt: 'desc' }],
       omit: { content: true },
-      include: JOURNAL_POST_WITH_COVER_INCLUDE,
+      include: JOURNAL_POST_PUBLIC_SUMMARY_INCLUDE,
     }),
   ]);
 
+  let journalProfileDto: JournalProfileDto | null = null;
+  if (profile && profile.isPublished) {
+    const storedValues = parseStoredJournalValues(profile.valuesJson);
+    const linkedPostIds = Array.from(
+      new Set(storedValues.map((item) => item.postId).filter((id): id is string => Boolean(id))),
+    );
+
+    const linkedPostsById = new Map<string, JournalValueLinkedPost>();
+    if (linkedPostIds.length > 0) {
+      const linkedRows = await prisma.journalPost.findMany({
+        where: {
+          ownerId,
+          status: 'PUBLISHED',
+          id: { in: linkedPostIds },
+        },
+        select: {
+          id: true,
+          slug: true,
+          title: true,
+          readingTimeMinutes: true,
+          projectEvidences: {
+            where: { project: { status: 'PUBLISHED' } },
+            select: { id: true },
+          },
+          experienceEvidences: {
+            where: { workExperience: { status: 'PUBLISHED' } },
+            select: { id: true },
+          },
+        },
+      });
+
+      for (const row of linkedRows) {
+        linkedPostsById.set(row.id, {
+          id: row.id,
+          slug: row.slug,
+          title: row.title,
+          readingTimeMinutes: row.readingTimeMinutes,
+          projectEvidenceCount: row.projectEvidences.length,
+          experienceEvidenceCount: row.experienceEvidences.length,
+        });
+      }
+    }
+
+    journalProfileDto = mapJournalProfileDto(profile, {
+      linkedPostsById,
+      publicMode: true,
+    });
+  }
+
   const payload: PublicJournalData = {
-    journalProfile: profile && profile.isPublished ? mapJournalProfileDto(profile) : null,
+    journalProfile: journalProfileDto,
     posts: posts.map(mapJournalPostSummaryDto),
   };
 
@@ -66,28 +164,30 @@ export async function getPublicJournal(): Promise<PublicJournalData> {
   return payload;
 }
 
+export async function getPublicJournal(): Promise<PublicJournalData> {
+  const ownerId = await resolvePublicOwnerId();
+  return getPublicJournalForOwner(ownerId);
+}
+
 /**
- * Return a single PUBLISHED Journal post by slug alongside the next published article for reading flow.
+ * Return a single PUBLISHED Journal post by slug (ARTICLE or PRINCIPLE) for a given owner
+ * alongside PUBLISHED evidences, linked principle context, and the next published sibling of the same kind.
  */
-export async function getPublicJournalPostBySlug(
+export async function getPublicJournalPostBySlugForOwner(
+  ownerId: string,
   slug: string,
 ): Promise<PublicJournalPostDetailData> {
-  const ownerId = await resolvePublicOwnerId();
-
-  const [post, publishedPosts] = await Promise.all([
+  const [post, profile] = await Promise.all([
     prisma.journalPost.findFirst({
       where: {
         ownerId,
         slug,
         status: 'PUBLISHED',
       },
-      include: JOURNAL_POST_WITH_COVER_INCLUDE,
+      include: JOURNAL_POST_DETAIL_INCLUDE_PUBLIC,
     }),
-    prisma.journalPost.findMany({
-      where: { ownerId, status: 'PUBLISHED' },
-      orderBy: [{ featured: 'desc' }, { publishedAt: 'desc' }, { createdAt: 'desc' }],
-      omit: { content: true },
-      include: JOURNAL_POST_WITH_COVER_INCLUDE,
+    prisma.journalProfile.findUnique({
+      where: { ownerId },
     }),
   ]);
 
@@ -95,16 +195,45 @@ export async function getPublicJournalPostBySlug(
     throw AppError.notFound('JOURNAL_POST_NOT_FOUND', 'Journal article not found.');
   }
 
-  const currentIdx = publishedPosts.findIndex((item) => item.id === post.id);
+  const publishedSiblings = await prisma.journalPost.findMany({
+    where: { ownerId, status: 'PUBLISHED', kind: post.kind },
+    orderBy: [{ featured: 'desc' }, { publishedAt: 'desc' }, { createdAt: 'desc' }],
+    omit: { content: true },
+    include: JOURNAL_POST_PUBLIC_SUMMARY_INCLUDE,
+  });
+
+  const currentIdx = publishedSiblings.findIndex((item) => item.id === post.id);
   let nextPostRecord = null;
-  if (publishedPosts.length > 1 && currentIdx >= 0) {
-    nextPostRecord = publishedPosts[(currentIdx + 1) % publishedPosts.length] ?? null;
+  if (publishedSiblings.length > 1 && currentIdx >= 0) {
+    nextPostRecord = publishedSiblings[(currentIdx + 1) % publishedSiblings.length] ?? null;
+  }
+
+  let linkedPrinciple: LinkedPrincipleContext | null = null;
+  if (profile && profile.isPublished) {
+    const matched = parseStoredJournalValues(profile.valuesJson).find(
+      (item) => item.postId === post.id,
+    );
+    if (matched) {
+      linkedPrinciple = {
+        code: matched.code,
+        title: matched.title,
+        description: matched.description,
+      };
+    }
   }
 
   return {
     post: mapJournalPostDetailDto(post),
     nextPost: nextPostRecord ? mapJournalPostSummaryDto(nextPostRecord) : null,
+    linkedPrinciple,
   };
+}
+
+export async function getPublicJournalPostBySlug(
+  slug: string,
+): Promise<PublicJournalPostDetailData> {
+  const ownerId = await resolvePublicOwnerId();
+  return getPublicJournalPostBySlugForOwner(ownerId, slug);
 }
 
 export async function getAdminJournalProfile(ownerId: string): Promise<JournalProfileDto | null> {
@@ -118,6 +247,28 @@ export async function upsertAdminJournalProfile(
   ownerId: string,
   body: UpdateJournalProfileBody,
 ): Promise<JournalProfileDto> {
+  const linkedPostIds = Array.from(
+    new Set(body.values.map((item) => item.postId).filter((id): id is string => Boolean(id))),
+  );
+  if (linkedPostIds.length > 0) {
+    const ownedCount = await prisma.journalPost.count({
+      where: { ownerId, id: { in: linkedPostIds } },
+    });
+    if (ownedCount !== linkedPostIds.length) {
+      throw AppError.notFound(
+        'JOURNAL_POST_NOT_FOUND',
+        'One or more linked journal posts were not found.',
+      );
+    }
+  }
+
+  const normalizedValues = body.values.map((item) => ({
+    code: item.code,
+    title: item.title,
+    description: item.description,
+    postId: item.postId ?? null,
+  }));
+
   const { dto: updatedDto, affectsPublished } = await prisma.$transaction(async (tx) => {
     const existing = await tx.journalProfile.findUnique({
       where: { ownerId },
@@ -130,7 +281,7 @@ export async function upsertAdminJournalProfile(
         headline: body.headline,
         subheadline: body.subheadline ?? null,
         storyMarkdown: body.storyMarkdown,
-        valuesJson: toJsonInput(body.values),
+        valuesJson: toJsonInput(normalizedValues),
         futureMarkdown: body.futureMarkdown,
         horizonsJson: toJsonInput(body.horizons),
         isPublished: body.isPublished,
@@ -139,7 +290,7 @@ export async function upsertAdminJournalProfile(
         headline: body.headline,
         subheadline: body.subheadline ?? null,
         storyMarkdown: body.storyMarkdown,
-        valuesJson: toJsonInput(body.values),
+        valuesJson: toJsonInput(normalizedValues),
         futureMarkdown: body.futureMarkdown,
         horizonsJson: toJsonInput(body.horizons),
         isPublished: body.isPublished,
@@ -183,7 +334,7 @@ export async function listAdminJournalPosts(ownerId: string): Promise<JournalPos
   const rows = await prisma.journalPost.findMany({
     where: { ownerId },
     orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
-    include: JOURNAL_POST_WITH_COVER_INCLUDE,
+    include: JOURNAL_POST_DETAIL_INCLUDE_ADMIN,
   });
   return rows.map(mapJournalPostDetailDto);
 }
@@ -194,7 +345,7 @@ export async function getAdminJournalPostById(
 ): Promise<JournalPostDetailDto> {
   const post = await prisma.journalPost.findFirst({
     where: { id, ownerId },
-    include: JOURNAL_POST_WITH_COVER_INCLUDE,
+    include: JOURNAL_POST_DETAIL_INCLUDE_ADMIN,
   });
 
   if (!post) {
@@ -214,6 +365,10 @@ export async function createAdminJournalPost(
     ]);
   }
 
+  const projectEvidences = body.projectEvidences ?? [];
+  const experienceEvidences = body.experienceEvidences ?? [];
+  await verifyEvidenceOwnership(ownerId, projectEvidences, experienceEvidences);
+
   const readingTimeMinutes = computeReadingTimeMinutes(body.content);
   const publishedAt = body.status === 'PUBLISHED' ? new Date() : null;
 
@@ -223,6 +378,7 @@ export async function createAdminJournalPost(
       const created = await tx.journalPost.create({
         data: {
           ownerId,
+          kind: body.kind ?? 'ARTICLE',
           title: body.title,
           slug: body.slug,
           excerpt: body.excerpt,
@@ -233,8 +389,30 @@ export async function createAdminJournalPost(
           featured: body.featured,
           status: body.status,
           publishedAt,
+          ...(projectEvidences.length > 0
+            ? {
+                projectEvidences: {
+                  create: projectEvidences.map((item, idx) => ({
+                    projectId: item.id,
+                    note: normalizeEvidenceNote(item.note),
+                    sortOrder: idx,
+                  })),
+                },
+              }
+            : {}),
+          ...(experienceEvidences.length > 0
+            ? {
+                experienceEvidences: {
+                  create: experienceEvidences.map((item, idx) => ({
+                    workExperienceId: item.id,
+                    note: normalizeEvidenceNote(item.note),
+                    sortOrder: idx,
+                  })),
+                },
+              }
+            : {}),
         },
-        include: JOURNAL_POST_WITH_COVER_INCLUDE,
+        include: JOURNAL_POST_DETAIL_INCLUDE_ADMIN,
       });
 
       await finalizeMediaAttachmentsInTx(tx, ownerId, {
@@ -247,7 +425,7 @@ export async function createAdminJournalPost(
         entityType: 'JOURNAL_POST',
         entityId: created.id,
         action: 'CREATED',
-        summary: `Created journal post "${created.title}" (${created.status})`,
+        summary: `Created journal ${created.kind === 'PRINCIPLE' ? 'principle proof' : 'post'} "${created.title}" (${created.status})`,
         beforeJson: null,
         afterJson: dto,
       });
@@ -275,7 +453,7 @@ export async function updateAdminJournalPost(
 ): Promise<JournalPostDetailDto> {
   const existing = await prisma.journalPost.findFirst({
     where: { id, ownerId },
-    include: JOURNAL_POST_WITH_COVER_INCLUDE,
+    include: JOURNAL_POST_DETAIL_INCLUDE_ADMIN,
   });
 
   if (!existing) {
@@ -287,6 +465,8 @@ export async function updateAdminJournalPost(
       { id: body.coverImageId, allowedPurposes: ['JOURNAL_COVER'] },
     ]);
   }
+
+  await verifyEvidenceOwnership(ownerId, body.projectEvidences, body.experienceEvidences);
 
   const nextStatus = body.status ?? existing.status;
   const nextContent = body.content ?? existing.content;
@@ -307,6 +487,7 @@ export async function updateAdminJournalPost(
       const updated = await tx.journalPost.update({
         where: { id: existing.id },
         data: {
+          ...(body.kind !== undefined ? { kind: body.kind } : {}),
           ...(body.title !== undefined ? { title: body.title } : {}),
           ...(body.slug !== undefined ? { slug: body.slug } : {}),
           ...(body.excerpt !== undefined ? { excerpt: body.excerpt } : {}),
@@ -316,8 +497,32 @@ export async function updateAdminJournalPost(
           ...(body.featured !== undefined ? { featured: body.featured } : {}),
           ...(body.status !== undefined ? { status: body.status } : {}),
           publishedAt: nextPublishedAt,
+          ...(body.projectEvidences !== undefined
+            ? {
+                projectEvidences: {
+                  deleteMany: {},
+                  create: body.projectEvidences.map((item, idx) => ({
+                    projectId: item.id,
+                    note: normalizeEvidenceNote(item.note),
+                    sortOrder: idx,
+                  })),
+                },
+              }
+            : {}),
+          ...(body.experienceEvidences !== undefined
+            ? {
+                experienceEvidences: {
+                  deleteMany: {},
+                  create: body.experienceEvidences.map((item, idx) => ({
+                    workExperienceId: item.id,
+                    note: normalizeEvidenceNote(item.note),
+                    sortOrder: idx,
+                  })),
+                },
+              }
+            : {}),
         },
-        include: JOURNAL_POST_WITH_COVER_INCLUDE,
+        include: JOURNAL_POST_DETAIL_INCLUDE_ADMIN,
       });
 
       const removedStorageKeys = await finalizeMediaAttachmentsInTx(tx, ownerId, {
@@ -363,7 +568,7 @@ export async function deleteAdminJournalPost(ownerId: string, id: string): Promi
   const { removedStorageKeys, wasPublished } = await prisma.$transaction(async (tx) => {
     const existing = await tx.journalPost.findFirst({
       where: { id, ownerId },
-      include: JOURNAL_POST_WITH_COVER_INCLUDE,
+      include: JOURNAL_POST_DETAIL_INCLUDE_ADMIN,
     });
 
     if (!existing) {
@@ -375,6 +580,20 @@ export async function deleteAdminJournalPost(ownerId: string, id: string): Promi
     await tx.journalPost.delete({
       where: { id: existing.id },
     });
+
+    const profile = await tx.journalProfile.findUnique({ where: { ownerId } });
+    if (profile) {
+      const storedValues = parseStoredJournalValues(profile.valuesJson);
+      if (storedValues.some((item) => item.postId === existing.id)) {
+        const cleanedValues = storedValues.map((item) =>
+          item.postId === existing.id ? { ...item, postId: null } : item,
+        );
+        await tx.journalProfile.update({
+          where: { ownerId },
+          data: { valuesJson: toJsonInput(cleanedValues) },
+        });
+      }
+    }
 
     const keys = await finalizeMediaAttachmentsInTx(tx, ownerId, {
       candidateCleanupIds: [existing.coverImageId],

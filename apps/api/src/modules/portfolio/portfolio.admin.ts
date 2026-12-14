@@ -47,6 +47,7 @@ import {
 import { Router } from 'express';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { emitPortfolioPublishedChange } from '../../shared/events/portfolio-events.js';
+import { invalidatePublicJournalCache } from '../journal/journal.cache.js';
 import { prisma } from '../../shared/db/prisma.js';
 import { AppError } from '../../shared/errors/app-error.js';
 import { csrfOriginCheck } from '../../shared/middleware/csrf-origin.js';
@@ -427,6 +428,7 @@ async function runPortfolioMutation<T>(
   } = await prisma.$transaction(fn, options);
   await cleanupRemovedMediaObjectsAfterCommit(removedStorageKeys);
   invalidatePublicPortfolioCache(ownerId);
+  invalidatePublicJournalCache(ownerId);
   if (affectsPublished) {
     emitPortfolioPublishedChange(ownerId);
   }

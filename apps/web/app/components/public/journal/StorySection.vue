@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { JournalProfileDto } from '@tara/contracts';
+import { NuxtLink } from '#components';
+import type { JournalProfileDto, JournalValueLinkedPost } from '@tara/contracts';
 import { renderSafeMarkdown } from '~/utils/markdown';
 
 const props = defineProps<{
@@ -12,6 +13,24 @@ const headlineScrambleRef = ref<HTMLElement | null>(null);
 const isScrambling = ref(false);
 
 const renderedStory = computed(() => renderSafeMarkdown(props.profile.storyMarkdown));
+
+function formatProofSummary(linkedPost: JournalValueLinkedPost): string {
+  const parts: string[] = [];
+  if (linkedPost.projectEvidenceCount > 0) {
+    parts.push(
+      `${linkedPost.projectEvidenceCount} ${linkedPost.projectEvidenceCount === 1 ? 'project' : 'projects'}`,
+    );
+  }
+  if (linkedPost.experienceEvidenceCount > 0) {
+    parts.push(
+      `${linkedPost.experienceEvidenceCount} ${linkedPost.experienceEvidenceCount === 1 ? 'role' : 'roles'}`,
+    );
+  }
+  if (parts.length > 0) {
+    return parts.join(' · ');
+  }
+  return `${linkedPost.readingTimeMinutes} min proof`;
+}
 
 const wordCount = computed(() => {
   const plain = props.profile.storyMarkdown?.replace(/[#*_`>\-\[\]()]/g, ' ').trim();
@@ -246,68 +265,95 @@ useGsap(storyRef, ({ gsap, reducedMotion }) => {
           </div>
 
           <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
-            <UiGlassCard
+            <component
+              :is="valueItem.linkedPost ? NuxtLink : 'div'"
               v-for="(valueItem, index) in profile.values"
               :key="`${valueItem.code}-${index}`"
+              :to="valueItem.linkedPost ? `/journal/${valueItem.linkedPost.slug}` : undefined"
               data-principle-card
-              variant="hud"
-              padding="md"
-              interactive
-              class="group relative overflow-hidden transition-all duration-300 hover:-translate-y-0.5 hover:border-(--glass-border-accent)"
-              @mousemove="handleCardMouseMove"
+              class="block focus:outline-none"
+              :class="valueItem.linkedPost ? 'group rounded-2xl focus-visible:ring-2 focus-visible:ring-(--accent-primary)' : ''"
             >
-              <!-- Mouse-tracking radial spotlight -->
-              <div
-                aria-hidden="true"
-                class="pointer-events-none absolute -inset-px opacity-0 transition-opacity duration-300 group-hover:opacity-100"
-                style="background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--accent-primary) 14%, transparent), transparent 75%);"
-              />
+              <UiGlassCard
+                variant="hud"
+                padding="md"
+                interactive
+                class="group relative overflow-hidden transition-all duration-300"
+                :class="
+                  valueItem.linkedPost
+                    ? 'cursor-pointer hover:-translate-y-0.5 hover:border-(--glass-border-accent)'
+                    : 'hover:-translate-y-0.5 hover:border-(--glass-border-accent)'
+                "
+                @mousemove="handleCardMouseMove"
+              >
+                <!-- Mouse-tracking radial spotlight -->
+                <div
+                  aria-hidden="true"
+                  class="pointer-events-none absolute -inset-px opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+                  style="background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--accent-primary) 14%, transparent), transparent 75%);"
+                />
 
-              <!-- Horizontal laser scanline on hover -->
-              <div
-                aria-hidden="true"
-                class="pointer-events-none absolute inset-x-0 top-0 h-[1px] -translate-x-full bg-gradient-to-r from-transparent via-(--accent-primary) to-transparent opacity-80 transition-transform duration-700 ease-out group-hover:translate-x-full"
-              />
+                <!-- Horizontal laser scanline on hover -->
+                <div
+                  aria-hidden="true"
+                  class="pointer-events-none absolute inset-x-0 top-0 h-[1px] -translate-x-full bg-gradient-to-r from-transparent via-(--accent-primary) to-transparent opacity-80 transition-transform duration-700 ease-out group-hover:translate-x-full"
+                />
 
-              <!-- Small HUD corner brackets glowing on hover -->
-              <span
-                aria-hidden="true"
-                class="pointer-events-none absolute top-2 right-2 h-2 w-2 border-t border-r border-(--accent-primary) opacity-30 transition-all duration-300 group-hover:h-3 group-hover:w-3 group-hover:opacity-100"
-              />
-              <span
-                aria-hidden="true"
-                class="pointer-events-none absolute bottom-2 left-2 h-2 w-2 border-b border-l border-(--accent-primary) opacity-30 transition-all duration-300 group-hover:h-3 group-hover:w-3 group-hover:opacity-100"
-              />
+                <!-- Small HUD corner brackets glowing on hover -->
+                <span
+                  aria-hidden="true"
+                  class="pointer-events-none absolute top-2 right-2 h-2 w-2 border-t border-r border-(--accent-primary) opacity-30 transition-all duration-300 group-hover:h-3 group-hover:w-3 group-hover:opacity-100"
+                />
+                <span
+                  aria-hidden="true"
+                  class="pointer-events-none absolute bottom-2 left-2 h-2 w-2 border-b border-l border-(--accent-primary) opacity-30 transition-all duration-300 group-hover:h-3 group-hover:w-3 group-hover:opacity-100"
+                />
 
-              <div class="relative space-y-2.5">
-                <!-- Telemetry Header for each Principle Card -->
-                <div class="flex items-center justify-between gap-2">
-                  <div class="inline-flex items-center gap-2">
-                    <span class="rounded border border-(--glass-border-accent) bg-(--glass-bg) px-2 py-0.5 font-mono text-[11px] font-semibold tracking-[0.14em] text-(--accent-primary)">
-                      {{ valueItem.code }}
-                    </span>
-                    <span class="font-mono text-[10px] text-(--ink-muted)">
-                      // MOD_0{{ index + 1 }}
-                    </span>
+                <div class="relative space-y-2.5">
+                  <!-- Telemetry Header for each Principle Card -->
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="inline-flex items-center gap-2">
+                      <span class="rounded border border-(--glass-border-accent) bg-(--glass-bg) px-2 py-0.5 font-mono text-[11px] font-semibold tracking-[0.14em] text-(--accent-primary)">
+                        {{ valueItem.code }}
+                      </span>
+                      <span class="font-mono text-[10px] text-(--ink-muted)">
+                        // MOD_0{{ index + 1 }}
+                      </span>
+                    </div>
+
+                    <!-- 3 technical signal bars -->
+                    <div aria-hidden="true" class="flex items-end gap-0.5">
+                      <span class="h-1.5 w-0.5 rounded-full bg-(--accent-primary)/50 transition-colors group-hover:bg-(--accent-primary)" />
+                      <span class="h-2.5 w-0.5 rounded-full bg-(--accent-primary)/70 transition-colors group-hover:bg-(--accent-primary)" />
+                      <span class="h-3.5 w-0.5 rounded-full bg-(--ink-muted)/40 transition-colors group-hover:bg-(--accent-primary)" />
+                    </div>
                   </div>
 
-                  <!-- 3 technical signal bars -->
-                  <div aria-hidden="true" class="flex items-end gap-0.5">
-                    <span class="h-1.5 w-0.5 rounded-full bg-(--accent-primary)/50 transition-colors group-hover:bg-(--accent-primary)" />
-                    <span class="h-2.5 w-0.5 rounded-full bg-(--accent-primary)/70 transition-colors group-hover:bg-(--accent-primary)" />
-                    <span class="h-3.5 w-0.5 rounded-full bg-(--ink-muted)/40 transition-colors group-hover:bg-(--accent-primary)" />
+                  <h2 class="font-display text-base font-bold text-(--ink-primary) transition-colors duration-200 group-hover:text-(--accent-primary)">
+                    {{ valueItem.title }}
+                  </h2>
+
+                  <p class="text-sm leading-relaxed text-(--ink-secondary)">
+                    {{ valueItem.description }}
+                  </p>
+
+                  <!-- Proof Case Link Footer (shown only when a PUBLISHED post is linked) -->
+                  <div
+                    v-if="valueItem.linkedPost"
+                    class="flex items-center justify-between gap-3 border-t border-(--glass-border)/70 pt-2.5 font-mono text-[11px]"
+                  >
+                    <span class="inline-flex items-center gap-1.5 text-(--ink-muted)">
+                      <span class="h-1.5 w-1.5 rounded-full bg-(--accent-primary) shadow-[0_0_8px_var(--accent-primary)]" />
+                      <span>{{ formatProofSummary(valueItem.linkedPost) }}</span>
+                    </span>
+                    <span class="inline-flex items-center gap-1 font-semibold text-(--accent-primary)">
+                      <span>Read proof</span>
+                      <span aria-hidden="true" class="transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5">↗</span>
+                    </span>
                   </div>
                 </div>
-
-                <h2 class="font-display text-base font-bold text-(--ink-primary) transition-colors duration-200 group-hover:text-(--accent-primary)">
-                  {{ valueItem.title }}
-                </h2>
-
-                <p class="text-sm leading-relaxed text-(--ink-secondary)">
-                  {{ valueItem.description }}
-                </p>
-              </div>
-            </UiGlassCard>
+              </UiGlassCard>
+            </component>
           </div>
         </div>
       </div>

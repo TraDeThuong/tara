@@ -394,4 +394,14 @@ Only decisions explicitly confirmed by the project owner are recorded here.
   - **Database Backup & Restore:** Daily cron `pg_dump` (gzipped `.sql.gz`) uploaded off-site to a dedicated private R2 bucket (**`tara-db-backups`**) with retention pruning and a verified restore drill.
 - **Rejected:** PaaS free-tier split (`Render` + `Vercel` + `Neon`) due to 15-minute cold-start sleep, BullMQ polling exhausting Upstash 500k commands/month, and breaking `DEC-040` Same-Origin cookie topology; Oracle Cloud Always Free Singapore due to Ampere A1 capacity exhaustion and account friction.
 
+## DEC-061: Evidence-Backed Operating Principles & `JournalPostKind` (`ARTICLE` vs `PRINCIPLE`)
+- **Date:** 2026-12-14
+- **Context:** Operating Principle cards on `/journal` (`JournalProfile.valuesJson`, `DEC-047`) were previously static statements (`code`, `title`, `description`) with no clickable proof or links to real projects and work experiences.
+- **Decision (confirmed with owner):**
+  - **Single `JournalPost` System with `JournalPostKind` (`ARTICLE` | `PRINCIPLE`):** Added `kind` (`@default(ARTICLE)`) on `JournalPost` instead of creating a separate blog entity/route. `ARTICLE` posts populate the `/journal` Articles feed; `PRINCIPLE` posts are excluded from the Articles feed and dedicated to backing Operating Principle cards, while remaining publicly readable at `/journal/[slug]` when `PUBLISHED` (cycling `nextPost` within the same `kind`).
+  - **Structured Evidence Join Tables (`JournalPostProject`, `JournalPostExperience`):** Any `JournalPost` (`ARTICLE` or `PRINCIPLE`) can attach up to 12 `Project`s and 12 `WorkExperience`s with an optional `note` (`<= 300` chars) and `sortOrder`, using `onDelete: Cascade` FKs. Public reads filter attached evidences in SQL to `status: 'PUBLISHED'` only so `DRAFT` portfolio records never leak.
+  - **Principle → Post Linking & Draft Privacy:** `JournalProfile.valuesJson` items accept an optional `postId`. Admin `PUT /api/v1/admin/journal/profile` verifies ownership of linked `postId`s (`404` otherwise); deleting a `JournalPost` clears matching `postId`s in `valuesJson` inside the same transaction. On `GET /api/v1/public/journal`, `linkedPost` (with `PUBLISHED`-only evidence counts) is hydrated only if the linked post is `PUBLISHED` — otherwise both `postId` and `linkedPost` are returned as `null`. `runPortfolioMutation` also invalidates `publicJournalCache` so portfolio edits immediately refresh `/journal` evidence counts.
+- **Rejected:** A parallel `PrinciplePost` table and CMS tab (duplicates Markdown, R2 cover, revision, cache, and SEO infrastructure for ≤ 6 principles); embedding raw project URLs inside Markdown prose (breaks when project slugs/visibility change and prevents structured proof cards).
+
+
 

@@ -2,16 +2,28 @@
 import {
   ContentStatusValues,
   CreateJournalPostBodySchema,
+  JournalPostKindValues,
   type CreateJournalPostBody,
   type JournalPostDetailDto,
+  type JournalPostKind,
+  type ProjectDto,
+  type WorkExperienceDto,
 } from '@tara/contracts';
 import { slugify } from '~/utils/format';
 
-const props = defineProps<{
-  item: JournalPostDetailDto | null;
-  saving: boolean;
-  error: string | null;
-}>();
+const props = withDefaults(
+  defineProps<{
+    item: JournalPostDetailDto | null;
+    saving: boolean;
+    error: string | null;
+    projects: ProjectDto[];
+    experiences: WorkExperienceDto[];
+    defaultKind?: JournalPostKind;
+  }>(),
+  {
+    defaultKind: 'ARTICLE',
+  },
+);
 
 const open = defineModel<boolean>('open', { required: true });
 
@@ -19,9 +31,10 @@ const emit = defineEmits<{
   submit: [body: CreateJournalPostBody];
 }>();
 
-const CATEGORY_PRESETS = ['Engineering', 'Career', 'Learning', 'Life'];
+const CATEGORY_PRESETS = ['Engineering', 'Principles', 'Career', 'Learning', 'Life'];
 
 const state = reactive<CreateJournalPostBody>({
+  kind: 'ARTICLE',
   title: '',
   slug: '',
   excerpt: '',
@@ -30,6 +43,8 @@ const state = reactive<CreateJournalPostBody>({
   coverImageId: null,
   featured: false,
   status: 'DRAFT',
+  projectEvidences: [],
+  experienceEvidences: [],
 });
 
 const slugTouched = ref(false);
@@ -47,22 +62,56 @@ const statusItems = ContentStatusValues.map((value) => ({
   value,
 }));
 
+const kindItems = JournalPostKindValues.map((value) => ({
+  label:
+    value === 'PRINCIPLE'
+      ? 'Principle Proof (hidden from Articles feed)'
+      : 'Article / Essay (shown in Articles feed)',
+  value,
+}));
+
 watch(open, (isOpen) => {
   if (!isOpen) return;
   const item = props.item;
+  const initialKind: JournalPostKind = item?.kind ?? props.defaultKind ?? 'ARTICLE';
+  state.kind = initialKind;
   state.title = item?.title ?? '';
   state.slug = item?.slug ?? '';
   state.excerpt = item?.excerpt ?? '';
   state.content = item?.content ?? '';
-  state.category = item?.category ?? 'Engineering';
+  state.category = item?.category ?? (initialKind === 'PRINCIPLE' ? 'Principles' : 'Engineering');
   state.coverImageId = item?.coverImageId ?? null;
   state.featured = item?.featured ?? false;
   state.status = item?.status ?? 'DRAFT';
+  state.projectEvidences = item
+    ? item.projectEvidences.map((ev) => ({
+        id: ev.projectId,
+        note: ev.note ?? '',
+      }))
+    : [];
+  state.experienceEvidences = item
+    ? item.experienceEvidences.map((ev) => ({
+        id: ev.workExperienceId,
+        note: ev.note ?? '',
+      }))
+    : [];
   slugTouched.value = Boolean(item);
   currentCoverUrl.value = item?.coverImage?.publicUrl ?? null;
   uploadError.value = null;
   coverFieldRef.value?.resetPending();
 });
+
+watch(
+  () => state.kind,
+  (nextKind) => {
+    if (props.item) return;
+    if (nextKind === 'PRINCIPLE' && state.category === 'Engineering') {
+      state.category = 'Principles';
+    } else if (nextKind === 'ARTICLE' && state.category === 'Principles') {
+      state.category = 'Engineering';
+    }
+  },
+);
 
 watch(
   () => state.title,
@@ -89,6 +138,7 @@ async function handleSubmit() {
     state.coverImageId = finalCoverId;
 
     emit('submit', {
+      kind: state.kind,
       title: state.title.trim(),
       slug: state.slug.trim(),
       excerpt: state.excerpt.trim(),
@@ -97,6 +147,14 @@ async function handleSubmit() {
       coverImageId: finalCoverId,
       featured: state.featured,
       status: state.status,
+      projectEvidences: state.projectEvidences.map((ev) => ({
+        id: ev.id,
+        note: ev.note?.trim() ? ev.note.trim() : null,
+      })),
+      experienceEvidences: state.experienceEvidences.map((ev) => ({
+        id: ev.id,
+        note: ev.note?.trim() ? ev.note.trim() : null,
+      })),
     });
   } catch (err) {
     uploadError.value =
@@ -129,10 +187,16 @@ async function handleSubmit() {
             </div>
             <div>
               <h2 class="text-base font-semibold tracking-tight text-highlighted">
-                {{ item ? 'Edit Journal Article' : 'New Journal Article' }}
+                {{
+                  item
+                    ? 'Edit Journal Entry'
+                    : state.kind === 'PRINCIPLE'
+                      ? 'New Principle Proof'
+                      : 'New Journal Article'
+                }}
               </h2>
               <p class="text-xs text-muted">
-                Write streamlined English Markdown essays without custom page layout overhead.
+                Write streamlined English Markdown backed by verified projects and work experiences.
               </p>
             </div>
           </div>
@@ -161,6 +225,15 @@ async function handleSubmit() {
             icon="i-lucide-alert-circle"
             :description="error || uploadError || ''"
           />
+
+          <UFormField
+            name="kind"
+            label="Entry Type"
+            hint="Principle Proofs back your Operating Principles cards without appearing in the public Articles feed."
+            required
+          >
+            <USelect v-model="state.kind" :items="kindItems" class="w-full" />
+          </UFormField>
 
           <div class="grid gap-4 md:grid-cols-2">
             <UFormField name="title" label="Article Title" required>
@@ -245,6 +318,13 @@ async function handleSubmit() {
             aspect-class="aspect-video w-full max-w-md"
           />
 
+          <AdminJournalEvidencePicker
+            v-model:project-evidences="state.projectEvidences"
+            v-model:experience-evidences="state.experienceEvidences"
+            :projects="projects"
+            :experiences="experiences"
+          />
+
           <UFormField name="content" label="Article Body (Markdown)" required>
             <AdminProjectsMarkdownEditor
               v-model="state.content"
@@ -273,7 +353,7 @@ async function handleSubmit() {
             icon="i-lucide-save"
             :loading="saving || uploadingImage"
           >
-            {{ item ? 'Save Article' : 'Create Article' }}
+            {{ item ? 'Save Changes' : state.kind === 'PRINCIPLE' ? 'Create Principle Proof' : 'Create Article' }}
           </UButton>
         </div>
       </div>
