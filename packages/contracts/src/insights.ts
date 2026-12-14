@@ -9,7 +9,7 @@ import {
 } from './enums.js';
 
 export const INSIGHTS_SCHEMA_VERSION = '1.0.0' as const;
-export const INSIGHTS_SCORING_ENGINE_VERSION = '2.1.0' as const;
+export const INSIGHTS_SCORING_ENGINE_VERSION = '2.2.0' as const;
 
 export const INSIGHTS_BLENDING_WEIGHTS = {
   deterministic: 0.4,

@@ -1,3 +1,5 @@
+ba
+
 # Stage 5 — Quality, Security Hardening & Performance (`Done` — Closed 2026-12-12)
 
 **Goal:** Make TARA v1 production-safe, thoroughly tested, and performant before public deployment (Stage 6): close Stage 4 carry-overs (OpenAI benchmark & model lock, scoring-fairness calibration, Engine 2.0 P2 polish), harden API/AI security & `ownerId` tenant isolation, introduce Redis + BullMQ for durable background AI jobs, commit a Playwright E2E suite, and profile DB/rendering performance.
@@ -24,7 +26,6 @@
     - [X] Add `isProfileStale` flag (`profileSnapshotHash` vs current snapshot hash) and surface stale-profile warning via `getAnalysisStaleReasons`
   - [ ] **Owner Manual Content & Accuracy Review:**
     - [ ] Review AI output accuracy (Compatibility Report, Tailored CV, Insights) against real owner portfolio data
-
 - [X] **5.1 Security Hardening & Tenant Isolation Audit**
 
   - [X] **Route & Auth/CSRF Audit:**
@@ -37,7 +38,6 @@
   - [X] **SSRF, Upload, Prompt-Injection & Log Hygiene:**
     - [X] `url-fetcher.ts` / `pdf-extractor.ts` covered by Stage 4 SSRF matrix + PDF fixtures (incl. IPv6 bracket fix); `media.service.ts` delete verifies `ownerId` before any R2 call
     - [X] Pino redaction extended to two nesting levels, `authorization`/`cookie`/`x-api-key`/`x-goog-api-key` anywhere, and upstream `err.config|request.headers`; unit-tested. Nuxt `runtimeConfig.public` checked for secrets
-
 - [X] **5.2 Redis + BullMQ Durable Background Jobs & Caching Evaluation (`DEC-058`)**
 
   - [X] **Infrastructure & Env Setup (Confirmed with owner):**
@@ -49,7 +49,6 @@
     - [X] Wired `startInsightsWorker()`, `startProfileDigestWorker()`, and graceful `closeAllQueues()` shutdown hooks in `apps/api/src/index.ts` + unit tests in `shared/queues/queues.test.ts`
   - [X] **Caching Evaluation:**
     - [X] Evaluated `MemoryCache<T>` vs. Redis for Public Portfolio/Journal (`DEC-058`): retained `MemoryCache<T>` for V1 single-instance Modular Monolith (`DEC-040`) and reserved Redis for durable BullMQ queues
-
 - [X] **5.3 Automated Test Suite & Committed Playwright E2E**
 
   - [X] **Backend Unit & Integration Coverage (`apps/api`):**
@@ -61,7 +60,6 @@
     - [X] Added & verified E2E Flow 3 (`03-insights-echarts.spec.ts`): `/admin/insights` manual AI evaluation (`mock-e2e`), Apache ECharts `<canvas>` rendering, checkpoint history, and Dark/Light toggle (`5.4s`)
     - [X] Fixed production Nitro SSR bug caught by E2E Flow 3 (`nitro.externals.inline` in `apps/web/nuxt.config.ts` now includes `'tslib'`, `'echarts'`, `'vue-echarts'`, `'zrender'`)
     - [X] Verified `pnpm --filter api test:db` (`13/13`), live Redis BullMQ roundtrip (`deduplication` + `retry` + `UnrecoverableError`), and `pnpm test:e2e` (`3/3` in `29.1s`)
-
 - [X] **5.4 Database Query/Index Tuning & Performance Profiling**
 
   - [X] **PostgreSQL Query & Index Audit:**
@@ -70,7 +68,6 @@
   - [X] **SSR, API & Rendering Profiling:**
     - [X] Profiled production SSR (`/` p50 7.50ms / p95 12.91ms, `/journal` p50 5.73ms / p95 8.85ms, `/admin/insights` p50 21.93ms / p95 29.08ms, `/admin/career-ai` p50 20.12ms / p95 30.56ms, `/admin/career-ai/jds/:id` p50 21.18ms / p95 28.14ms) and API routes (`p50` 1.28–4.99ms, `p95` ≤ 11.35ms) against `tara_e2e`
     - [X] Profiled real Google Chrome (`ANGLE Metal Renderer: Apple M1 Pro`) with CDP Tracing in Light & Dark modes across Hero, Skills, Projects, Contact, and `/journal`: Dark mode runs at **120 fps (`p50 = 8.30ms`, `p95 ≤ 9.10ms`)** on Hero, Projects, Contact, and `/journal` (107.8 fps on Skills), confirming Stage 3's ~80–95ms/frame reading was a headless software-renderer artifact
-
 - [X] **5.5 Stage 5 Verification Gate & Learning Notes**
 
   - [X] Ran full-workspace `pnpm typecheck`, `pnpm build`, `pnpm test` (`79/79`), `pnpm --filter api test:db` (`13/13`), committed Playwright E2E (`pnpm test:e2e`: `3/3` in `27.6s`), and `eval:career-ai --provider gemini --runs 3` (`6/7` measurable gates passed incl. `P95 14.3s` & `0` raw unknown IDs; Gate 3a `±5` stability failed on 5/12 JDs under `gemini-3.5-flash-lite` fallback; OpenAI benchmark deferred pending `OPENAI_API_KEY`)

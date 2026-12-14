@@ -424,6 +424,15 @@ Only decisions explicitly confirmed by the project owner are recorded here.
     - Enforces a strict client-side Fact Firewall: external AI / pasted YAML may only modify `headline`, `summary`, `skills` grouping/selection (strictly restricted to skills already present in the CV or owner's portfolio), `included` flags, `tailoredBullets`, `highlights`, and `languages`, keyed by deterministic anchors (`exp-1`, `proj-1`, `edu-1`, `cert-1`). Locked facts (`header.fullName/email/location/links`, `sourceId`, `company`, `role`, `period`, `title`, `techStack`, `url`, `institution`, `degree`, `cert.name/issuer/date`) cannot be modified or forged.
 - **Rejected:** Adding server-side prompt-bundle persistence or new Prisma tables (unnecessary since JD, Compatibility Report, CV, and Insights data are already hydrated on the active Admin route and `GET /profile-context` provides the clean Profile Markdown cleanly on demand); allowing external AI YAML to edit factual fields such as employer names, dates, or unverified skills.
 
-
-
-
+## DEC-064: Strict Compatibility Scoring Engine 3.0 — Evidence Strength, Score Ceilings & Raw-Text Evaluation
+- **Date:** 2026-12-14
+- **Context:** An audit of four stored analyses (scores 90–94, all `STRONG_YES`) showed inflated, overconfident reports: evidence was checked for existence but not relevance (a "Figma" quote could prove OOP), missing mandatory skills still scored 76, "less than 2 years of experience" alone earned 25% of the score, unproven alternatives (Java, Kotlin, Swift) were listed as matched skills, all tracks of a multi-track JD were scored, AI-digest wording could pose as evidence, and confidence measured only missing evidence. The owner asked for the gaps to be fixed and the scoring to be tightened.
+- **Decision:**
+  - `SCORING_ENGINE_VERSION = '3.0.0'` adds deterministic evidence-strength rules that can only lower a model status, best-track selection, category mass, score ceilings by confidence and missing mandatory requirements, and rebuilt prose after corrections (`docs/ai-design.md` §3.2.5). "Less than N years" gates are the single exception: they are computed from recorded dates and never scored.
+  - JD structuring (`CAREER_AI_PROMPT_VERSION = 'v1.3.0'`) splits compound requirements and emits `anyOfKeywords`, `track`, and `isEntryCondition`. The fields are optional in `StructuredRequirementSchema` (stored rows stay valid) and required in `LlmStructuredJdSchema`. No database migration.
+  - `COMPATIBILITY_ANALYSIS_PROMPT_VERSION = 'v1.4.0'` and `TAILORED_CV_PROMPT_VERSION = 'v1.2.0'` add skeptical scoring rules, neutral wording, and non-repeating bullets. CV bullets naming technologies absent from their source entity are dropped.
+  - **Supersedes part of `DEC-053`:** evaluation uses raw portfolio text instead of `ProfileAiDigest`. The digest remains for the external handoff (`DEC-063`).
+  - The shared vocabulary `apps/api/src/shared/tech/tech-terms.ts` replaces exact-name skill matching in Insights (`INSIGHTS_SCORING_ENGINE_VERSION = '2.2.0'`).
+  - The eval harness gains human-labelled requirement statuses (gate 3d), enforced score bands (gate 3c), and a multi-track JD.
+- **Consequences:** Scores are lower and not comparable with earlier engines. Cached analyses are not reused, so each JD must be re-analyzed. Input tokens per analysis rise because case studies are no longer cut at 700 characters.
+- **Rejected:** Requiring strictly verbatim quotes (drops legitimate quotes that combine role, company, and dates); a second LLM pass as judge (more cost and latency, same failure mode); lowering all scores by a constant (hides the cause).

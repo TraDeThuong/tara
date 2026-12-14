@@ -28,7 +28,18 @@ import {
   type LlmProvider,
   type LlmUsageTelemetry,
 } from '../llm/index.js';
+import { extractKnownTech } from '../../../shared/tech/tech-terms.js';
+import {
+  applyEvidenceRules,
+  buildProfileEvidenceIndex,
+  evaluateMaximumYearsGate,
+  isEntryConditionRequirement,
+  requirementKeywordSupport,
+  resolveAnyOfKeywords,
+  type ProfileEvidenceIndex,
+} from './evidence-rules.js';
 import { computeStructuredJdHash } from './jd-structurer.js';
+import { formatPeriod } from './profile-prompt-formatter.js';
 import {
   isValidSnapshotSourceId,
   type ProfileSnapshot,
@@ -38,9 +49,33 @@ import {
  * Bump whenever deterministic scoring/grounding semantics change so cached
  * analyses computed by an older engine are never reused (`DEC-055`).
  */
-export const SCORING_ENGINE_VERSION = '2.1.0' as const;
+export const SCORING_ENGINE_VERSION = '3.0.0' as const;
 const MIN_SCORED_REQUIREMENTS_FOR_FULL_CONFIDENCE = 3;
 const TINY_JD_SCORE_CAP = 55;
+
+/**
+ * A category only earns its full base weight once it carries this much requirement
+ * weight, so a single easy item can no longer decide 25% of the score on its own.
+ */
+const CATEGORY_FULL_WEIGHT_MASS = 2;
+
+/** Highest score each confidence level may show; 90+ is reserved for HIGH confidence. */
+const CONFIDENCE_SCORE_CAP: Readonly<Record<AnalysisConfidence, number>> = {
+  HIGH: 100,
+  MEDIUM: 89,
+  LOW: 79,
+};
+
+/** Mandatory requirements in these categories are hard criteria: missing one limits the score. */
+const HARD_CATEGORIES: ReadonlySet<JdRequirementCategory> = new Set([
+  'TECHNICAL_SKILL',
+  'WORK_EXPERIENCE',
+  'SENIORITY',
+  'PROJECT_EXPERIENCE',
+  'EDUCATION',
+  'CERTIFICATION',
+  'LANGUAGE',
+]);
 
 export const BASE_CATEGORY_WEIGHTS: Readonly<Record<ScoringCategory, number>> = {
   TECHNICAL_SKILLS: 0.35,
@@ -92,15 +127,17 @@ const MATCH_CREDIT: Readonly<Record<RequirementMatchStatus, number>> = {
   NOT_APPLICABLE: 0,
 };
 
+/** Status sources that do not mean the server disagreed with the model. */
+const UNADJUSTED_SOURCES: ReadonlySet<RequirementStatusSource> = new Set([
+  'MODEL',
+  'RULE_NOT_APPLICABLE',
+  'RULE_COMPUTED',
+]);
+
 /** Administrative categories are never evaluative fit criteria. */
 const RULE_NOT_APPLICABLE_CATEGORIES: ReadonlySet<JdRequirementCategory> = new Set([
   'APPLICATION_PROCESS',
   'JOB_OVERVIEW',
-]);
-
-/** Evaluated and surfaced as blockers/checks, but excluded from the weighted score. */
-const UNSCORED_CATEGORIES: ReadonlySet<JdRequirementCategory> = new Set([
-  'ELIGIBILITY_LOCATION',
 ]);
 
 /** Categories where the model may legitimately answer NOT_APPLICABLE. */
@@ -119,7 +156,7 @@ const VERDICT_RANK: Readonly<Record<ApplicationVerdict, number>> = {
   STRONG_YES: 3,
 };
 
-const SNIPPET_MIN_TOKEN_OVERLAP = 0.5;
+const SNIPPET_MIN_TOKEN_OVERLAP = 0.75;
 
 const SNIPPET_STOPWORDS = new Set([
   'the', 'and', 'for', 'with', 'from', 'into', 'that', 'this', 'are', 'was', 'were',
@@ -141,6 +178,8 @@ export interface DeterministicReportResult {
 }
 
 interface CategoryAccumulator {
+  /** Status-independent requirement weight, used only to size the category. */
+  mass: number;
   numerator: number;
   denominator: number;
   matched: number;
@@ -223,7 +262,19 @@ export function buildSnapshotSourceTextIndex(snapshot: ProfileSnapshot): Map<str
 
   if (snapshot.profile) {
     const p = snapshot.profile;
-    index.set(p.id, join([p.fullName, p.nickname, p.headline, p.bioShort, p.bioLong, p.location]));
+    index.set(
+      p.id,
+      join([
+        p.fullName,
+        p.nickname,
+        p.headline,
+        p.bioShort,
+        p.bioLong,
+        p.location,
+        p.openToWork ? 'Open to work' : null,
+        ...Object.values(p.socialLinks).filter((v): v is string => typeof v === 'string'),
+      ]),
+    );
   }
   for (const s of snapshot.skills) {
     index.set(s.id, join([s.name, s.category, s.proficiency]));
@@ -231,7 +282,16 @@ export function buildSnapshotSourceTextIndex(snapshot: ProfileSnapshot): Map<str
   for (const e of snapshot.experiences) {
     index.set(
       e.id,
-      join([e.role, e.company, e.location, e.workMode, e.summary, e.achievements, e.techStack]),
+      join([
+        e.role,
+        e.company,
+        e.location,
+        e.workMode,
+        formatPeriod(e.startDate, e.endDate, e.isCurrent),
+        e.summary,
+        e.achievements,
+        e.techStack,
+      ]),
     );
   }
   for (const pr of snapshot.projects) {
@@ -246,35 +306,60 @@ export function buildSnapshotSourceTextIndex(snapshot: ProfileSnapshot): Map<str
         pr.description,
         pr.contributions,
         pr.techStack,
+        pr.teamSize ? `team: ${pr.teamSize}` : null,
+        formatPeriod(pr.startDate, pr.endDate, pr.isCurrent),
+        pr.liveUrl,
+        pr.repoUrl,
       ]),
     );
   }
   for (const ed of snapshot.education) {
-    index.set(ed.id, join([ed.institution, ed.degree, ed.fieldOfStudy, ed.highlights]));
+    index.set(ed.id, join([
+      ed.institution,
+      ed.degree,
+      ed.fieldOfStudy,
+      formatPeriod(ed.startDate, ed.endDate, ed.isCurrent),
+      ed.highlights,
+    ]));
   }
   for (const c of snapshot.certifications) {
-    index.set(c.id, join([c.name, c.issuer, c.credentialId]));
+    index.set(c.id, join([c.name, c.issuer, c.issueDate, c.expiryDate, c.credentialId]));
   }
   return index;
 }
 
+/** Remove prompt-format scaffolding ("(CORE|<uuid>)", "Tech:", "...") the model copies along. */
+function stripPromptScaffolding(snippet: string): string {
+  return snippet
+    .replace(/\(?(?:CORE|PROFICIENT|EXPLORING)\|[0-9a-f-]{36}\)?/gi, ' ')
+    .replace(/\[?(?:id:)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\]?/gi, ' ')
+    .replace(/\b(?:Tech|Summary|Details|Description|Contributions|Achievements|Highlights|Links):/g, ' ')
+    .replace(/…|\.{3}/g, ' ');
+}
+
 /**
- * A snippet is grounded when it is a verbatim substring of the source entity text,
- * or when at least half of its significant tokens appear in that text.
+ * A snippet is grounded when it is a verbatim substring of the source entity text, or when
+ * at least 75% of its significant tokens appear there and it adds neither a number nor a
+ * named technology the source does not contain.
  */
 export function isSnippetGrounded(snippet: string, sourceText: string | undefined): boolean {
   if (!sourceText) return false;
-  const normalizedSnippet = normalizeForMatch(snippet);
+  const cleaned = stripPromptScaffolding(snippet);
+  const normalizedSnippet = normalizeForMatch(cleaned);
   const normalizedSource = normalizeForMatch(sourceText);
   if (normalizedSnippet.length > 0 && normalizedSource.includes(normalizedSnippet)) {
     return true;
   }
 
-  const snippetTokens = Array.from(new Set(tokenizeForGrounding(snippet)));
+  const snippetTokens = Array.from(new Set(tokenizeForGrounding(cleaned)));
   if (snippetTokens.length === 0) return false;
   const sourceTokens = new Set(tokenizeForGrounding(sourceText));
-  const hits = snippetTokens.filter((token) => sourceTokens.has(token)).length;
-  return hits / snippetTokens.length >= SNIPPET_MIN_TOKEN_OVERLAP;
+  const missing = snippetTokens.filter((token) => !sourceTokens.has(token));
+  if (missing.some((token) => /^\d/.test(token))) return false;
+  if (1 - missing.length / snippetTokens.length < SNIPPET_MIN_TOKEN_OVERLAP) return false;
+
+  const sourceTech = extractKnownTech(sourceText);
+  return [...extractKnownTech(cleaned)].every((tech) => sourceTech.has(tech));
 }
 
 // ---------------------------------------------------------------------------
@@ -365,11 +450,11 @@ function verifyEvidenceItems(
 // ---------------------------------------------------------------------------
 
 function computeScoringWeight(
-  category: JdRequirementCategory,
   importance: JdRequirementImportance,
   matchStatus: RequirementMatchStatus,
+  isEntryCondition: boolean,
 ): { scoringWeight: number; excludedFromScore: boolean } {
-  if (matchStatus === 'NOT_APPLICABLE' || UNSCORED_CATEGORIES.has(category)) {
+  if (matchStatus === 'NOT_APPLICABLE' || isEntryCondition) {
     return { scoringWeight: 0, excludedFromScore: true };
   }
   const base = IMPORTANCE_MULTIPLIER[importance];
@@ -382,8 +467,10 @@ function normalizeEvaluations(
   requirements: StructuredRequirement[],
   llmEvaluations: LlmRequirementEvaluation[],
   evidence: EvidenceVerification,
+  profileIndex: ProfileEvidenceIndex,
 ): {
   results: RequirementResult[];
+  cappedCount: number;
   synthesizedCount: number;
   downgradedCount: number;
   overrideCount: number;
@@ -397,6 +484,7 @@ function normalizeEvaluations(
 
   const results: RequirementResult[] = [];
   let synthesizedCount = 0;
+  let cappedCount = 0;
   let downgradedCount = 0;
   let overrideCount = 0;
   let crossReferenceCount = 0;
@@ -423,7 +511,15 @@ function normalizeEvaluations(
     let missingAspect = cleanOptionalText(rawEval?.missingAspect);
     let gapNote = cleanOptionalText(rawEval?.gapNote);
 
-    if (RULE_NOT_APPLICABLE_CATEGORIES.has(req.category)) {
+    const yearsGate = evaluateMaximumYearsGate(req, profileIndex);
+
+    if (yearsGate) {
+      matchStatus = yearsGate.status;
+      statusSource = 'RULE_COMPUTED';
+      partialReason = null;
+      missingAspect = null;
+      gapNote = yearsGate.note;
+    } else if (RULE_NOT_APPLICABLE_CATEGORIES.has(req.category)) {
       matchStatus = 'NOT_APPLICABLE';
       statusSource = rawEval?.matchStatus === 'NOT_APPLICABLE' ? 'MODEL' : 'RULE_NOT_APPLICABLE';
       partialReason = null;
@@ -463,6 +559,29 @@ function normalizeEvaluations(
           'Downgraded to NOT_EVIDENCED because no verified snapshot evidence was bound to this requirement.',
         );
       }
+
+      if (matchStatus === 'MATCHED' || matchStatus === 'PARTIALLY_MATCHED') {
+        const boundIds = new Set(evidenceIds);
+        const outcome = applyEvidenceRules(
+          req,
+          matchStatus,
+          evidence.verifiedEvidenceMap.filter((item) => boundIds.has(item.evidenceId)),
+          profileIndex,
+        );
+        if (outcome.reason) {
+          cappedCount += 1;
+          matchStatus = outcome.status;
+          statusSource = 'RULE_CAPPED';
+          if (matchStatus === 'PARTIALLY_MATCHED') {
+            missingAspect = outcome.reason;
+            partialReason ??= 'Some supporting evidence exists, but not enough for a full match.';
+          } else {
+            partialReason = null;
+            missingAspect = null;
+            gapNote = outcome.reason;
+          }
+        }
+      }
     }
 
     if (matchStatus !== 'PARTIALLY_MATCHED') {
@@ -470,10 +589,11 @@ function normalizeEvaluations(
       missingAspect = matchStatus === 'MATCHED' ? null : missingAspect;
     }
 
+    const isEntryCondition = isEntryConditionRequirement(req);
     const { scoringWeight, excludedFromScore } = computeScoringWeight(
-      req.category,
       importance,
       matchStatus,
+      isEntryCondition,
     );
 
     results.push({
@@ -492,10 +612,66 @@ function normalizeEvaluations(
       partialReason,
       missingAspect,
       gapNote,
+      anyOfKeywords: resolveAnyOfKeywords(req),
+      track: req.track ?? null,
+      isEntryCondition,
     });
   }
 
-  return { results, synthesizedCount, downgradedCount, overrideCount, crossReferenceCount };
+  return {
+    results,
+    cappedCount,
+    synthesizedCount,
+    downgradedCount,
+    overrideCount,
+    crossReferenceCount,
+  };
+}
+
+/**
+ * When the JD offers alternative tracks ("For Mobile", "For Frontend"), a candidate applies
+ * to one of them. Score the best-supported track and exclude the others.
+ */
+function selectBestTrack(results: RequirementResult[]): {
+  results: RequirementResult[];
+  selectedTrack: string | null;
+  evaluatedTracks: string[];
+} {
+  const totals = new Map<string, { label: string; credit: number; weight: number }>();
+  for (const item of results) {
+    if (!item.track) continue;
+    const key = normalizeForMatch(item.track);
+    const entry = totals.get(key) ?? { label: item.track, credit: 0, weight: 0 };
+    const weight = IMPORTANCE_MULTIPLIER[item.importance];
+    entry.credit += MATCH_CREDIT[item.matchStatus] * weight;
+    entry.weight += weight;
+    totals.set(key, entry);
+  }
+  const evaluatedTracks = [...totals.values()].map((entry) => entry.label);
+  if (totals.size < 2) return { results, selectedTrack: null, evaluatedTracks };
+
+  const [bestKey, best] = [...totals.entries()].reduce((a, b) =>
+    b[1].credit / b[1].weight > a[1].credit / a[1].weight ? b : a,
+  );
+  return {
+    selectedTrack: best.label,
+    evaluatedTracks,
+    results: results.map((item) =>
+      !item.track || normalizeForMatch(item.track) === bestKey
+        ? item
+        : {
+            ...item,
+            matchStatus: 'NOT_APPLICABLE',
+            statusSource: 'OTHER_TRACK',
+            scoringWeight: 0,
+            excludedFromScore: true,
+            evidenceIds: [],
+            partialReason: null,
+            missingAspect: null,
+            gapNote: `Belongs to the "${item.track}" track; this report scores the best-fitting track, "${best.label}".`,
+          },
+    ),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -507,15 +683,13 @@ function computeCategoryScoresAndOverall(
   assessment: LlmCompatibilityAssessment,
 ): {
   categoryScores: CategoryScoreItem[];
-  overallScore: number;
+  rawScore: number;
   activeWeightSum: number;
-  scoredCount: number;
-  uncappedScore: number | null;
-  scoreCapReason: string | null;
 } {
   const accumulators = new Map<ScoringCategory, CategoryAccumulator>();
   for (const category of ScoringCategoryValues) {
     accumulators.set(category, {
+      mass: 0,
       numerator: 0,
       denominator: 0,
       matched: 0,
@@ -530,15 +704,27 @@ function computeCategoryScoresAndOverall(
     const acc = accumulators.get(item.scoringCategory)!;
     acc.numerator += MATCH_CREDIT[item.matchStatus] * item.scoringWeight;
     acc.denominator += item.scoringWeight;
+    acc.mass += IMPORTANCE_MULTIPLIER[item.importance];
     if (item.matchStatus === 'MATCHED') acc.matched += 1;
     else if (item.matchStatus === 'PARTIALLY_MATCHED') acc.partial += 1;
     else if (item.matchStatus === 'NOT_MET') acc.notMet += 1;
     else if (item.matchStatus === 'NOT_EVIDENCED') acc.notEvidenced += 1;
   }
 
+  const categoryWeight = (category: ScoringCategory): number =>
+    BASE_CATEGORY_WEIGHTS[category] *
+    Math.min(1, accumulators.get(category)!.mass / CATEGORY_FULL_WEIGHT_MASS);
+
+  // A model rationale written before the server changed a status may contradict the score.
+  const adjustedCategories = new Set(
+    results
+      .filter((item) => !UNADJUSTED_SOURCES.has(item.statusSource))
+      .map((item) => item.scoringCategory),
+  );
+
   const rationaleByCategory = new Map<ScoringCategory, string>();
   for (const entry of assessment.categoryRationales) {
-    if (!rationaleByCategory.has(entry.category)) {
+    if (!rationaleByCategory.has(entry.category) && !adjustedCategories.has(entry.category)) {
       const cleaned = cleanOptionalText(entry.rationale);
       if (cleaned) rationaleByCategory.set(entry.category, cleaned);
     }
@@ -547,7 +733,7 @@ function computeCategoryScoresAndOverall(
   let activeWeightSum = 0;
   for (const category of ScoringCategoryValues) {
     if (accumulators.get(category)!.denominator > 0) {
-      activeWeightSum += BASE_CATEGORY_WEIGHTS[category];
+      activeWeightSum += categoryWeight(category);
     }
   }
 
@@ -566,7 +752,7 @@ function computeCategoryScoresAndOverall(
     }
 
     const ratio = acc.numerator / acc.denominator;
-    const baseWeight = BASE_CATEGORY_WEIGHTS[category];
+    const baseWeight = categoryWeight(category);
     weightedRatioSum += ratio * baseWeight;
 
     const tally = `Deterministic tally: ${acc.matched} matched · ${acc.partial} partial · ${acc.notMet} not met · ${acc.notEvidenced} not evidenced.`;
@@ -581,30 +767,78 @@ function computeCategoryScoresAndOverall(
     };
   });
 
-  const rawOverallScore =
-    activeWeightSum > 0 ? clampScore((weightedRatioSum / activeWeightSum) * 100) : 0;
-  const scoredCount = results.filter((r) => !r.excludedFromScore).length;
-  let overallScore = rawOverallScore;
-  let uncappedScore: number | null = null;
-  let scoreCapReason: string | null = null;
-
-  if (
-    scoredCount > 0 &&
-    scoredCount < MIN_SCORED_REQUIREMENTS_FOR_FULL_CONFIDENCE &&
-    rawOverallScore > TINY_JD_SCORE_CAP
-  ) {
-    overallScore = TINY_JD_SCORE_CAP;
-    uncappedScore = rawOverallScore;
-    scoreCapReason = `Score capped at ${TINY_JD_SCORE_CAP}/100 (from ${rawOverallScore}/100) because the JD only produced ${scoredCount} scored requirement(s) (< ${MIN_SCORED_REQUIREMENTS_FOR_FULL_CONFIDENCE}).`;
-  }
-
   return {
     categoryScores,
-    overallScore,
+    rawScore:
+      activeWeightSum > 0 ? clampScore((weightedRatioSum / activeWeightSum) * 100) : 0,
     activeWeightSum,
-    scoredCount,
-    uncappedScore,
-    scoreCapReason,
+  };
+}
+
+export interface MandatoryTally {
+  total: number;
+  missing: RequirementResult[];
+  notMet: number;
+  unverifiedEntryConditions: RequirementResult[];
+}
+
+function tallyMandatory(results: RequirementResult[]): MandatoryTally {
+  const mandatory = results.filter(
+    (r) => r.importance === 'MANDATORY' && r.matchStatus !== 'NOT_APPLICABLE',
+  );
+  const hard = mandatory.filter((r) => !r.excludedFromScore && HARD_CATEGORIES.has(r.category));
+  return {
+    total: hard.length,
+    missing: hard.filter((r) => r.matchStatus === 'NOT_EVIDENCED' || r.matchStatus === 'NOT_MET'),
+    notMet: mandatory.filter((r) => r.matchStatus === 'NOT_MET').length,
+    unverifiedEntryConditions: mandatory.filter(
+      (r) => r.isEntryCondition && r.matchStatus === 'NOT_EVIDENCED',
+    ),
+  };
+}
+
+/** Apply the strictest applicable ceiling so the number never contradicts the verdict. */
+function applyScoreCaps(input: {
+  rawScore: number;
+  scoredCount: number;
+  mandatory: MandatoryTally;
+  confidenceLevel: AnalysisConfidence;
+}): { overallScore: number; uncappedScore: number | null; scoreCapReason: string | null } {
+  const caps: Array<{ max: number; reason: string }> = [];
+  const { mandatory } = input;
+
+  if (input.scoredCount > 0 && input.scoredCount < MIN_SCORED_REQUIREMENTS_FOR_FULL_CONFIDENCE) {
+    caps.push({
+      max: TINY_JD_SCORE_CAP,
+      reason: `the JD only produced ${input.scoredCount} scored requirement(s) (< ${MIN_SCORED_REQUIREMENTS_FOR_FULL_CONFIDENCE})`,
+    });
+  }
+  const missingCap = verdictForMissingMandatory(mandatory);
+  if (missingCap !== 'STRONG_YES') {
+    caps.push({
+      max: VERDICT_MAX_SCORE[missingCap],
+      reason: `${mandatory.missing.length} of ${mandatory.total} mandatory requirement(s) have no proof or are not met`,
+    });
+  }
+  if (mandatory.notMet > 0) {
+    caps.push({
+      max: VERDICT_MAX_SCORE.STRETCH,
+      reason: `${mandatory.notMet} mandatory requirement(s) are not met`,
+    });
+  }
+  caps.push({
+    max: CONFIDENCE_SCORE_CAP[input.confidenceLevel],
+    reason: `confidence is ${input.confidenceLevel}`,
+  });
+
+  const strictest = caps.reduce((a, b) => (b.max < a.max ? b : a));
+  if (input.rawScore <= strictest.max) {
+    return { overallScore: input.rawScore, uncappedScore: null, scoreCapReason: null };
+  }
+  return {
+    overallScore: strictest.max,
+    uncappedScore: input.rawScore,
+    scoreCapReason: `Score capped at ${strictest.max}/100 (from ${input.rawScore}/100) because ${strictest.reason}.`,
   };
 }
 
@@ -623,22 +857,60 @@ function minVerdict(a: ApplicationVerdict, b: ApplicationVerdict): ApplicationVe
   return VERDICT_RANK[a] <= VERDICT_RANK[b] ? a : b;
 }
 
+/** Top of each verdict's score band. */
+const VERDICT_MAX_SCORE: Readonly<Record<ApplicationVerdict, number>> = {
+  STRONG_YES: 100,
+  YES_WITH_TAILORING: 79,
+  STRETCH: 64,
+  NOT_RECOMMENDED_YET: 44,
+};
+
+/** Missing any hard mandatory requirement rules out STRONG_YES; missing many rules out more. */
+function verdictForMissingMandatory(
+  mandatory: Pick<MandatoryTally, 'total' | 'missing'>,
+): ApplicationVerdict {
+  const missing = mandatory.missing.length;
+  if (missing === 0) return 'STRONG_YES';
+  const ratio = missing / mandatory.total;
+  if (ratio > 0.5) return 'NOT_RECOMMENDED_YET';
+  if (missing >= 2 && ratio >= 1 / 3) return 'STRETCH';
+  return 'YES_WITH_TAILORING';
+}
+
 /**
- * The model verdict may only be lowered (never raised) by deterministic caps:
- * score band, mandatory NOT_MET gaps / eligibility blockers, and LOW confidence.
+ * The model verdict may only be lowered (never raised) by deterministic caps: score band,
+ * missing or unmet mandatory requirements, unconfirmed entry conditions, and LOW confidence.
  */
 export function reconcileVerdict(input: {
   modelVerdict: ApplicationVerdict;
   overallScore: number;
   mandatoryNotMetCount: number;
   confidenceLevel: AnalysisConfidence;
+  missingMandatory?: Pick<MandatoryTally, 'total' | 'missing'>;
+  unverifiedEntryConditionCount?: number;
 }): { verdict: ApplicationVerdict; reason: string | null } {
   let cap = verdictCapForScore(input.overallScore);
-  const reasons: string[] = [`score ${input.overallScore}/100 caps at ${cap}`];
+  const reasons: string[] =
+    VERDICT_RANK[cap] < VERDICT_RANK[input.modelVerdict]
+      ? [`score ${input.overallScore}/100 caps at ${cap}`]
+      : [];
 
   if (input.mandatoryNotMetCount > 0) {
     cap = minVerdict(cap, 'STRETCH');
     reasons.push(`${input.mandatoryNotMetCount} mandatory requirement(s) NOT_MET caps at STRETCH`);
+  }
+  if (input.missingMandatory && input.missingMandatory.missing.length > 0) {
+    const missingCap = verdictForMissingMandatory(input.missingMandatory);
+    cap = minVerdict(cap, missingCap);
+    reasons.push(
+      `${input.missingMandatory.missing.length}/${input.missingMandatory.total} mandatory requirement(s) without proof caps at ${missingCap}`,
+    );
+  }
+  if ((input.unverifiedEntryConditionCount ?? 0) > 0) {
+    cap = minVerdict(cap, 'YES_WITH_TAILORING');
+    reasons.push(
+      `${input.unverifiedEntryConditionCount} unconfirmed mandatory entry condition(s) caps at YES_WITH_TAILORING`,
+    );
   }
   if (input.confidenceLevel === 'LOW') {
     cap = minVerdict(cap, 'YES_WITH_TAILORING');
@@ -672,34 +944,47 @@ export function deriveTechnicalSkillsGap(
   results: RequirementResult[],
   modelGap: TechnicalSkillsGapAnalysis,
   snapshot: ProfileSnapshot,
+  profileIndex: ProfileEvidenceIndex,
 ): TechnicalSkillsGapAnalysis {
   const buckets = { matched: [] as string[], partial: [] as string[], missing: [] as string[] };
   const seen = new Set<string>();
-
-  const labelsFor = (item: RequirementResult): string[] =>
-    item.keywords.length > 0 ? item.keywords : [truncate(item.statement, 80)];
-
-  const push = (bucket: keyof typeof buckets, items: RequirementResult[]) => {
-    for (const item of items) {
-      for (const label of labelsFor(item)) {
-        const key = normalizeForMatch(label);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        buckets[bucket].push(label);
-      }
-    }
+  const push = (bucket: keyof typeof buckets, label: string) => {
+    const key = normalizeForMatch(label);
+    if (seen.has(key)) return;
+    seen.add(key);
+    buckets[bucket].push(label);
   };
 
-  const technical = results.filter(
-    (item) => item.category === 'TECHNICAL_SKILL' && !item.excludedFromScore,
-  );
+  // Each skill is judged on its own proof: meeting "Java, Kotlin or TypeScript" through
+  // TypeScript must never list Java as a matched skill, nor as a missing one.
+  const classified = results
+    .filter((item) => item.category === 'TECHNICAL_SKILL' && !item.excludedFromScore)
+    .flatMap((item): Array<{ label: string; bucket: keyof typeof buckets }> => {
+      const fallbackBucket =
+        item.matchStatus === 'MATCHED'
+          ? 'matched'
+          : item.matchStatus === 'PARTIALLY_MATCHED'
+            ? 'partial'
+            : 'missing';
+      if (item.keywords.length === 0) {
+        return [{ label: truncate(item.statement, 80), bucket: fallbackBucket }];
+      }
+      const { byKeyword } = requirementKeywordSupport(item, profileIndex);
+      const anyOf = new Set(item.anyOfKeywords ?? []);
+      const anyOfCovered = [...anyOf].some((keyword) => (byKeyword.get(keyword) ?? 0) > 0);
+      return item.keywords.flatMap((label): Array<{ label: string; bucket: keyof typeof buckets }> => {
+        const support = byKeyword.get(label) ?? 0;
+        if (support === 0) {
+          return anyOf.has(label) && anyOfCovered ? [] : [{ label, bucket: 'missing' }];
+        }
+        if (fallbackBucket === 'missing') return [{ label, bucket: 'missing' }];
+        return [{ label, bucket: support === 1 ? 'matched' : 'partial' }];
+      });
+    });
   // Order matters: a label already matched is not repeated as partial/missing.
-  push('matched', technical.filter((i) => i.matchStatus === 'MATCHED'));
-  push('partial', technical.filter((i) => i.matchStatus === 'PARTIALLY_MATCHED'));
-  push(
-    'missing',
-    technical.filter((i) => i.matchStatus === 'NOT_MET' || i.matchStatus === 'NOT_EVIDENCED'),
-  );
+  for (const bucket of ['matched', 'partial', 'missing'] as const) {
+    classified.filter((entry) => entry.bucket === bucket).forEach((entry) => push(bucket, entry.label));
+  }
 
   const vocab = collectSnapshotSkillVocabulary(snapshot);
   const overqualified = Array.from(
@@ -718,15 +1003,71 @@ export function deriveTechnicalSkillsGap(
 
 const EVIDENCE_REF_PATTERN = /EV-\d+(?:\.\d+)?/g;
 
-function filterGroundedStrengths(strengths: string[], validEvidenceIds: Set<string>): string[] {
+/** Keep only strengths citing verified evidence of a requirement that is still (partly) met. */
+function filterGroundedStrengths(
+  strengths: string[],
+  evidence: EvidenceVerification,
+  resultByReqId: Map<string, RequirementResult>,
+): string[] {
+  const isLive = (evidenceId: string): boolean => {
+    const reqId = evidence.evidenceReqById.get(evidenceId);
+    const status = reqId ? resultByReqId.get(reqId)?.matchStatus : undefined;
+    return status === 'MATCHED' || status === 'PARTIALLY_MATCHED';
+  };
   return strengths
     .map((s) => s.trim())
-    .filter((s) => {
-      if (!s) return false;
-      const refs = s.match(EVIDENCE_REF_PATTERN);
-      if (!refs || refs.length === 0) return true;
-      return refs.some((ref) => validEvidenceIds.has(ref));
-    });
+    .filter((s) => (s.match(EVIDENCE_REF_PATTERN) ?? []).some(isLive));
+}
+
+/** Guarantee every unproven mandatory requirement is visible as a weakness. */
+function reconcileWeaknesses(weaknesses: string[], results: RequirementResult[]): string[] {
+  const cleaned = weaknesses.map((w) => w.trim()).filter(Boolean);
+  const mentioned = cleaned.join(' ');
+  const added = results
+    .filter(
+      (r) =>
+        r.importance === 'MANDATORY' &&
+        (r.matchStatus === 'NOT_EVIDENCED' || r.matchStatus === 'NOT_MET') &&
+        !mentioned.includes(r.reqId),
+    )
+    .map(
+      (r) =>
+        `[${r.reqId}] ${r.matchStatus === 'NOT_MET' ? 'Not met' : 'No proof in the portfolio'}: ${truncate(r.statement, 160)}`,
+    );
+  return [...added, ...cleaned];
+}
+
+const VERDICT_TEXT: Readonly<Record<ApplicationVerdict, string>> = {
+  STRONG_YES: 'Strong match — apply.',
+  YES_WITH_TAILORING: 'Reasonable match — apply with a tailored CV and address the gaps.',
+  STRETCH: 'Stretch application — important requirements are not proven yet.',
+  NOT_RECOMMENDED_YET: 'Not recommended yet — too many requirements are unproven or unmet.',
+};
+
+/** Replaces model prose that was written before the server changed statuses or the verdict. */
+function buildDeterministicSummary(
+  results: RequirementResult[],
+  overallScore: number,
+  verdict: ApplicationVerdict,
+): { summary: string; verdict: string } {
+  const scored = results.filter((r) => !r.excludedFromScore);
+  const of = (status: RequirementMatchStatus) => scored.filter((r) => r.matchStatus === status);
+  const list = (items: RequirementResult[]) =>
+    items.slice(0, 3).map((r) => `${r.reqId} ${truncate(r.statement, 90)}`).join('; ');
+  const matched = of('MATCHED');
+  const gaps = [...of('NOT_MET'), ...of('NOT_EVIDENCED')].sort(
+    (a, b) => IMPORTANCE_MULTIPLIER[b.importance] - IMPORTANCE_MULTIPLIER[a.importance],
+  );
+  return {
+    summary: [
+      `After evidence verification, ${matched.length} of ${scored.length} scored requirements are fully proven, ${of('PARTIALLY_MATCHED').length} partially, and ${gaps.length} are unproven or unmet.`,
+      matched.length > 0 ? `Best proven: ${list(matched)}.` : null,
+      gaps.length > 0 ? `Main gaps: ${list(gaps)}.` : null,
+    ]
+      .filter(Boolean)
+      .join(' '),
+    verdict: `${VERDICT_TEXT[verdict]} (${overallScore}/100)`,
+  };
 }
 
 function sanitizeRoadmap(
@@ -776,6 +1117,12 @@ function buildInsufficientDataWarnings(params: {
   synthesizedCount: number;
   overrideCount: number;
   crossReferenceCount: number;
+  cappedCount: number;
+  mandatory: MandatoryTally;
+  selectedTrack: string | null;
+  evaluatedTracks: string[];
+  fallbackFromModel: string | null;
+  evaluatorModel: string | null;
   draftItems: number;
 }): { confidenceLevel: AnalysisConfidence; warnings: string[] } {
   const { snapshot, results, activeWeightSum, evidence } = params;
@@ -835,6 +1182,21 @@ function buildInsufficientDataWarnings(params: {
       `${params.downgradedCount} positive evaluation(s) lacked verified evidence and were downgraded to NOT_EVIDENCED.`,
     );
   }
+  if (params.cappedCount > 0) {
+    warnings.push(
+      `${params.cappedCount} model rating(s) were lowered because the evidence was too weak, unrelated, or contradicted by your portfolio.`,
+    );
+  }
+  if (params.fallbackFromModel) {
+    warnings.push(
+      `The primary model (${params.fallbackFromModel}) was unavailable, so the weaker fallback ${params.evaluatorModel ?? 'model'} wrote this analysis; re-analyze later for a more reliable reading.`,
+    );
+  }
+  if (params.selectedTrack) {
+    warnings.push(
+      `This JD offers ${params.evaluatedTracks.length} tracks (${params.evaluatedTracks.join(', ')}); only your best fit, "${params.selectedTrack}", was scored.`,
+    );
+  }
   if (params.overrideCount > 0) {
     warnings.push(
       `${params.overrideCount} evaluative requirement(s) marked NOT_APPLICABLE by the model were reset to NOT_EVIDENCED.`,
@@ -846,7 +1208,7 @@ function buildInsufficientDataWarnings(params: {
     );
   }
 
-  const eligibility = results.filter((r) => r.category === 'ELIGIBILITY_LOCATION');
+  const eligibility = results.filter((r) => r.isEntryCondition);
   const eligibilityBlockers = eligibility.filter(
     (r) => r.matchStatus === 'NOT_MET' && r.importance === 'MANDATORY',
   );
@@ -893,6 +1255,7 @@ function buildInsufficientDataWarnings(params: {
     !snapshot.profile ||
     (snapshot.experiences.length === 0 && snapshot.projects.length === 0) ||
     notEvidencedRatio > 0.35 ||
+    params.cappedCount / scored.length > 0.5 ||
     rejectedEvidence >= 3
   ) {
     confidenceLevel = 'LOW';
@@ -901,7 +1264,11 @@ function buildInsufficientDataWarnings(params: {
     snapshot.projects.length === 0 ||
     rejectedEvidence > 0 ||
     params.downgradedCount > 0 ||
-    params.overrideCount > 0
+    params.cappedCount > 0 ||
+    params.synthesizedCount > 0 ||
+    params.overrideCount > 0 ||
+    params.mandatory.unverifiedEntryConditions.length > 0 ||
+    params.fallbackFromModel !== null
   ) {
     confidenceLevel = 'MEDIUM';
   }
@@ -913,7 +1280,7 @@ function buildScoreExplanation(
   overallScore: number,
   categoryScores: CategoryScoreItem[],
   results: RequirementResult[],
-  uncappedScore: number | null,
+  scoreCapReason: string | null,
 ): string {
   const scored = results.filter((r) => !r.excludedFromScore);
   const count = (status: RequirementMatchStatus) =>
@@ -928,7 +1295,7 @@ function buildScoreExplanation(
     )
     .join(', ');
 
-  return `Deterministic weighted score is ${overallScore}/100${uncappedScore !== null ? ` (capped from ${uncappedScore}/100 due to < ${MIN_SCORED_REQUIREMENTS_FOR_FULL_CONFIDENCE} scored requirements)` : ''} across ${scored.length} scored requirements (${count('MATCHED')} matched, ${count('PARTIALLY_MATCHED')} partial, ${count('NOT_EVIDENCED')} not evidenced, ${count('NOT_MET')} not met); ${excluded} requirement(s) excluded from scoring (administrative / eligibility / n/a).${activeSummary ? ` Active weights: ${activeSummary}.` : ''}`;
+  return `Deterministic weighted score is ${overallScore}/100 across ${scored.length} scored requirements (${count('MATCHED')} matched, ${count('PARTIALLY_MATCHED')} partial, ${count('NOT_EVIDENCED')} not evidenced, ${count('NOT_MET')} not met); ${excluded} requirement(s) excluded from scoring (administrative / eligibility / n/a).${scoreCapReason ? ` ${scoreCapReason}` : ''}${activeSummary ? ` Active weights: ${activeSummary}.` : ''}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -945,68 +1312,102 @@ export function buildDeterministicCompatibilityReport(input: {
   snapshot: ProfileSnapshot;
   validSourceIds: Map<string, EvidenceSourceType>;
   usedAiDigest?: boolean;
+  now?: Date;
+  /** Telemetry of the call that produced the assessment, to surface fallback-model runs. */
+  evaluator?: { model: string; fallbackFromModel?: string };
 }): DeterministicReportResult {
   const requirementById = new Map(
     input.structuredJd.requirements.map((req) => [req.reqId, req]),
   );
   const structuredJdHash = computeStructuredJdHash(input.structuredJd);
 
+  const sourceTextIndex = buildSnapshotSourceTextIndex(input.snapshot);
+  const profileIndex = buildProfileEvidenceIndex(
+    input.snapshot,
+    sourceTextIndex,
+    input.now ?? new Date(),
+  );
   const evidence = verifyEvidenceItems(
     input.assessment,
     requirementById,
     input.validSourceIds,
-    buildSnapshotSourceTextIndex(input.snapshot),
+    sourceTextIndex,
   );
 
-  const { results, synthesizedCount, downgradedCount, overrideCount, crossReferenceCount } =
-    normalizeEvaluations(
-      input.structuredJd.requirements,
-      input.assessment.requirementEvaluations,
-      evidence,
-    );
+  const normalized = normalizeEvaluations(
+    input.structuredJd.requirements,
+    input.assessment.requirementEvaluations,
+    evidence,
+    profileIndex,
+  );
+  const { results, selectedTrack, evaluatedTracks } = selectBestTrack(normalized.results);
   const resultByReqId = new Map(results.map((r) => [r.reqId, r]));
+  const mandatory = tallyMandatory(results);
 
-  const {
-    categoryScores,
-    overallScore,
-    activeWeightSum,
-    uncappedScore,
-    scoreCapReason,
-  } = computeCategoryScoresAndOverall(results, input.assessment);
+  const { categoryScores, rawScore, activeWeightSum } = computeCategoryScoresAndOverall(
+    results,
+    input.assessment,
+  );
 
   const draftItems = countDraftItems(input.snapshot);
+  const fallbackFromModel = input.evaluator?.fallbackFromModel ?? null;
   const insufficientDataWarnings = buildInsufficientDataWarnings({
     snapshot: input.snapshot,
     results,
     activeWeightSum,
     evidence,
-    downgradedCount,
-    synthesizedCount,
-    overrideCount,
-    crossReferenceCount,
+    downgradedCount: normalized.downgradedCount,
+    synthesizedCount: normalized.synthesizedCount,
+    overrideCount: normalized.overrideCount,
+    crossReferenceCount: normalized.crossReferenceCount,
+    cappedCount: normalized.cappedCount,
+    mandatory,
+    selectedTrack,
+    evaluatedTracks,
+    fallbackFromModel,
+    evaluatorModel: input.evaluator?.model ?? null,
     draftItems,
   });
 
-  const mandatoryNotMetCount = results.filter(
-    (r) => r.matchStatus === 'NOT_MET' && r.importance === 'MANDATORY',
-  ).length;
+  const { overallScore, uncappedScore, scoreCapReason } = applyScoreCaps({
+    rawScore,
+    scoredCount: results.filter((r) => !r.excludedFromScore).length,
+    mandatory,
+    confidenceLevel: insufficientDataWarnings.confidenceLevel,
+  });
+  if (scoreCapReason) insufficientDataWarnings.warnings.push(scoreCapReason);
+
   const modelVerdict = input.assessment.applicationRecommendations.shouldApply;
   const verdict = reconcileVerdict({
     modelVerdict,
     overallScore,
-    mandatoryNotMetCount,
+    mandatoryNotMetCount: mandatory.notMet,
     confidenceLevel: insufficientDataWarnings.confidenceLevel,
+    missingMandatory: mandatory,
+    unverifiedEntryConditionCount: mandatory.unverifiedEntryConditions.length,
   });
   if (verdict.reason) {
     insufficientDataWarnings.warnings.push(verdict.reason);
   }
 
+  // Model prose describes the model's own ratings; drop it once the server changed them.
+  const narrativeIsOutdated =
+    verdict.reason !== null ||
+    normalized.cappedCount +
+      normalized.downgradedCount +
+      normalized.overrideCount +
+      normalized.synthesizedCount >
+      0;
+  const deterministicSummary = buildDeterministicSummary(results, overallScore, verdict.verdict);
+
   const report = CompatibilityReportSchema.parse({
     schemaVersion: CAREER_AI_SCHEMA_VERSION,
-    executiveSummary: input.assessment.executiveSummary,
+    executiveSummary: narrativeIsOutdated
+      ? deterministicSummary
+      : input.assessment.executiveSummary,
     overallScore: {
       score: overallScore,
-      explanation: buildScoreExplanation(overallScore, categoryScores, results, uncappedScore),
+      explanation: buildScoreExplanation(overallScore, categoryScores, results, scoreCapReason),
     },
     categoryScores,
     matchedRequirements: results
@@ -1037,12 +1438,13 @@ export function buildDeterministicCompatibilityReport(input: {
       results,
       input.assessment.technicalSkillsGapAnalysis,
       input.snapshot,
+      profileIndex,
     ),
     projectRelevanceAnalysis: input.assessment.projectRelevanceAnalysis,
     educationCertificationMatch: input.assessment.educationCertificationMatch,
     languageSoftSkillsAssessment: input.assessment.languageSoftSkillsAssessment,
-    strengths: filterGroundedStrengths(input.assessment.strengths, evidence.validEvidenceIds),
-    weaknesses: input.assessment.weaknesses,
+    strengths: filterGroundedStrengths(input.assessment.strengths, evidence, resultByReqId),
+    weaknesses: reconcileWeaknesses(input.assessment.weaknesses, results),
     improvementRecommendations: input.assessment.improvementRecommendations,
     skillDevelopmentRoadmap: sanitizeRoadmap(
       input.assessment.skillDevelopmentRoadmap,
@@ -1051,6 +1453,7 @@ export function buildDeterministicCompatibilityReport(input: {
     applicationRecommendations: {
       ...input.assessment.applicationRecommendations,
       shouldApply: verdict.verdict,
+      ...(narrativeIsOutdated ? { summary: deterministicSummary.verdict } : {}),
     },
     evidenceMap: evidence.verifiedEvidenceMap,
     insufficientDataWarnings,
@@ -1064,6 +1467,9 @@ export function buildDeterministicCompatibilityReport(input: {
       usedAiDigest: Boolean(input.usedAiDigest),
       uncappedScore,
       scoreCapReason,
+      selectedTrack,
+      evaluatedTracks,
+      fallbackFromModel,
     },
   });
 

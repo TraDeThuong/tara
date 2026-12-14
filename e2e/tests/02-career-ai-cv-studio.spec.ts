@@ -19,7 +19,7 @@ Nice to have:
 - Include links to your GitHub or portfolio projects when applying
 `;
 
-test.describe('Flow 2 — Career AI (JD -> Analysis Engine 2.1 -> Tailored CV Studio & Print)', () => {
+test.describe('Flow 2 — Career AI (JD -> Analysis Engine 3.0 -> Tailored CV Studio & Print)', () => {
   test('ingests JD, runs compatibility analysis, opens evidence drawer, edits CV, exports Markdown & print view without mutating base Profile', async ({
     page,
     context,
@@ -51,9 +51,9 @@ test.describe('Flow 2 — Career AI (JD -> Analysis Engine 2.1 -> Tailored CV St
     // 3. Run Compatibility Analysis (SSE + MockE2eLlmProvider)
     await page.getByRole('button', { name: 'Analyze Compatibility' }).click();
     await expect(page.getByText('Overview & Scores')).toBeVisible();
-    await expect(page.getByText(/Engine 2\.1\.0/).first()).toBeVisible();
+    await expect(page.getByText(/Engine 3\.0\.0/).first()).toBeVisible();
 
-    // Switch to Requirements tab (Engine 2.0/2.1 per-requirement view)
+    // Switch to Requirements tab (Engine 3.0 per-requirement view)
     await page.getByRole('button', { name: /^Requirements/ }).click();
     await expect(page.getByText('REQ-01').first()).toBeVisible();
     await expect(page.getByText('REQ-04').first()).toBeVisible();

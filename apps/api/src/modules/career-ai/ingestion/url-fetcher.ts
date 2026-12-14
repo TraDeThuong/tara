@@ -378,6 +378,16 @@ export async function extractTextFromJobUrl(
       ].join(', '),
     ).remove();
 
+    // Minified pages have no whitespace between tags; without explicit breaks `.text()`
+    // glues neighbouring items together ("RequirementsDockerReact2+ years").
+    $('br').replaceWith('\n');
+    $(
+      'p, div, section, article, header, footer, ul, ol, li, dl, dt, dd, tr, table, blockquote, pre, h1, h2, h3, h4, h5, h6',
+    ).each((_, element) => {
+      $(element).prepend('\n').append('\n');
+    });
+    $('td, th').append(' ');
+
     const containerSelectors = [
       'article .entry-content',
       'article .post-content',

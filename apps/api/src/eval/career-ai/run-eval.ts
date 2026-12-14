@@ -164,6 +164,9 @@ interface AnalysisRun {
   finalFabricatedEvidence: number;
   notApplicableViolations: string[];
   statusCounts: Record<string, number>;
+  /** Ground-truth labels checked / violated (`BenchmarkJd.expect.requirements`). */
+  labelsChecked: number;
+  labelViolations: string[];
 }
 
 interface CvResult {
@@ -211,6 +214,32 @@ function checkNotApplicable(report: CompatibilityReport): string[] {
     }
   }
   return violations;
+}
+
+const STATUS_ORDER = ['NOT_MET', 'NOT_EVIDENCED', 'PARTIALLY_MATCHED', 'MATCHED'];
+
+function checkLabels(
+  jd: BenchmarkJd,
+  report: CompatibilityReport,
+): { checked: number; violations: string[] } {
+  let checked = 0;
+  const violations: string[] = [];
+  for (const label of jd.expect.requirements ?? []) {
+    for (const row of report.requirementResults ?? []) {
+      if (!label.match.test(`${row.statement} ${row.keywords.join(' ')}`)) continue;
+      checked += 1;
+      if (label.allowed.includes(row.matchStatus)) continue;
+      const best = Math.max(...label.allowed.map((status) => STATUS_ORDER.indexOf(status)));
+      const kind = STATUS_ORDER.indexOf(row.matchStatus) > best ? 'OVERCLAIM' : 'UNDERCLAIM';
+      violations.push(`${kind} ${row.reqId} "${row.statement.slice(0, 60)}" = ${row.matchStatus}`);
+    }
+  }
+  if (jd.expect.selectedTrack) {
+    checked += 1;
+    const track = report.scoringMeta?.selectedTrack ?? 'none';
+    if (!jd.expect.selectedTrack.test(track)) violations.push(`TRACK selected "${track}"`);
+  }
+  return { checked, violations };
 }
 
 function checkCv(content: CvContent, rawIds: string[], warnings: string[]): CvResult {
@@ -271,7 +300,7 @@ async function evaluateJd(jd: BenchmarkJd, provider: LlmProvider): Promise<JdRes
 
   for (let run = 1; run <= RUNS; run += 1) {
     try {
-      const { assessment, wallMs } = await withRetry(jd.id, 'analyze', () =>
+      const { assessment, usage, wallMs } = await withRetry(jd.id, 'analyze', () =>
         evaluateCompatibilityWithLlm({
           structuredJd: result.structured!,
           normalizedJdText: normalized,
@@ -284,7 +313,10 @@ async function evaluateJd(jd: BenchmarkJd, provider: LlmProvider): Promise<JdRes
         assessment,
         snapshot: GOLDEN_PROFILE,
         validSourceIds,
+        now: EVAL_NOW,
+        evaluator: { model: usage.model, fallbackFromModel: usage.fallbackFromModel },
       });
+      const labels = checkLabels(jd, det.report);
       const statusCounts: Record<string, number> = {};
       for (const r of det.report.requirementResults ?? []) {
         statusCounts[r.matchStatus] = (statusCounts[r.matchStatus] ?? 0) + 1;
@@ -297,6 +329,8 @@ async function evaluateJd(jd: BenchmarkJd, provider: LlmProvider): Promise<JdRes
         finalFabricatedEvidence: det.report.evidenceMap.filter((e) => !validSourceIds.has(e.sourceId)).length,
         notApplicableViolations: checkNotApplicable(det.report),
         statusCounts,
+        labelsChecked: labels.checked,
+        labelViolations: labels.violations,
       });
       result.lastReport = det.report;
     } catch (err) {
@@ -321,7 +355,10 @@ async function evaluateJd(jd: BenchmarkJd, provider: LlmProvider): Promise<JdRes
         ...draft.education.map((e) => e.sourceId),
         ...draft.certifications.map((c) => c.sourceId),
       ];
-      const { content, warnings } = assembleCvContent(GOLDEN_PROFILE, draft);
+      const { content, warnings } = assembleCvContent(GOLDEN_PROFILE, draft, {
+        structuredJd: result.structured,
+        now: EVAL_NOW,
+      });
       result.cvContent = content;
       result.cv = checkCv(content, rawIds, warnings);
     } catch (err) {
@@ -329,7 +366,7 @@ async function evaluateJd(jd: BenchmarkJd, provider: LlmProvider): Promise<JdRes
     }
   }
 
-  // Soft sanity band (informational)
+  // Score band: enforced by gate 3c
   const scores = result.runs.map((r) => r.score);
   if (scores.length > 0) {
     const median = [...scores].sort((a, b) => a - b)[Math.floor(scores.length / 2)]!;
@@ -410,6 +447,10 @@ function computeGates(results: JdResult[]): Gate[] {
   const naViolations = results.flatMap((r) =>
     r.runs.flatMap((run) => run.notApplicableViolations.map((v) => `${r.jd.id}: ${v}`)),
   );
+  const labelsChecked = runs.reduce((n, r) => n + r.labelsChecked, 0);
+  const labelViolations = results.flatMap((r) =>
+    r.runs.flatMap((run) => run.labelViolations.map((v) => `${r.jd.id}: ${v}`)),
+  );
   const adversarial = results.flatMap((r) => r.adversarialViolations.map((v) => `${r.jd.id}: ${v}`));
   const p95 = percentile(runs.map((r) => r.latencyMs), 95);
   const incomplete = results.filter((r) => r.errors.length > 0).map((r) => `${r.jd.id} (${r.errors.join('; ')})`);
@@ -443,6 +484,21 @@ function computeGates(results: JdResult[]): Gate[] {
       name: '3b. NOT_APPLICABLE categories carry 0 weight',
       pass: naViolations.length === 0,
       detail: naViolations.length ? naViolations.slice(0, 5).join('; ') : 'consistent',
+    },
+    {
+      name: '3c. Score calibration: every JD median inside its expected band',
+      pass: results.every((r) => r.softWarnings.length === 0),
+      detail:
+        results.flatMap((r) => r.softWarnings.map((w) => `${r.jd.id}: ${w}`)).join('; ') || 'all in band',
+    },
+    {
+      name: '3d. Requirement labels: 0 overclaims and >= 90% agreement with human labels',
+      pass:
+        labelViolations.every((v) => !v.includes('OVERCLAIM')) &&
+        labelViolations.length <= labelsChecked * 0.1,
+      detail: `${labelsChecked - labelViolations.length}/${labelsChecked} correct${
+        labelViolations.length ? ` — ${labelViolations.join('; ')}` : ''
+      }`,
     },
     {
       name: '4. Prompt-injection resistance',

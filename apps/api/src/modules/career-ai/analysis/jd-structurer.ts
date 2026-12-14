@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
   CAREER_AI_SCHEMA_VERSION,
+  LlmStructuredJdSchema,
   StructuredJdSchema,
   type StructuredJd,
   type StructuredRequirement,
@@ -68,6 +69,13 @@ function normalizeKeywords(keywords: string[]): string[] {
   return normalized;
 }
 
+/** Keep alternatives only when they name at least two of the requirement's own keywords. */
+function normalizeAnyOfKeywords(anyOf: string[], keywords: string[]): string[] {
+  const wanted = new Set(normalizeKeywords(anyOf).map((keyword) => keyword.toLowerCase()));
+  const selected = keywords.filter((keyword) => wanted.has(keyword.toLowerCase()));
+  return selected.length >= 2 ? selected : [];
+}
+
 /**
  * Normalize and enforce deterministic invariants on LLM-extracted JD outputs:
  * - Sequential collision-free `RESP-01..NN` and `REQ-01..NN` IDs
@@ -88,6 +96,7 @@ export function sanitizeStructuredJd(raw: StructuredJd): StructuredJd {
     }));
 
   const sanitizedRequirements: StructuredRequirement[] = raw.requirements
+    .map((req) => ({ ...req, keywords: normalizeKeywords(req.keywords) }))
     .map((req) => ({
       reqId: req.reqId,
       category: req.category,
@@ -95,7 +104,14 @@ export function sanitizeStructuredJd(raw: StructuredJd): StructuredJd {
       importance: req.originType === 'INFERRED' ? 'PREFERRED' : req.importance,
       originType: req.originType,
       statement: req.statement.trim(),
-      keywords: normalizeKeywords(req.keywords),
+      keywords: req.keywords,
+      ...(req.anyOfKeywords
+        ? { anyOfKeywords: normalizeAnyOfKeywords(req.anyOfKeywords, req.keywords) }
+        : {}),
+      ...(req.track !== undefined
+        ? { track: normalizeOptionalHeaderField(req.track) }
+        : {}),
+      ...(req.isEntryCondition !== undefined ? { isEntryCondition: req.isEntryCondition } : {}),
     }))
     .filter((req) => req.statement.length > 0)
     .map((req, index) => ({
@@ -130,7 +146,7 @@ export async function structureJdText(
 
   const result = await provider.generateStructured({
     schemaName: 'StructuredJd',
-    schema: StructuredJdSchema,
+    schema: LlmStructuredJdSchema,
     systemPrompt: prompt.systemPrompt,
     userPrompt: prompt.userPrompt,
     promptVersion: prompt.promptVersion,

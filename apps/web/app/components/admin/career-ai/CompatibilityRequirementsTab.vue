@@ -43,6 +43,9 @@ const STATUS_SOURCE_LABEL: Partial<Record<RequirementStatusSource, string>> = {
   SYNTHESIZED: 'Omitted by model',
   RULE_NOT_APPLICABLE: 'Administrative (rule)',
   RULE_OVERRIDE: 'N/A rejected (rule)',
+  RULE_CAPPED: 'Lowered: weak evidence',
+  RULE_COMPUTED: 'Computed from your dates',
+  OTHER_TRACK: 'Other track',
 };
 
 /** All rows, preferring the self-contained engine 2.0 `requirementResults`. */

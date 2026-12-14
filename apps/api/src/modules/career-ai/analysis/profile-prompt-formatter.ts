@@ -1,5 +1,5 @@
 import type { ProfileAiDigestContent, ProfileContextMode } from '@tara/contracts';
-import { computeMergedExperienceMonths } from '../../insights/deterministic-analyzer.js';
+import { computeMergedExperienceMonths, isInternshipRole } from '../../insights/deterministic-analyzer.js';
 import type { ProfileSnapshot } from './profile-snapshot.port.js';
 
 export function estimateTokenCount(text: string): number {
@@ -32,7 +32,7 @@ export function stripMarkdownNoise(text: string, maxChars: number): string {
   return `${sliced.slice(0, cutoff).trim()}...`;
 }
 
-function formatPeriod(
+export function formatPeriod(
   startDate: string | null,
   endDate: string | null,
   isCurrent: boolean,
@@ -48,15 +48,31 @@ function formatPeriod(
  */
 export function formatExperienceTotalLine(snapshot: ProfileSnapshot, now: Date): string {
   const dated = snapshot.experiences.filter(
-    (exp): exp is typeof exp & { startDate: string } => exp.startDate !== null,
+    (exp): exp is typeof exp & { startDate: string } =>
+      exp.startDate !== null && (exp.isCurrent || exp.endDate !== null),
   );
   const undatedCount = snapshot.experiences.length - dated.length;
   const months = dated.length > 0 ? computeMergedExperienceMonths(dated, now) : 0;
   const years = (months / 12).toFixed(1);
   const undatedNote =
-    undatedCount > 0 ? `; ${undatedCount} role(s) without start date excluded` : '';
-  return `EXPERIENCE TOTAL (deterministic, overlaps merged, as of ${now.toISOString().slice(0, 10)}): ${years} years (${months} months) across ${dated.length} dated role(s)${undatedNote}`;
+    undatedCount > 0 ? `; ${undatedCount} role(s) without complete dates excluded` : '';
+  const internships = dated.filter((exp) => isInternshipRole(exp.role));
+  const internshipNote =
+    internships.length > 0
+      ? `; of which internships ${computeMergedExperienceMonths(internships, now)} months, professional (non-internship) ${computeMergedExperienceMonths(
+          dated.filter((exp) => !isInternshipRole(exp.role)),
+          now,
+        )} months`
+      : '';
+  return `EXPERIENCE TOTAL (deterministic, overlaps merged, as of ${now.toISOString().slice(0, 10)}): ${years} years (${months} months) across ${dated.length} dated role(s)${internshipNote}${undatedNote}`;
 }
+
+/** Case-study text shared across all projects, so evaluation sees the proof, not a teaser. */
+const PROJECT_DESCRIPTION_BUDGET_CHARS = 14_000;
+const PROJECT_DESCRIPTION_MAX_CHARS = 5_000;
+const PROJECT_DESCRIPTION_MIN_CHARS = 700;
+
+const draftTag = (status: string): string => (status === 'DRAFT' ? ' [DRAFT]' : '');
 
 /**
  * Format the owner's `ProfileSnapshot` (optionally enriched with a `ProfileAiDigestContent`)
@@ -74,7 +90,9 @@ export function formatCompactProfileContext(
 
   if (snapshot.profile) {
     const p = snapshot.profile;
-    const headerMeta = [p.fullName, p.headline, p.location].filter(Boolean).join(' | ');
+    const headerMeta = [p.fullName, p.headline, p.location, p.openToWork ? 'Open to work' : null]
+      .filter(Boolean)
+      .join(' | ');
     const lines: string[] = [`PROFILE [id:${p.id}]: ${headerMeta}`];
 
     if (digest && digest.coreDomains.length > 0) {
@@ -87,11 +105,16 @@ export function formatCompactProfileContext(
         lines.push(`- ${fact}`);
       }
     } else {
-      lines.push(`Summary: ${stripMarkdownNoise(p.bioShort, 280)}`);
-      const bioLongClean = stripMarkdownNoise(p.bioLong, 600);
+      lines.push(`Summary: ${stripMarkdownNoise(p.bioShort, 400)}`);
+      const bioLongClean = stripMarkdownNoise(p.bioLong, 2_000);
       if (bioLongClean) {
         lines.push(`Details: ${bioLongClean}`);
       }
+    }
+
+    const links = formatSocialLinksForExport(p.socialLinks).filter((link) => link.includes('http'));
+    if (links.length > 0) {
+      lines.push(`Links: ${links.join(' | ')}`);
     }
 
     sections.push(lines.join('\n'));
@@ -101,7 +124,7 @@ export function formatCompactProfileContext(
     const grouped = new Map<string, string[]>();
     for (const skill of snapshot.skills) {
       const star = skill.featured ? '*' : '';
-      const entry = `${skill.name}${star} (${skill.proficiency}|${skill.id})`;
+      const entry = `${skill.name}${star} (${skill.proficiency}|${skill.id})${draftTag(skill.status)}`;
       const list = grouped.get(skill.category);
       if (list) {
         list.push(entry);
@@ -127,11 +150,11 @@ export function formatCompactProfileContext(
       ]
         .filter(Boolean)
         .join(', ');
-      lines.push(`- [id:${exp.id}] ${exp.role} @ ${exp.company} (${meta})`);
+      lines.push(`- [id:${exp.id}] ${exp.role} @ ${exp.company} (${meta})${draftTag(exp.status)}`);
       if (exp.techStack.length > 0) {
         lines.push(`  Tech: ${exp.techStack.join(', ')}`);
       }
-      const cleanSummary = stripMarkdownNoise(exp.summary, 420);
+      const cleanSummary = stripMarkdownNoise(exp.summary, 1_500);
       if (cleanSummary) {
         lines.push(`  Summary: ${cleanSummary}`);
       }
@@ -147,10 +170,18 @@ export function formatCompactProfileContext(
       (digest?.projectDigests ?? []).map((item) => [item.sourceId, item.keyFacts]),
     );
 
+    const descriptionLimit = Math.max(
+      PROJECT_DESCRIPTION_MIN_CHARS,
+      Math.min(
+        PROJECT_DESCRIPTION_MAX_CHARS,
+        Math.floor(PROJECT_DESCRIPTION_BUDGET_CHARS / snapshot.projects.length),
+      ),
+    );
     const lines = ['PROJECTS:'];
     for (const proj of snapshot.projects) {
       const metaParts = [
         proj.context,
+        proj.organization ? `org: ${proj.organization}` : null,
         proj.role ? `role: ${proj.role}` : null,
         proj.teamSize ? `team: ${proj.teamSize}` : null,
         proj.startDate || proj.endDate || proj.isCurrent
@@ -158,11 +189,18 @@ export function formatCompactProfileContext(
           : null,
       ].filter(Boolean);
 
-      lines.push(`- [id:${proj.id}] ${proj.title} (${metaParts.join(', ')})`);
+      lines.push(`- [id:${proj.id}] ${proj.title} (${metaParts.join(', ')})${draftTag(proj.status)}`);
+      const links = [
+        proj.liveUrl ? `live ${proj.liveUrl}` : null,
+        proj.repoUrl ? `repo ${proj.repoUrl}` : null,
+      ].filter(Boolean);
+      if (links.length > 0) {
+        lines.push(`  Links: ${links.join(' | ')}`);
+      }
       if (proj.techStack.length > 0) {
         lines.push(`  Tech: ${proj.techStack.join(', ')}`);
       }
-      lines.push(`  Summary: ${stripMarkdownNoise(proj.summary, 280)}`);
+      lines.push(`  Summary: ${stripMarkdownNoise(proj.summary, 600)}`);
       if (proj.contributions.length > 0) {
         lines.push(`  Contributions: ${proj.contributions.join(' | ')}`);
       }
@@ -171,7 +209,7 @@ export function formatCompactProfileContext(
       if (keyFacts && keyFacts.length > 0) {
         lines.push(`  Key Facts: ${keyFacts.join(' | ')}`);
       } else {
-        const cleanDesc = stripMarkdownNoise(proj.description, 700);
+        const cleanDesc = stripMarkdownNoise(proj.description, descriptionLimit);
         if (cleanDesc) {
           lines.push(`  Description: ${cleanDesc}`);
         }
@@ -187,7 +225,7 @@ export function formatCompactProfileContext(
         ? `${edu.degree} in ${edu.fieldOfStudy}`
         : edu.degree;
       lines.push(
-        `- [id:${edu.id}] ${degreeLabel} — ${edu.institution} (${formatPeriod(edu.startDate, edu.endDate, edu.isCurrent)})`,
+        `- [id:${edu.id}] ${degreeLabel} — ${edu.institution} (${formatPeriod(edu.startDate, edu.endDate, edu.isCurrent)})${draftTag(edu.status)}`,
       );
       if (edu.highlights.length > 0) {
         lines.push(`  Highlights: ${edu.highlights.join(' | ')}`);
@@ -208,7 +246,7 @@ export function formatCompactProfileContext(
         .filter(Boolean)
         .join(', ');
       lines.push(
-        `- [id:${cert.id}] ${cert.name} — ${cert.issuer}${dates ? ` (${dates})` : ''}`,
+        `- [id:${cert.id}] ${cert.name} — ${cert.issuer}${dates ? ` (${dates})` : ''}${draftTag(cert.status)}`,
       );
     }
     sections.push(lines.join('\n'));

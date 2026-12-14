@@ -178,6 +178,19 @@ describe('url-fetcher HTTP handling (undici MockAgent)', () => {
     assert.equal(result.rawText.includes('Home Jobs'), false);
   });
 
+  it('keeps list items and table cells apart on minified pages', async () => {
+    mockAgent
+      .get(ORIGIN)
+      .intercept({ path: '/jobs/minified', method: 'GET' })
+      .reply(
+        200,
+        html(`<main><h2>Requirements</h2><ul><li>Docker</li><li>React</li></ul><table><tr><td>2+ years</td><td>Go<br>Kafka</td></tr></table><p>${LONG_JD}</p></main>`),
+        { headers: { 'content-type': 'text/html' } },
+      );
+    const { rawText } = await extractTextFromJobUrl(`${ORIGIN}/jobs/minified`, { dispatcher: mockAgent });
+    assert.match(rawText, /Requirements\s+Docker\s+React\s+2\+ years\s+Go\s+Kafka/);
+  });
+
   it('follows up to 3 redirects and reports the final URL', async () => {
     const pool = mockAgent.get(ORIGIN);
     pool.intercept({ path: '/r1', method: 'GET' }).reply(301, '', { headers: { location: '/r2' } });

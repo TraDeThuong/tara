@@ -64,7 +64,7 @@ function makeSnapshot(overrides?: Partial<ProfileSnapshot>): ProfileSnapshot {
         startDate: null,
         endDate: null,
         isCurrent: true,
-        techStack: ['Nuxt', 'Express', 'PostgreSQL'],
+        techStack: ['Nuxt', 'Express', 'PostgreSQL', 'React'],
         repoUrl: null,
         liveUrl: null,
         featured: true,
@@ -193,7 +193,15 @@ describe('deterministic scoring monotonicity', () => {
         {
           evidenceMap: [
             reactEvidence,
-            { ...reactEvidence, evidenceId: 'EV-02', requirementId: 'REQ-02', connectionExplanation: 'Adjacent.' },
+            {
+              ...reactEvidence,
+              evidenceId: 'EV-02',
+              requirementId: 'REQ-02',
+              sourceType: 'PROJECT',
+              sourceId: PROJECT_ID,
+              quotedSnippet: 'Portfolio platform built with Nuxt and Express',
+              connectionExplanation: 'Adjacent.',
+            },
             { ...reactEvidence, evidenceId: 'EV-03', requirementId: 'REQ-03' },
           ],
         },
@@ -226,11 +234,11 @@ describe('deterministic scoring monotonicity', () => {
       }),
     );
 
-    assert.equal(partialWithEvidence.overallScore, 92);
-    assert.equal(downgraded.overallScore, 91);
+    // Below HIGH confidence the visible score stops at 89; the raw score stays monotonic.
+    const raw = (r: typeof downgraded) => r.report.scoringMeta!.uncappedScore ?? r.overallScore;
+    assert.deepEqual([partialWithEvidence, downgraded, notMet].map(raw), [92, 91, 83]);
+    assert.ok(downgraded.overallScore <= 89);
     assert.equal(notMet.overallScore, 83);
-    assert.ok(partialWithEvidence.overallScore > downgraded.overallScore);
-    assert.ok(downgraded.overallScore > notMet.overallScore);
 
     const r2 = downgraded.report.requirementResults!.find((r) => r.reqId === 'REQ-02')!;
     assert.equal(r2.matchStatus, 'NOT_EVIDENCED');
@@ -251,7 +259,7 @@ describe('deterministic scoring monotonicity', () => {
         },
       ),
     );
-    assert.equal(omitted.overallScore, 91);
+    assert.equal(omitted.report.scoringMeta!.uncappedScore, 91);
     assert.equal(omitted.report.requirementResults![1]!.statusSource, 'SYNTHESIZED');
   });
 
@@ -292,7 +300,8 @@ describe('category rules', () => {
         },
       ),
     );
-    assert.equal(result.overallScore, 100);
+    assert.equal(result.report.scoringMeta!.uncappedScore, 100);
+    assert.equal(result.overallScore, 89);
     const [, appStep, eligibility] = result.report.requirementResults!;
     assert.equal(appStep!.matchStatus, 'NOT_APPLICABLE');
     assert.equal(appStep!.statusSource, 'RULE_NOT_APPLICABLE');
@@ -361,9 +370,11 @@ describe('evidence grounding', () => {
     assert.equal(result.report.requirementResults![1]!.matchStatus, 'PARTIALLY_MATCHED');
   });
 
-  it('accepts verbatim and token-overlap snippets', () => {
+  it('accepts near-verbatim snippets but rejects added technologies or numbers', () => {
     assert.ok(isSnippetGrounded('PostgreSQL with Prisma', 'Uses PostgreSQL with Prisma and R2'));
-    assert.ok(isSnippetGrounded('Prisma + PostgreSQL usage', 'Uses PostgreSQL with Prisma and R2'));
+    assert.ok(isSnippetGrounded('Dev @ Acme (2024-01-01..2025-01-01)', 'Dev \n Acme \n 2024-01-01..2025-01-01'));
+    assert.ok(!isSnippetGrounded('PostgreSQL with Prisma, Kubernetes and R2', 'Uses PostgreSQL with Prisma and R2'));
+    assert.ok(!isSnippetGrounded('PostgreSQL with Prisma for 900 users', 'Uses PostgreSQL with Prisma for users'));
     assert.ok(!isSnippetGrounded('Kubernetes and Terraform', 'Uses PostgreSQL with Prisma'));
   });
 });
@@ -438,7 +449,7 @@ describe('report binding', () => {
     );
     assert.equal(result.structuredJdHash, computeStructuredJdHash(twoTechJd));
     assert.equal(result.report.scoringMeta!.structuredJdHash, result.structuredJdHash);
-    assert.equal(result.report.scoringMeta!.scoringEngineVersion, '2.1.0');
+    assert.equal(result.report.scoringMeta!.scoringEngineVersion, '3.0.0');
     assert.equal(result.report.scoringMeta!.usedAiDigest, true);
     const renumbered = makeJd([twoTechJd.requirements[1]!, twoTechJd.requirements[0]!]);
     assert.notEqual(computeStructuredJdHash(renumbered), result.structuredJdHash);
@@ -446,6 +457,43 @@ describe('report binding', () => {
 });
 
 describe('compact profile formatter', () => {
+  it('exposes links, organization, DRAFT tags, long case studies, and the internship split', () => {
+    const base = makeSnapshot();
+    const project = base.projects[0]!;
+    const snapshot = makeSnapshot({
+      projects: [
+        {
+          ...project,
+          organization: 'UIT',
+          repoUrl: 'https://github.com/o/tara',
+          status: 'DRAFT',
+          description: `${'word '.repeat(600)}TAILFACT`,
+        },
+      ],
+      experiences: [
+        {
+          id: '44444444-4444-4444-8444-444444444444',
+          company: 'A',
+          role: 'Software Engineering Intern',
+          location: null,
+          workMode: null,
+          startDate: '2026-01-01',
+          endDate: '2026-07-01',
+          isCurrent: false,
+          summary: '',
+          achievements: [],
+          techStack: [],
+          status: 'PUBLISHED',
+        },
+      ],
+    });
+    const text = formatCompactProfileContext(snapshot, null, { now: new Date('2026-12-11T00:00:00Z') });
+    for (const part of ['org: UIT', 'repo https://github.com/o/tara', '[DRAFT]', 'TAILFACT']) {
+      assert.ok(text.includes(part), part);
+    }
+    assert.match(text, /internships 6 months, professional \(non-internship\) 0 months/);
+  });
+
   it('adds a deterministic experience total and EXPIRED certification tags', () => {
     const snapshot = makeSnapshot({
       experiences: [
@@ -494,5 +542,208 @@ describe('compact profile formatter', () => {
     const text = formatCompactProfileContext(snapshot, null, { now: new Date('2026-12-11T00:00:00Z') });
     assert.match(text, /EXPERIENCE TOTAL .*1\.5 years \(18 months\) across 2 dated role\(s\)/);
     assert.match(text, /Cloud Cert — Vendor \(issued 2022-01-01, exp 2025-01-01, EXPIRED\)/);
+  });
+});
+
+describe('strict scoring rules (engine 3.0)', () => {
+  const NOW = new Date('2026-12-01T00:00:00Z');
+  const skillRow = (id: string, name: string, proficiency: 'CORE' | 'EXPLORING') => ({
+    id,
+    name,
+    category: 'Any',
+    proficiency,
+    featured: false,
+    status: 'PUBLISHED' as const,
+  });
+  const experience = (role: string, startDate: string, endDate: string | null) => ({
+    id: '44444444-4444-4444-8444-444444444444',
+    company: 'Acme',
+    role,
+    location: null,
+    workMode: null,
+    startDate,
+    endDate,
+    isCurrent: false,
+    summary: 'Built React dashboards.',
+    achievements: [],
+    techStack: ['React'],
+    status: 'PUBLISHED' as const,
+  });
+
+  function evaluateOne(
+    requirement: Partial<StructuredJd['requirements'][number]>,
+    evidence: Partial<EvidenceItem>,
+    snapshot = makeSnapshot(),
+  ) {
+    const result = buildDeterministicCompatibilityReport({
+      structuredJd: makeJd([{ ...req('REQ-01', 'TECHNICAL_SKILL', 'MANDATORY'), ...requirement }]),
+      assessment: makeAssessment([evaluation('REQ-01', 'MATCHED', ['EV-01'])], {
+        evidenceMap: [{ ...reactEvidence, ...evidence }],
+      }),
+      snapshot,
+      validSourceIds: validIds(snapshot),
+      now: NOW,
+    });
+    return { result, row: result.report.requirementResults![0]! };
+  }
+
+  it('rejects a skill quote unrelated to the requirement', () => {
+    const snapshot = makeSnapshot({ skills: [skillRow(SKILL_ID, 'Figma', 'CORE')] });
+    const { row } = evaluateOne(
+      { statement: 'Strong OOP and algorithms', keywords: ['OOP', 'Algorithms'], anyOfKeywords: [] },
+      { quotedSnippet: 'Figma' },
+      snapshot,
+    );
+    assert.equal(row.matchStatus, 'NOT_EVIDENCED');
+    assert.equal(row.statusSource, 'RULE_CAPPED');
+  });
+
+  it('caps skills that are only listed or EXPLORING at PARTIALLY_MATCHED', () => {
+    const listed = makeSnapshot({ skills: [skillRow(SKILL_ID, 'Kubernetes', 'CORE')] });
+    const exploring = makeSnapshot({ skills: [skillRow(SKILL_ID, 'React', 'EXPLORING')] });
+    assert.equal(
+      evaluateOne({ statement: 'Kubernetes', keywords: ['Kubernetes'] }, { quotedSnippet: 'Kubernetes' }, listed).row
+        .matchStatus,
+      'PARTIALLY_MATCHED',
+    );
+    assert.equal(
+      evaluateOne({ statement: 'Solid React', keywords: ['React'] }, {}, exploring).row.matchStatus,
+      'PARTIALLY_MATCHED',
+    );
+    assert.equal(
+      evaluateOne({ statement: 'Familiarity with React', keywords: ['React'] }, {}, exploring).row.matchStatus,
+      'MATCHED',
+    );
+  });
+
+  it('never lists unproven alternatives as matched or missing skills', () => {
+    const { result, row } = evaluateOne(
+      {
+        statement: 'One frontend framework: React, Angular or Svelte',
+        keywords: ['React', 'Angular', 'Svelte'],
+        anyOfKeywords: ['React', 'Angular', 'Svelte'],
+      },
+      {},
+    );
+    assert.equal(row.matchStatus, 'MATCHED');
+    assert.deepEqual(result.report.technicalSkillsGapAnalysis.matched, ['React']);
+    assert.deepEqual(result.report.technicalSkillsGapAnalysis.missing, []);
+  });
+
+  it('checks minimum years against recorded, non-internship experience', () => {
+    const at = (role: string, start: string, end: string) =>
+      evaluateOne(
+        { category: 'WORK_EXPERIENCE', statement: '2+ years of frontend experience', keywords: [] },
+        {
+          sourceType: 'EXPERIENCE',
+          sourceId: '44444444-4444-4444-8444-444444444444',
+          quotedSnippet: 'Built React dashboards',
+        },
+        makeSnapshot({ experiences: [experience(role, start, end)] }),
+      ).row.matchStatus;
+    assert.equal(at('Developer', '2024-01-01', '2026-06-01'), 'MATCHED');
+    assert.equal(at('Developer', '2025-01-01', '2026-06-01'), 'PARTIALLY_MATCHED');
+    assert.equal(at('Developer Intern', '2024-01-01', '2026-06-01'), 'PARTIALLY_MATCHED');
+    assert.equal(at('Developer', '2026-01-01', '2026-06-01'), 'NOT_MET');
+  });
+
+  it('keeps "less than 2 years" out of the score and never assumes availability', () => {
+    const gate = evaluateOne(
+      { category: 'WORK_EXPERIENCE', statement: 'Less than 2 years of experience' },
+      { sourceType: 'PROFILE', sourceId: PROFILE_ID, quotedSnippet: 'Full-stack developer' },
+    );
+    assert.equal(gate.row.excludedFromScore, true);
+    assert.equal(gate.row.matchStatus, 'MATCHED');
+    assert.equal(gate.row.statusSource, 'RULE_COMPUTED');
+    const tooSenior = evaluateOne(
+      { category: 'WORK_EXPERIENCE', statement: 'Less than 2 years of experience' },
+      {},
+      makeSnapshot({ experiences: [experience('Developer', '2022-01-01', '2026-01-01')] }),
+    );
+    assert.equal(tooSenior.row.matchStatus, 'NOT_MET');
+    const availability = evaluateOne(
+      { category: 'ELIGIBILITY_LOCATION', statement: 'Able to work full-time for 6 months', keywords: ['Full-time'] },
+      { sourceType: 'PROFILE', sourceId: PROFILE_ID, quotedSnippet: 'Full-stack developer' },
+    );
+    assert.equal(availability.row.matchStatus, 'NOT_EVIDENCED');
+    const location = evaluateOne(
+      { category: 'ELIGIBILITY_LOCATION', statement: 'Based in HCMC' },
+      { sourceType: 'PROFILE', sourceId: PROFILE_ID, quotedSnippet: 'Ho Chi Minh City' },
+    );
+    assert.equal(location.row.matchStatus, 'MATCHED');
+  });
+
+  it('scores only the best-fitting track', () => {
+    const base = req('REQ-01', 'TECHNICAL_SKILL', 'MANDATORY', ['React']);
+    const jd = makeJd([
+      base,
+      { ...base, reqId: 'REQ-02' },
+      { ...base, reqId: 'REQ-03', track: 'Frontend' },
+      { ...req('REQ-04', 'TECHNICAL_SKILL', 'MANDATORY', ['SwiftUI']), track: 'Mobile' },
+    ]);
+    const ids = ['REQ-01', 'REQ-02', 'REQ-03'];
+    const result = run(
+      jd,
+      makeAssessment(
+        [...ids.map((id, i) => evaluation(id, 'MATCHED', [`EV-0${i + 1}`])), evaluation('REQ-04', 'NOT_EVIDENCED')],
+        { evidenceMap: ids.map((id, i) => ({ ...reactEvidence, evidenceId: `EV-0${i + 1}`, requirementId: id })) },
+      ),
+    );
+    assert.equal(result.overallScore, 100);
+    assert.equal(result.report.scoringMeta!.selectedTrack, 'Frontend');
+    assert.equal(result.report.requirementResults![3]!.statusSource, 'OTHER_TRACK');
+  });
+
+  it('limits score, verdict and prose when a mandatory requirement has no proof', () => {
+    const jd = makeJd(['REQ-01', 'REQ-02', 'REQ-03', 'REQ-04', 'REQ-05', 'REQ-06'].map((id) =>
+      req(id, 'TECHNICAL_SKILL', 'MANDATORY', [id === 'REQ-06' ? 'Kafka' : 'React']),
+    ));
+    const ok = ['REQ-01', 'REQ-02', 'REQ-03', 'REQ-04', 'REQ-05'];
+    const result = run(
+      jd,
+      makeAssessment([...ok.map((id, i) => evaluation(id, 'MATCHED', [`EV-0${i + 1}`])), evaluation('REQ-06', 'NOT_EVIDENCED')], {
+        evidenceMap: ok.map((id, i) => ({ ...reactEvidence, evidenceId: `EV-0${i + 1}`, requirementId: id })),
+        strengths: ['No reference at all', '[EV-01] React'],
+      }),
+    );
+    assert.equal(result.overallScore, 79);
+    assert.equal(result.report.scoringMeta!.uncappedScore, 83);
+    assert.equal(result.report.applicationRecommendations.shouldApply, 'YES_WITH_TAILORING');
+    assert.deepEqual(result.report.strengths, ['[EV-01] React']);
+    assert.ok(result.report.weaknesses.some((w) => w.includes('REQ-06')));
+    assert.notEqual(result.report.executiveSummary.verdict, 'v');
+  });
+
+  it('reserves 90+ for HIGH confidence and flags fallback-model runs', () => {
+    const ids = ['REQ-01', 'REQ-02', 'REQ-03'];
+    const snapshot = makeSnapshot();
+    const build = (fallbackFromModel?: string) =>
+      buildDeterministicCompatibilityReport({
+        structuredJd: makeJd(ids.map((id) => req(id, 'TECHNICAL_SKILL', 'MANDATORY', ['React']))),
+        assessment: makeAssessment(ids.map((id, i) => evaluation(id, 'MATCHED', [`EV-0${i + 1}`])), {
+          evidenceMap: ids.map((id, i) => ({ ...reactEvidence, evidenceId: `EV-0${i + 1}`, requirementId: id })),
+        }),
+        snapshot,
+        validSourceIds: validIds(snapshot),
+        evaluator: { model: 'lite', fallbackFromModel },
+      });
+    assert.equal(build().overallScore, 100);
+    const fallback = build('pro');
+    assert.equal(fallback.overallScore, 89);
+    assert.equal(fallback.confidenceLevel, 'MEDIUM');
+    assert.ok(fallback.report.insufficientDataWarnings.warnings.some((w) => w.includes('fallback')));
+  });
+
+  it('gives a single-item category only half of its base weight', () => {
+    const ids = ['REQ-01', 'REQ-02', 'REQ-03', 'REQ-04'];
+    const jd = makeJd([
+      ...ids.slice(0, 3).map((id) => req(id, 'TECHNICAL_SKILL', 'MANDATORY', ['React'])),
+      req('REQ-04', 'PROJECT_EXPERIENCE', 'MANDATORY'),
+    ]);
+    const result = run(jd, makeAssessment(ids.map((id) => evaluation(id, 'NOT_EVIDENCED'))));
+    const weight = (category: string) =>
+      result.categoryScores.find((c) => c.category === category)!.weightEffective;
+    assert.equal(weight('TECHNICAL_SKILLS'), 0.7778);
+    assert.equal(weight('PROJECT_EXPERIENCE'), 0.2222);
   });
 });

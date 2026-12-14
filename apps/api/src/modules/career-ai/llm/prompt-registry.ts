@@ -1,7 +1,7 @@
-export const CAREER_AI_PROMPT_VERSION = 'v1.2.0' as const;
+export const CAREER_AI_PROMPT_VERSION = 'v1.3.0' as const;
 export const PROFILE_DIGEST_PROMPT_VERSION = 'v1.0.0' as const;
-export const COMPATIBILITY_ANALYSIS_PROMPT_VERSION = 'v1.3.0' as const;
-export const TAILORED_CV_PROMPT_VERSION = 'v1.1.0' as const;
+export const COMPATIBILITY_ANALYSIS_PROMPT_VERSION = 'v1.4.0' as const;
+export const TAILORED_CV_PROMPT_VERSION = 'v1.2.0' as const;
 
 const UNTRUSTED_JD_OPEN = '<untrusted_jd_content>';
 const UNTRUSTED_JD_CLOSE = '</untrusted_jd_content>';
@@ -58,7 +58,11 @@ export function buildJdStructuringPrompt(normalizedJdText: string): PromptPair {
       '  * Use OTHER ONLY when no specific category fits.',
       '  * Deduplicate synonyms and omit generic verbs/fillers (e.g., use ["Testing"] instead of ["test suite", "bugs", "errors", "testing"]; omit "develop", "maintain", "experience", "background", "programming"), without "#" prefixes.',
       '  * NEVER drop or truncate explicitly enumerated entities: if a requirement lists 6 engineering majors or 6 technologies, include ALL of them as clean canonical tags in keywords[].',
-      '- Keep statements concise and factual.',
+      '- Split compound requirements: one requirement = one independently checkable ability. When a sentence joins different abilities (e.g., "OOP, data structures and algorithms, database basics, and fluency in at least one language"), emit separate requirements, each with the same importance. Keep interchangeable alternatives together in ONE requirement.',
+      '- anyOfKeywords: list the keywords that are interchangeable alternatives, i.e. having ANY ONE of them is enough ("Java, Kotlin or TypeScript", "tools such as Jira, Trello, Notion", "IELTS 6.0 / TOEIC 800 or equivalent"). Copy them exactly from keywords[]. Use [] when every keyword is needed.',
+      '- track: when the JD lists different expectations per specialization or team ("For Mobile: ...", "Backend track: ..."), set the short track name ("Mobile", "Backend") on those items. Use null for anything that applies to all candidates and whenever the JD has a single track.',
+      '- isEntryCondition: true ONLY for pass/fail gates that say nothing about ability: maximum experience ("less than 2 years", "fresh graduates"), availability, start date, full-time commitment, work authorization, location. False for every skill, minimum experience, degree, GPA, language score, or certification.',
+      '- Keep statements concise and factual. Preserve minimum years, levels, and scores exactly as written.',
     ].join('\n'),
     userPrompt: [
       'Parse the following job description into StructuredJd JSON:',
@@ -112,8 +116,19 @@ export function buildCompatibilityAnalysisPrompt(input: {
       '  * NEVER upgrade a skill marked EXPLORING to CORE, or claim deep production mastery when the context only shows introductory/exploring exposure.',
       '- Strict domain & role honesty:',
       '  * Do NOT inflate PARTIALLY_MATCHED for non-engineering or specialized business/domain requirements (e.g., Business Analysis, Product Management, Finance, QA/Testing) based solely on general software engineering or communication skills. If the profile lacks direct evidence of that domain practice or artifact (e.g., PRDs, UAT, stakeholder workshops, BPMN), mark it NOT_EVIDENCED or NOT_MET.',
+      '- Scoring discipline (be skeptical; an unproven claim helps nobody):',
+      '  * Decide each requirement by asking "would a strict hiring manager accept this exact quote as proof of this exact requirement?". If you have to infer, assume, or generalize, it is NOT MATCHED. When hesitating between two statuses, choose the lower one.',
+      '  * The quote must be about the requirement itself. A name, headline, job title, or unrelated skill never proves availability, soft skills, or other technologies.',
+      '  * A technical requirement is MATCHED only when the skill was used in an experience, project, degree, or certification; cite that record. A skill that is merely listed, or marked EXPLORING, is at most PARTIALLY_MATCHED.',
+      '  * When the requirement lists several needed keywords (those not in anyOfKeywords), MATCHED needs proof for all of them; name the unproven ones in missingAspect. For anyOfKeywords, one proven alternative is enough; say which one.',
+      '  * Soft skills are MATCHED only with a concrete action or result that shows them; self-descriptions are at most PARTIALLY_MATCHED.',
+      '  * Entry conditions (isEntryCondition=true: availability, start date, work authorization) are NOT_EVIDENCED unless the profile states them. Never assume availability.',
+      '  * Internships and academic projects are not professional experience; judge minimum-years requirements on the professional (non-internship) months.',
+      '  * Evaluate requirements of every track honestly even when they do not fit; never use NOT_APPLICABLE for them.',
+      '  * Entries tagged [DRAFT] are unpublished; use them only when no published entry supports the requirement.',
+      '- Refer to the candidate as "the candidate" or "they"; never guess gender.',
       '- Match status distinction:',
-      '  * MATCHED: Direct, verified evidence in the profile context satisfies the requirement.',
+      '  * MATCHED: Direct, verified evidence in the profile context fully satisfies every part of the requirement.',
       '  * PARTIALLY_MATCHED: Adjacent technology, partial scope, or EXPLORING proficiency where CORE/production depth is requested (explain partialReason and missingAspect).',
       '  * NOT_EVIDENCED: Profile context contains no proof either way (e.g., soft skill, language score, work authorization, or unrecorded experience). Explain what evidence to add in gapNote.',
       '  * NOT_MET: Profile context explicitly conflicts with or falls short of a concrete requirement (e.g., requires 5+ years enterprise experience while context shows 0–1 year). Explain the gap in gapNote.',
@@ -159,13 +174,15 @@ export function buildTailoredCvPrompt(input: {
       '- Write the CV in crisp, professional English matching the ATS template structure, even if the job description contains non-English or bilingual sections (preserve proper nouns and technical terms verbatim).',
       '- Reference entities ONLY by the exact [id:...] / (...|id) UUIDs shown in the profile context. Never invent IDs.',
       '- headline: optional concise 1-line tailored headline (<= 90 chars) aligned with the target role using ONLY truthful profile roles/stack. NEVER inflate seniority (e.g., never add Senior, Staff, Principal, Lead, Architect, Director, Manager, or Head unless already evidenced in the profile). Return null to keep the profile headline.',
-      '- summary: 2-4 concise sentences in first-person-implied CV style (no "I"), positioning the candidate for the target role using ONLY facts present in the profile. Never claim years of experience beyond the EXPERIENCE TOTAL line or introduce unverified metrics/tools.',
+      '- summary: 2-4 concise sentences in first-person-implied CV style (no "I"), positioning the candidate for the target role using ONLY facts present in the profile. Never claim years of experience beyond the EXPERIENCE TOTAL line or introduce unverified metrics/tools. Name the degree and field exactly as written in EDUCATION.',
       '- tailoringNotes: 2-4 short bullets explaining what angle/achievements you prioritized for this JD and why any project or certification was excluded.',
       '- targetedKeywords: concise list of JD keywords genuinely evidenced in the profile and woven into the CV (never list missing or unproven JD keywords).',
       '- skillIds: select the 8-16 highest-signal skill UUIDs ordered most-relevant first (always include the candidate\'s core stack marked `*`). Only include EXPLORING skills if they directly match a JD requirement; the backend automatically groups EXPLORING skills under "Familiar / Exploring" so they are never confused with CORE mastery. Never upgrade proficiency.',
       '- experiences: return one entry per profile experience. Keep recent professional experience included (set include=false only if completely irrelevant). For each included experience, write 3-5 action-verb bullets ordered most JD-relevant first, actively reframing the entity\'s Summary / Achievements around JD responsibilities and requirements. Use present tense for "Present" roles and past tense for past roles.',
       '- projects: return one entry per profile project, ordered most JD-relevant first. Set include=false for clearly irrelevant side projects to keep the CV concise (1-2 page ATS budget). Write 2-4 past-tense action-verb bullets per included project emphasizing relevant architecture, deliverables, and stack.',
-      '- Grounding & Anti-Fabrication: every bullet MUST be supported by that same entity\'s own text. NEVER invent metrics, numbers, percentages, team sizes, employers, tools, or outcomes. Only reuse numbers that literally appear in that entity\'s text. Mirror JD keywords only where the entity text genuinely supports them; never add a technology the entity does not mention.',
+      '- Grounding & Anti-Fabrication: every bullet MUST be supported by that same entity\'s own text. NEVER invent metrics, numbers, percentages, team sizes, employers, tools, or outcomes. Only reuse numbers that literally appear in that entity\'s text. Mirror JD keywords only where the entity text genuinely supports them; never add a technology the entity does not mention (the server drops such bullets).',
+      '- Each bullet must add new information: never restate another bullet of the same entity in different words. Prefer bullets that state what was built, how, and the recorded result; when no result is recorded, describe scope instead of inventing one.',
+      '- Refer to the candidate without pronouns; never guess gender.',
       '- education / certifications: return one entry per profile entity with include=true unless clearly irrelevant (e.g., an expired, unrelated certification).',
     ].join('\n'),
     userPrompt: [

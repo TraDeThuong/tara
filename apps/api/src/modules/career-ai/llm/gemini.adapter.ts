@@ -219,6 +219,7 @@ export class GeminiLlmProvider implements LlmProvider {
     request: LlmStructuredRequest<TSchema>,
   ): Promise<LlmStructuredResult<z.infer<TSchema>>> {
     let activeModel = this.resolveModel(request.modelTier);
+    let fallbackFromModel: string | undefined;
     const jsonSchema = toStrictJsonSchema(request.schema);
     const temperature = request.temperature ?? 0.2;
     const startedAt = Date.now();
@@ -254,6 +255,7 @@ export class GeminiLlmProvider implements LlmProvider {
           },
           'Primary Gemini model unavailable; falling back to fast model',
         );
+        fallbackFromModel = activeModel;
         activeModel = env.GEMINI_MODEL_FAST;
         firstAttempt = await this.executeGenerateContent({
           model: activeModel,
@@ -286,6 +288,7 @@ export class GeminiLlmProvider implements LlmProvider {
           outputTokens: totalOutputTokens,
           startedAt,
           pricingTable: GEMINI_PRICING_USD,
+          fallbackFromModel,
         }),
       };
     }
@@ -346,6 +349,7 @@ export class GeminiLlmProvider implements LlmProvider {
         outputTokens: totalOutputTokens,
         startedAt,
         pricingTable: GEMINI_PRICING_USD,
+        fallbackFromModel,
       }),
     };
   }

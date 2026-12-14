@@ -89,6 +89,9 @@ function buildMockPayload(request: LlmStructuredRequest<z.ZodType>): unknown {
             originType: 'EXPLICIT',
             statement: 'Experience with Vue and TypeScript',
             keywords: ['Vue', 'TypeScript'],
+            anyOfKeywords: [],
+            track: null,
+            isEntryCondition: false,
           },
           {
             reqId: 'REQ-02',
@@ -97,6 +100,9 @@ function buildMockPayload(request: LlmStructuredRequest<z.ZodType>): unknown {
             originType: 'EXPLICIT',
             statement: 'Backend experience with Node.js and PostgreSQL',
             keywords: ['Node.js', 'PostgreSQL'],
+            anyOfKeywords: [],
+            track: null,
+            isEntryCondition: false,
           },
           {
             reqId: 'REQ-03',
@@ -105,6 +111,9 @@ function buildMockPayload(request: LlmStructuredRequest<z.ZodType>): unknown {
             originType: 'EXPLICIT',
             statement: 'Delivered end-to-end production web projects',
             keywords: ['Projects'],
+            anyOfKeywords: [],
+            track: null,
+            isEntryCondition: false,
           },
           {
             reqId: 'REQ-04',
@@ -113,6 +122,9 @@ function buildMockPayload(request: LlmStructuredRequest<z.ZodType>): unknown {
             originType: 'EXPLICIT',
             statement: 'Include links to portfolio or GitHub projects',
             keywords: ['Portfolio'],
+            anyOfKeywords: [],
+            track: null,
+            isEntryCondition: false,
           },
         ],
       };

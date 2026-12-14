@@ -33,9 +33,9 @@ import {
   formatExternalProfileMarkdown,
 } from './profile-prompt-formatter.js';
 import {
+  type OwnerProfileSnapshotResult,
   isValidSnapshotSourceId,
   prismaProfileSnapshotPort,
-  type OwnerProfileSnapshotResult,
   type ProfileSnapshot,
   type ProfileSnapshotPort,
 } from './profile-snapshot.port.js';
@@ -482,48 +482,6 @@ export function scheduleProfileDigestRefresh(
 
   timer.unref();
   debounceTimers.set(ownerId, timer);
-}
-
-/**
- * Resolve the compact profile context for compatibility analysis:
- * - Uses pre-compiled Option A+B `compactPromptText` when `ProfileAiDigest` matches `snapshotHash`
- * - Otherwise returns deterministic Option A fallback immediately and schedules a background digest build.
- */
-export async function resolveCompactProfileContext(
-  ownerId: string,
-  snapshotResult: OwnerProfileSnapshotResult,
-): Promise<{
-  promptText: string;
-  usedAiDigest: boolean;
-  estimatedTokens: number;
-}> {
-  const row = await prisma.profileAiDigest.findUnique({ where: { ownerId } });
-
-  if (row && isDigestRowFresh(row, snapshotResult.snapshotHash)) {
-    const parsedDigest = ProfileAiDigestContentSchema.safeParse(row.digestJson);
-    if (parsedDigest.success) {
-      // Re-render from the stored digest so deterministic formatter upgrades
-      // (experience totals, EXPIRED tags) apply without rebuilding the digest.
-      const promptText = formatCompactProfileContext(
-        snapshotResult.snapshot,
-        parsedDigest.data,
-      );
-      return {
-        promptText,
-        usedAiDigest: true,
-        estimatedTokens: estimateTokenCount(promptText),
-      };
-    }
-  }
-
-  const promptText = formatCompactProfileContext(snapshotResult.snapshot, null);
-  scheduleProfileDigestRefresh(ownerId, 1000);
-
-  return {
-    promptText,
-    usedAiDigest: false,
-    estimatedTokens: estimateTokenCount(promptText),
-  };
 }
 
 /**

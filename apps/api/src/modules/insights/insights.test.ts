@@ -263,6 +263,51 @@ describe('computeDeterministicInsights', () => {
     assert.equal(result.experienceDepth.quantifiedRatioPercent, 100);
   });
 
+  it('recognizes composite skill names, implied concepts, and skills proven only in prose', () => {
+    const skill = (name: string) => ({
+      id: randomUUID(),
+      name,
+      category: 'Any',
+      proficiency: 'PROFICIENT' as const,
+      featured: false,
+    });
+    const snapshot = createBaseSnapshot({
+      skills: ['Docker & Docker Compose', 'SQL', 'OpenAPI / Swagger', 'Git', 'Kubernetes'].map(skill),
+      experiences: [
+        {
+          id: randomUUID(),
+          company: 'Acme',
+          role: 'Engineer',
+          location: null,
+          workMode: null,
+          startDate: '2024-01-01',
+          endDate: '2025-01-01',
+          isCurrent: false,
+          summary: 'Reviewed pull requests on GitHub and documented the API with OpenAPI.',
+          achievements: [],
+          techStack: ['Docker', 'PostgreSQL 16'],
+        },
+      ],
+    });
+    const { skillMatrix } = computeDeterministicInsights(snapshot, 'hash', DEFAULT_EXTRAS);
+    assert.deepEqual(
+      skillMatrix.unprovenSkills.map((s) => s.name),
+      ['Kubernetes'],
+    );
+    assert.deepEqual(
+      skillMatrix.unlistedTech.map((t) => t.name),
+      ['PostgreSQL 16'],
+    );
+  });
+
+  it('ignores past roles without an end date instead of counting them until today', () => {
+    const months = computeMergedExperienceMonths(
+      [{ startDate: '2024-01-01', endDate: null, isCurrent: false }],
+      new Date('2026-12-01T00:00:00Z'),
+    );
+    assert.equal(months, 0);
+  });
+
   it('partitions intern vs non-intern experience roles and months', () => {
     const snapshot = createBaseSnapshot({
       experiences: [

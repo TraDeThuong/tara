@@ -8,6 +8,13 @@ import {
 import { z } from 'zod';
 import { AppError } from '../../../shared/errors/app-error.js';
 import {
+  expandTechTerms,
+  extractKnownTech,
+  isGenericTechConcept,
+  techTermsOf,
+  textMentionsTerm,
+} from '../../../shared/tech/tech-terms.js';
+import {
   formatExperienceTotalLine,
   stripMarkdownNoise,
 } from '../analysis/profile-prompt-formatter.js';
@@ -218,6 +225,40 @@ function normalizeHttpUrlOrNull(value: string | null | undefined): string | null
   return /^https?:\/\//i.test(trimmed) ? trimmed : null;
 }
 
+/**
+ * Concrete technologies named in `text` that `sourceText` never mentions. Known products are
+ * always checked; `extraTerms` adds the JD's and the owner's own technology names.
+ */
+export function findUngroundedTech(
+  text: string,
+  sourceText: string,
+  extraTerms: Iterable<string> = [],
+): string[] {
+  const mentioned = new Set(extractKnownTech(text));
+  for (const term of extraTerms) {
+    if (textMentionsTerm(text, term)) mentioned.add(term);
+  }
+  const grounded = expandTechTerms(extractKnownTech(sourceText));
+  return [...mentioned].filter(
+    (term) =>
+      !isGenericTechConcept(term) && !grounded.has(term) && !textMentionsTerm(sourceText, term),
+  );
+}
+
+const NEAR_DUPLICATE_SIMILARITY = 0.75;
+
+function contentWords(text: string): Set<string> {
+  return new Set((text.toLowerCase().match(/[\p{L}\p{N}+#]{3,}/gu) ?? []));
+}
+
+function isNearDuplicate(words: Set<string>, existing: Set<string>[]): boolean {
+  return existing.some((other) => {
+    const shared = [...words].filter((word) => other.has(word)).length;
+    const union = words.size + other.size - shared;
+    return union > 0 && shared / union >= NEAR_DUPLICATE_SIMILARITY;
+  });
+}
+
 export interface SanitizeBulletsResult {
   bullets: string[];
   droppedUngrounded: number;
@@ -226,10 +267,13 @@ export interface SanitizeBulletsResult {
 export function sanitizeTailoredBullets(
   rawBullets: string[],
   sourceText: string,
+  extraTechTerms: Iterable<string> = [],
 ): SanitizeBulletsResult {
   const sourceNumbers = extractNumberTokens(sourceText);
   const seen = new Set<string>();
   const bullets: string[] = [];
+  const bulletWords: Set<string>[] = [];
+  const techTerms = [...extraTechTerms];
   let droppedUngrounded = 0;
 
   for (const raw of rawBullets) {
@@ -241,11 +285,17 @@ export function sanitizeTailoredBullets(
         : cleaned;
     const dedupeKey = bullet.toLowerCase();
     if (seen.has(dedupeKey)) continue;
-    if (!hasOnlyGroundedNumbers(bullet, sourceNumbers)) {
+    if (
+      !hasOnlyGroundedNumbers(bullet, sourceNumbers) ||
+      findUngroundedTech(bullet, sourceText, techTerms).length > 0
+    ) {
       droppedUngrounded += 1;
       continue;
     }
+    const words = contentWords(bullet);
+    if (isNearDuplicate(words, bulletWords)) continue;
     seen.add(dedupeKey);
+    bulletWords.push(words);
     bullets.push(bullet);
     if (bullets.length >= CV_MAX_BULLETS_PER_ENTITY) break;
   }
@@ -291,6 +341,7 @@ export interface AssembleCvOptions {
   structuredJd?: StructuredJd;
   snapshotHash?: string;
   now?: Date;
+  extraWarnings?: string[];
 }
 
 export interface AssembleCvResult {
@@ -317,10 +368,19 @@ export function assembleCvContent(
   }
 
   const now = options?.now ?? new Date();
-  const warnings: string[] = [];
+  const warnings: string[] = [...(options?.extraWarnings ?? [])];
   const grounded = new Set<string>([profile.id]);
   const groundedSourceText = profileGroundedSourceText(snapshot, now);
   const profileNumbers = extractNumberTokens(groundedSourceText);
+  const portfolioText = [groundedSourceText, ...snapshot.skills.map((s) => s.name)].join(' \n ');
+  const techVocabulary = new Set<string>(
+    [
+      ...snapshot.skills.map((skill) => skill.name),
+      ...(options?.structuredJd?.requirements ?? [])
+        .filter((req) => req.category === 'TECHNICAL_SKILL')
+        .flatMap((req) => req.keywords),
+    ].flatMap((label) => [...techTermsOf(label)]),
+  );
 
   const draftItemsIncluded =
     snapshot.skills.filter((s) => s.status === 'DRAFT').length +
@@ -381,6 +441,14 @@ export function assembleCvContent(
     );
   }
 
+  const summaryTech = findUngroundedTech(summary, portfolioText, techVocabulary);
+  if (summaryTech.length > 0) {
+    summary = collapseWhitespace(profile.bioShort) || profile.headline;
+    warnings.push(
+      `Model summary claimed technologies absent from your portfolio (${summaryTech.join(', ')}); reverted to the profile short bio.`,
+    );
+  }
+
   // Skills: relevance order from the model, names/proficiency from the snapshot.
   // EXPLORING skills are isolated into a final "Familiar / Exploring" group.
   const skillById = new Map(snapshot.skills.map((skill) => [skill.id, skill]));
@@ -432,7 +500,11 @@ export function assembleCvContent(
   let droppedBullets = 0;
   const experiences = snapshot.experiences.map((exp) => {
     const entry = expDrafts.get(exp.id);
-    const sanitized = sanitizeTailoredBullets(entry?.tailoredBullets ?? [], experienceSourceText(exp));
+    const sanitized = sanitizeTailoredBullets(
+      entry?.tailoredBullets ?? [],
+      experienceSourceText(exp),
+      techVocabulary,
+    );
     droppedBullets += sanitized.droppedUngrounded;
     const summaryFallback = stripMarkdownNoise(exp.summary, CV_MAX_BULLET_CHARS);
     const achievementFallback = fallbackBullets(exp.achievements);
@@ -492,6 +564,7 @@ export function assembleCvContent(
     const sanitized = sanitizeTailoredBullets(
       entry?.tailoredBullets ?? [],
       projectSourceText(project),
+      techVocabulary,
     );
     droppedBullets += sanitized.droppedUngrounded;
     const summaryFallback = stripMarkdownNoise(project.summary, CV_MAX_BULLET_CHARS);
@@ -532,7 +605,7 @@ export function assembleCvContent(
 
   if (droppedBullets > 0) {
     warnings.push(
-      `Dropped ${droppedBullets} bullet(s) containing numbers not present in the source portfolio entry.`,
+      `Dropped ${droppedBullets} bullet(s) containing numbers or technologies not present in the source portfolio entry.`,
     );
   }
 
@@ -600,7 +673,16 @@ export function assembleCvContent(
     groundedSourceIds: [...grounded],
     tailoringMeta: {
       strategyNotes: sanitizeShortList(draft.tailoringNotes, 6, 240),
-      targetedKeywords: sanitizeShortList(draft.targetedKeywords, 25, 60),
+      targetedKeywords: sanitizeShortList(
+        draft.targetedKeywords.filter((keyword) => {
+          const supported = expandTechTerms(extractKnownTech(portfolioText));
+          return [...techTermsOf(keyword)].some(
+            (term) => supported.has(term) || textMentionsTerm(portfolioText, term),
+          );
+        }),
+        25,
+        60,
+      ),
       warnings: [...warnings],
       draftItemsIncluded,
       ...(options?.snapshotHash ? { profileSnapshotHash: options.snapshotHash } : {}),

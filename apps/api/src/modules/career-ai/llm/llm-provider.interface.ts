@@ -21,6 +21,8 @@ export interface LlmUsageTelemetry {
   outputTokens: number;
   latencyMs: number;
   estimatedCostUsd: number | null;
+  /** Set when the requested primary model was unavailable and a fallback answered instead. */
+  fallbackFromModel?: string;
 }
 
 export interface LlmStructuredResult<T> {

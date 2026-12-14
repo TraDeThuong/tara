@@ -14,61 +14,16 @@ import {
   type InsightsUnprovenSkillItem,
   type PortfolioInsightsDeterministic,
 } from '@tara/contracts';
+import {
+  expandTechTerms,
+  extractKnownTech,
+  normalizeTechToken,
+  techTermsOf,
+  textMentionsTerm,
+} from '../../shared/tech/tech-terms.js';
 import type { PublishedPortfolioSnapshot } from './published-snapshot.port.js';
 
-const TECH_ALIAS_MAP: Record<string, string> = {
-  js: 'javascript',
-  'javascript (es6+)': 'javascript',
-  ts: 'typescript',
-  'node.js': 'nodejs',
-  node: 'nodejs',
-  'react.js': 'react',
-  reactjs: 'react',
-  'next.js': 'nextjs',
-  next: 'nextjs',
-  'vue.js': 'vue',
-  vuejs: 'vue',
-  'vue 3': 'vue',
-  'nuxt.js': 'nuxt',
-  nuxtjs: 'nuxt',
-  'nuxt 4': 'nuxt',
-  'nuxt 3': 'nuxt',
-  'express.js': 'express',
-  expressjs: 'express',
-  postgres: 'postgresql',
-  psql: 'postgresql',
-  'prisma orm': 'prisma',
-  tailwind: 'tailwindcss',
-  'tailwind css': 'tailwindcss',
-  'tailwindcss v4': 'tailwindcss',
-  'tailwind css v4': 'tailwindcss',
-  'docker-compose': 'docker compose',
-  'c#': 'csharp',
-  '.net': 'dotnet',
-  'asp.net': 'dotnet',
-  'spring boot': 'springboot',
-  'aws s3': 'aws',
-  'amazon web services': 'aws',
-  'google gemini': 'gemini',
-  'gemini api': 'gemini',
-  'openai api': 'openai',
-  'rest api': 'rest',
-  'restful api': 'rest',
-};
-
-export function normalizeTechToken(raw: string): string {
-  const cleaned = raw
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .replace(/\s*\([^)]*\)\s*/g, ' ')
-    .trim();
-  if (TECH_ALIAS_MAP[cleaned]) {
-    return TECH_ALIAS_MAP[cleaned];
-  }
-  const withoutVersion = cleaned.replace(/\s+v?\d+(?:\.\d+)*(?:\+|x)?$/, '').trim();
-  return TECH_ALIAS_MAP[withoutVersion] ?? withoutVersion;
-}
+export { normalizeTechToken };
 
 const QUANTIFIED_IMPACT_REGEX =
   /(?:\b\d+(?:[.,]\d+)?\s*(?:[%+]|(?:x|ms|s|sec|secs|min|mins|hr|hrs|k|m|b|users?|clients?|requests?|req\/s|rps|tokens?|gb|mb|kb|projects?|repos?|endpoints?|days?|weeks?|months?|years?)\b)|\$\s*\d+(?:[.,]\d+)?)/i;
@@ -98,11 +53,12 @@ export function computeMergedExperienceMonths(
     if (!exp.startDate) continue;
     const startMs = Date.parse(`${exp.startDate}T00:00:00.000Z`);
     if (Number.isNaN(startMs)) continue;
+    // A past role without an end date has an unknown duration; never assume "until today".
+    if (!exp.isCurrent && !exp.endDate) continue;
 
-    const endMs =
-      exp.isCurrent || !exp.endDate
-        ? now.getTime()
-        : Date.parse(`${exp.endDate}T00:00:00.000Z`);
+    const endMs = exp.isCurrent
+      ? now.getTime()
+      : Date.parse(`${exp.endDate}T00:00:00.000Z`);
     if (Number.isNaN(endMs) || endMs < startMs) continue;
 
     intervals.push({ start: startMs, end: endMs });
@@ -193,6 +149,40 @@ export function computeDeterministicInsights(
     });
   }
 
+  // Everything each role/project demonstrates: its tech stack plus its own prose.
+  const proofSources = [
+    ...snapshot.experiences.map((exp) => ({
+      source: {
+        sourceType: 'EXPERIENCE' as const,
+        sourceId: exp.id,
+        title: `${exp.role} @ ${exp.company}`,
+      },
+      techStack: exp.techStack,
+      text: [exp.summary, ...exp.achievements, ...exp.techStack].join(' \n '),
+    })),
+    ...snapshot.projects.map((proj) => ({
+      source: { sourceType: 'PROJECT' as const, sourceId: proj.id, title: proj.title },
+      techStack: proj.techStack,
+      text: [proj.summary, proj.description, ...proj.contributions, ...proj.techStack].join(' \n '),
+    })),
+  ].map(({ source, techStack, text }) => ({
+    source,
+    text,
+    terms: expandTechTerms([
+      ...techStack.flatMap((tech) => [...techTermsOf(tech)]),
+      ...extractKnownTech(text),
+    ]),
+  }));
+
+  const findSkillProof = (skillName: string): InsightsMatchedSourceRef[] => {
+    const terms = [...techTermsOf(skillName)];
+    return proofSources
+      .filter((proof) =>
+        terms.some((term) => proof.terms.has(term) || textMentionsTerm(proof.text, term)),
+      )
+      .map((proof) => proof.source);
+  };
+
   const provenSkills: InsightsProvenSkillItem[] = [];
   const unprovenSkills: InsightsUnprovenSkillItem[] = [];
   const coreStack: InsightsCoreStackItem[] = [];
@@ -214,11 +204,10 @@ export function computeDeterministicInsights(
   let exploringTotal = 0;
 
   for (const skill of snapshot.skills) {
-    const norm = normalizeTechToken(skill.name);
-    if (norm) skillNormSet.add(norm);
+    for (const term of techTermsOf(skill.name)) skillNormSet.add(term);
 
-    const matched = norm ? evidenceByTech.get(norm) : undefined;
-    const proofCount = matched ? matched.sources.length : 0;
+    const matchedSources = findSkillProof(skill.name);
+    const proofCount = matchedSources.length;
 
     if (skill.proficiency === 'CORE') coreTotal += 1;
     else if (skill.proficiency === 'PROFICIENT') proficientTotal += 1;
@@ -248,14 +237,14 @@ export function computeDeterministicInsights(
       });
     }
 
-    if (matched && proofCount > 0) {
+    if (proofCount > 0) {
       provenSkills.push({
         id: skill.id,
         name: skill.name,
         category: skill.category,
         proficiency: skill.proficiency,
         proofCount,
-        matchedSources: matched.sources,
+        matchedSources,
       });
     } else {
       unprovenSkills.push({
@@ -269,7 +258,7 @@ export function computeDeterministicInsights(
 
   const unlistedTech: InsightsUnlistedTechItem[] = [];
   for (const [norm, entry] of evidenceByTech.entries()) {
-    if (!skillNormSet.has(norm)) {
+    if (![...techTermsOf(entry.displayName), norm].some((term) => skillNormSet.has(term))) {
       unlistedTech.push({
         name: entry.displayName,
         count: entry.sources.length,
@@ -307,6 +296,13 @@ export function computeDeterministicInsights(
         quantifiedAchievementsCount += 1;
       }
     }
+  }
+  // Measured project contributions count as impact too; plain ones are descriptions of
+  // scope, so they must not dilute the achievement ratio.
+  for (const proj of snapshot.projects) {
+    const quantified = proj.contributions.filter(isQuantifiedAchievement).length;
+    totalAchievements += quantified;
+    quantifiedAchievementsCount += quantified;
   }
 
   const internExperiences = snapshot.experiences.filter((exp) =>

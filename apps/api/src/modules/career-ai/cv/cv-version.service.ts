@@ -15,9 +15,11 @@ import { prisma } from '../../../shared/db/prisma.js';
 import { AppError } from '../../../shared/errors/app-error.js';
 import { logger } from '../../../shared/logging/logger.js';
 import {
+  computeStructuredJdHash,
   formatCompactProfileContext,
   isCachedStructuredJdValid,
   prismaProfileSnapshotPort,
+  SCORING_ENGINE_VERSION,
   type ProfileSnapshotPort,
 } from '../analysis/index.js';
 import { toTailoredCvDto, toTailoredCvSummaryDto } from '../career-ai.mappers.js';
@@ -140,7 +142,6 @@ export async function generateTailoredCv(
       'Compatibility analysis not found for this job description.',
     );
   }
-  const report = analysisRow ? parseStoredReport(analysisRow.reportJson) : null;
 
   // Facts always come from the owner's current portfolio, so edits made after the
   // analysis are reflected and never contradicted by a stale snapshot.
@@ -153,6 +154,15 @@ export async function generateTailoredCv(
     );
   }
 
+  // Guidance from an outdated analysis (other REQ ids, older portfolio, older scoring rules)
+  // would steer the CV toward matches that no longer hold.
+  const isAnalysisCurrent =
+    analysisRow !== null &&
+    analysisRow.structuredJdHash === computeStructuredJdHash(structuredJd) &&
+    analysisRow.profileSnapshotHash === snapshotHash &&
+    analysisRow.scoringEngineVersion === SCORING_ENGINE_VERSION;
+  const report = isAnalysisCurrent ? parseStoredReport(analysisRow.reportJson) : null;
+
   const { draft, usage } = await generateTailoredCvDraft({
     profileContext: formatCompactProfileContext(snapshot, null),
     structuredJd,
@@ -164,6 +174,10 @@ export async function generateTailoredCv(
     structuredJd,
     snapshotHash,
     now: new Date(),
+    extraWarnings:
+      analysisRow && !isAnalysisCurrent
+        ? ['The compatibility analysis is outdated, so it was not used as guidance; re-analyze the JD first for a better-targeted CV.']
+        : [],
   });
   if (warnings.length > 0) {
     logger.warn({ jdId: jd.id, warnings }, 'Tailored CV grounding adjustments applied');

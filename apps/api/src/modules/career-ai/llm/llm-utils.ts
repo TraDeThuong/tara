@@ -61,6 +61,7 @@ export function buildUsageTelemetry(params: {
   outputTokens: number;
   startedAt: number;
   pricingTable: Record<string, ModelPricingPerMillion>;
+  fallbackFromModel?: string;
 }): LlmUsageTelemetry {
   return {
     provider: params.provider,
@@ -75,5 +76,6 @@ export function buildUsageTelemetry(params: {
       params.inputTokens,
       params.outputTokens,
     ),
+    ...(params.fallbackFromModel ? { fallbackFromModel: params.fallbackFromModel } : {}),
   };
 }

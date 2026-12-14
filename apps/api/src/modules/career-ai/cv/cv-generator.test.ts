@@ -6,6 +6,7 @@ import {
   assembleCvContent,
   collectCvContentSourceIds,
   extractNumberTokens,
+  findUngroundedTech,
   formatCvPeriod,
   hasOnlyGroundedNumbers,
   sanitizeTailoredBullets,
@@ -351,8 +352,35 @@ describe('cv-generator assembleCvContent', () => {
 
 describe('cv-generator helpers', () => {
   it('sanitizes bullet markers, duplicates, and length', () => {
-    const result = sanitizeTailoredBullets(['- Shipped Vue', '• shipped vue', '  ', '1. Wrote tests'], '');
+    const result = sanitizeTailoredBullets(['- Shipped Vue', '• shipped vue', '  ', '1. Wrote tests'], 'Vue');
     assert.deepEqual(result.bullets, ['Shipped Vue', 'Wrote tests']);
+  });
+
+  it('drops bullets naming technologies the entity never mentions', () => {
+    const source = 'Built a REST API with Express and PostgreSQL 16.';
+    const result = sanitizeTailoredBullets(
+      [
+        'Led migration to Kubernetes and Kafka for event streaming',
+        'Built a REST API with Express on a SQL database',
+        'Optimized AcmeDB queries',
+      ],
+      source,
+      ['acmedb'],
+    );
+    assert.deepEqual(result.bullets, ['Built a REST API with Express on a SQL database']);
+    assert.equal(result.droppedUngrounded, 2);
+    assert.deepEqual(findUngroundedTech('We rest and go on', source), []);
+  });
+
+  it('removes near-duplicate bullets', () => {
+    const result = sanitizeTailoredBullets(
+      [
+        'Designed the modular monolith API for the portfolio platform',
+        'Designed the modular monolith API for the whole portfolio platform',
+      ],
+      '',
+    );
+    assert.equal(result.bullets.length, 1);
   });
 
   it('prevents decimal dot stripping (1.5 must not authorize 15) while allowing OAuth 2.0 <-> OAuth2', () => {

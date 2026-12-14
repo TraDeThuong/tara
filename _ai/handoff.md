@@ -271,6 +271,12 @@
     - API (`apps/api/src/modules/career-ai/`): Added UUID-free `formatExternalProfileMarkdown` (`digest` & `full` modes + `redactPii` support), `getExternalProfileContext` (zero LLM calls), `GET /api/v1/admin/career-ai/profile-context` + OpenAPI registration, and `analysis/profile-context-export.test.ts`.
     - Web (`apps/web/app/`): Added `getProfileContext` in `useCareerAi.ts`, `utils/cv-yaml-roundtrip.ts` (`extractStructuredYamlBlock`, `serializeCvEditableYaml`, `parseAndApplyCvYamlPatch` enforcing Fact-Firewall grounding against portfolio skills & `exp-1`/`proj-1`/`edu-1`/`cert-1` keys), `utils/external-ai-handoff.ts` (clean UUID-free JD/Analysis/CV/Insights formatters, 6 presets, token estimation, XML-tagged bundler), `components/admin/career-ai/{ExternalAiCopyModal,CvYamlImportModal}.vue`, and wired Tier 1/2/3 actions into `/admin/career-ai`, `/admin/career-ai/jds/[id]`, `/admin/career-ai/cvs/[versionId]`, `CompatibilityWorkspace.vue`, `ProfileDigestCard.vue`, `ReadinessHeader.vue`, and `/admin/insights`.
     - Verification: `pnpm test`, frontend utility `tsx --test` verification, `pnpm typecheck`, and `pnpm build` all pass with exit code `0`.
+  - **Post-Launch Iteration — Strict Compatibility Scoring Engine 3.0 (`DEC-064`, 2026-12-14):**
+    - API: new `analysis/evidence-rules.ts` (evidence strength, years, entry gates) and `shared/tech/tech-terms.ts` (shared tech vocabulary); `compatibility-engine.ts` adds track selection, category mass, score ceilings, and prose rebuilding. Prompts: JD `v1.3.0`, analysis `v1.4.0`, CV `v1.2.0`. Evaluation reads raw portfolio text instead of `ProfileAiDigest` (`resolveCompactProfileContext` removed). Insights engine `2.2.0`.
+    - Replay of the stored local analyses: 94 → 82–83 and 90 → 68 (both `YES_WITH_TAILORING`).
+    - Verification: `pnpm typecheck`, `pnpm build`, `pnpm test` (`120/120`), `test:db` (`14/14`), `pnpm test:e2e` (`3/3`). Live eval results: see `docs/test-strategy.md` §3.0.
+    - **Open:** gate 3a still fails on `jd-02`.
+    - **Open:** `gemini-3.8-flash` needs about 19–88 s per analysis, but the adapter gives it 17 s (68% of `GEMINI_TIMEOUT_MS=25000`), so nearly every run falls back to `flash-lite` (now shown as a report warning, capped at 89/100). Raising the timeout breaks the 25 s P95 gate; the owner must choose. Not deployed yet; after deployment each JD must be re-analyzed.
   - Optional minor cleanup/future enhancements: owner still enters Projects & Journal content via Admin CMS when ready.
 
 ## 3. Technical Notes for Next Model / Session

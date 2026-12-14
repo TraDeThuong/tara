@@ -20,7 +20,7 @@ import {
   SCORING_ENGINE_VERSION,
   isCachedStructuredJdValid,
   prismaProfileSnapshotPort,
-  resolveCompactProfileContext,
+  formatCompactProfileContext,
   sanitizeStructuredJd,
   structureJdText,
   type ProfileSnapshot,
@@ -558,12 +558,15 @@ export async function analyzeJobDescription(
     message: 'Evaluating JD requirements against your portfolio snapshot...',
   });
 
-  const compactProfile = await resolveCompactProfileContext(ownerId, snapshotResult);
+  // Evaluate raw portfolio text only: quotes are verified against it, so feeding the
+  // AI-written digest would let generated wording pose as evidence (`DEC-064`).
+  const now = new Date();
+  const profileContext = formatCompactProfileContext(snapshotResult.snapshot, null, { now });
 
   const { assessment, usage } = await evaluateCompatibilityWithLlm({
     structuredJd,
     normalizedJdText: jd.normalizedText,
-    profileContext: compactProfile.promptText,
+    profileContext,
     provider: options?.provider,
   });
 
@@ -577,7 +580,9 @@ export async function analyzeJobDescription(
     assessment,
     snapshot: snapshotResult.snapshot,
     validSourceIds: snapshotResult.validSourceIds,
-    usedAiDigest: compactProfile.usedAiDigest,
+    usedAiDigest: false,
+    now,
+    evaluator: { model: usage.model, fallbackFromModel: usage.fallbackFromModel },
   });
 
   try {

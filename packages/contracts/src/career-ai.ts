@@ -171,6 +171,12 @@ export const StructuredRequirementSchema = z.object({
   originType: JdRequirementOriginSchema,
   statement: z.string().min(1),
   keywords: z.array(z.string()),
+  /** Subset of `keywords` that are interchangeable alternatives ("Java, Kotlin or TypeScript"). */
+  anyOfKeywords: z.array(z.string()).optional(),
+  /** Alternate track this item applies to ("Mobile", "Frontend"); null when it applies to everyone. */
+  track: z.string().nullable().optional(),
+  /** Gate such as "under 2 years of experience" or "available full-time": checked, never scored. */
+  isEntryCondition: z.boolean().optional(),
 });
 export type StructuredRequirement = z.infer<typeof StructuredRequirementSchema>;
 
@@ -187,6 +193,19 @@ export const StructuredJdSchema = z.object({
   requirements: z.array(StructuredRequirementSchema).min(1),
 });
 export type StructuredJd = z.infer<typeof StructuredJdSchema>;
+
+/** Strict LLM output variant: every field is required so JSON-schema mode always emits it. */
+export const LlmStructuredJdSchema = StructuredJdSchema.extend({
+  requirements: z
+    .array(
+      StructuredRequirementSchema.extend({
+        anyOfKeywords: z.array(z.string()),
+        track: z.string().nullable(),
+        isEntryCondition: z.boolean(),
+      }),
+    )
+    .min(1),
+});
 
 export const JobDescriptionDtoSchema = z.object({
   id: z.string().uuid(),
@@ -344,6 +363,9 @@ export type CategoryScoreItem = z.infer<typeof CategoryScoreItemSchema>;
  * - SYNTHESIZED: requirement omitted by the LLM -> NOT_EVIDENCED
  * - RULE_NOT_APPLICABLE: administrative category forced to NOT_APPLICABLE
  * - RULE_OVERRIDE: LLM marked an evaluative requirement NOT_APPLICABLE -> NOT_EVIDENCED
+ * - RULE_CAPPED: LLM status lowered because the evidence is too weak, unrelated, or contradicted
+ * - RULE_COMPUTED: decided from recorded dates (maximum-experience gates), not by the LLM
+ * - OTHER_TRACK: requirement belongs to a JD track other than the best-fitting one
  */
 export const RequirementStatusSourceValues = [
   'MODEL',
@@ -351,6 +373,9 @@ export const RequirementStatusSourceValues = [
   'SYNTHESIZED',
   'RULE_NOT_APPLICABLE',
   'RULE_OVERRIDE',
+  'RULE_CAPPED',
+  'RULE_COMPUTED',
+  'OTHER_TRACK',
 ] as const;
 export const RequirementStatusSourceSchema = z.enum(RequirementStatusSourceValues);
 export type RequirementStatusSource = z.infer<typeof RequirementStatusSourceSchema>;
@@ -373,6 +398,9 @@ export const RequirementResultSchema = z.object({
   partialReason: z.string().nullable(),
   missingAspect: z.string().nullable(),
   gapNote: z.string().nullable(),
+  anyOfKeywords: z.array(z.string()).optional(),
+  track: z.string().nullable().optional(),
+  isEntryCondition: z.boolean().optional(),
 });
 export type RequirementResult = z.infer<typeof RequirementResultSchema>;
 
@@ -386,6 +414,11 @@ export const CompatibilityScoringMetaSchema = z.object({
   usedAiDigest: z.boolean().optional(),
   uncappedScore: z.number().int().min(0).max(100).nullable().optional(),
   scoreCapReason: z.string().nullable().optional(),
+  /** Best-fitting JD track that was scored, when the JD offers several. */
+  selectedTrack: z.string().nullable().optional(),
+  evaluatedTracks: z.array(z.string()).optional(),
+  /** Primary model that was unavailable when a weaker fallback model produced the assessment. */
+  fallbackFromModel: z.string().nullable().optional(),
 });
 export type CompatibilityScoringMeta = z.infer<typeof CompatibilityScoringMetaSchema>;
 
