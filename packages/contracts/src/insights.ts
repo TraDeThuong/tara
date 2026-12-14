@@ -9,6 +9,20 @@ import {
 } from './enums.js';
 
 export const INSIGHTS_SCHEMA_VERSION = '1.0.0' as const;
+export const INSIGHTS_SCORING_ENGINE_VERSION = '2.0.0' as const;
+
+export const INSIGHTS_BLENDING_WEIGHTS = {
+  deterministic: 0.4,
+  aiReadiness: 0.6,
+} as const;
+
+export const INSIGHTS_PILLAR_WEIGHTS = {
+  SKILLS: 0.2,
+  EXPERIENCE: 0.25,
+  PROJECTS: 0.3,
+  CREDENTIALS: 0.1,
+  JOURNAL: 0.15,
+} as const;
 
 // ---------------------------------------------------------------------------
 // Domain Enums & Value Sets
@@ -230,6 +244,9 @@ export const InsightsJournalMetricsSchema = z.object({
   valuesCount: z.number().int().nonnegative(),
   horizonsCount: z.number().int().nonnegative(),
   totalPosts: z.number().int().nonnegative(),
+  articleCount: z.number().int().nonnegative().optional(),
+  principlePostCount: z.number().int().nonnegative().optional(),
+  evidenceBackedPostsCount: z.number().int().nonnegative().optional(),
   featuredPosts: z.number().int().nonnegative(),
   totalReadingMinutes: z.number().int().nonnegative(),
   daysSinceLastPost: z.number().int().nonnegative().nullable(),
@@ -277,6 +294,7 @@ export type InsightsCareerAiCrossSignals = z.infer<
 
 export const PortfolioInsightsDeterministicSchema = z.object({
   schemaVersion: z.string(),
+  scoringEngineVersion: z.string().optional(),
   publishedSnapshotHash: z.string(),
   computedAt: z.string(),
   inventory: InsightsInventorySchema,
@@ -305,58 +323,109 @@ export type PortfolioInsightsDeterministic = z.infer<
 // Tier 2: AI Portfolio Self-Assessment (Strict JSON Schema safe)
 // ---------------------------------------------------------------------------
 
+export const InsightsRecruiterPositioningSchema = z.object({
+  inferredRole: z.string().min(1),
+  perceivedSeniority: z.string().min(1),
+  confidence: AnalysisConfidenceSchema,
+  coreDomains: z.array(z.string()),
+  recruiterSummary30s: z.string().min(1),
+  brandConsistencyScore: z.number().int().min(0).max(100),
+  brandConsistencyVerdict: z.string().min(1),
+});
+
+export const InsightsPillarAssessmentSchema = z.object({
+  pillar: InsightsPillarSchema,
+  score: z.number().int().min(0).max(100),
+  headline: z.string().min(1),
+  summary: z.string().min(1),
+  evidenceIds: z.array(z.string()),
+});
+
+export const InsightsStrengthItemSchema = z.object({
+  title: z.string().min(1),
+  detail: z.string().min(1),
+  evidenceIds: z.array(z.string()),
+});
+
+export const InsightsWeaknessItemSchema = z.object({
+  title: z.string().min(1),
+  severity: InsightsSeveritySchema,
+  detail: z.string().min(1),
+  evidenceIds: z.array(z.string()),
+});
+
+export const InsightsPriorityActionSchema = z.object({
+  priority: InsightsSeveritySchema,
+  category: InsightsActionCategorySchema,
+  title: z.string().min(1),
+  rationale: z.string().min(1),
+  expectedImpact: z.string().min(1),
+  targetPath: z.string().min(1),
+});
+
+/**
+ * Strict LLM output schema (no optional/default properties, no overall aiReadinessScore
+ * or duplicate journal score — backend computes those deterministically from pillars).
+ */
+export const LlmPortfolioAssessmentDraftSchema = z.object({
+  schemaVersion: z.string(),
+  recruiterPositioning: InsightsRecruiterPositioningSchema,
+  pillarAssessments: z.array(InsightsPillarAssessmentSchema),
+  strengths: z.array(InsightsStrengthItemSchema),
+  weaknessesAndGaps: z.array(InsightsWeaknessItemSchema),
+  journalThoughtLeadership: z.object({
+    summary: z.string().min(1),
+    alignmentWithPortfolio: z.string().min(1),
+    suggestedTopics: z.array(z.string()),
+  }),
+  priorityActionPlan: z.array(InsightsPriorityActionSchema),
+});
+export type LlmPortfolioAssessmentDraft = z.infer<
+  typeof LlmPortfolioAssessmentDraftSchema
+>;
+
+export const InsightsCappedPillarSchema = z.object({
+  pillar: InsightsPillarSchema,
+  rawScore: z.number().int().min(0).max(100),
+  cappedScore: z.number().int().min(0).max(100),
+  reason: z.string().min(1),
+});
+export type InsightsCappedPillar = z.infer<typeof InsightsCappedPillarSchema>;
+
+export const InsightsScoringMetaSchema = z.object({
+  scoringEngineVersion: z.string(),
+  pillarWeights: z.object({
+    SKILLS: z.number(),
+    EXPERIENCE: z.number(),
+    PROJECTS: z.number(),
+    CREDENTIALS: z.number(),
+    JOURNAL: z.number(),
+  }),
+  blendingWeights: z.object({
+    deterministic: z.number(),
+    aiReadiness: z.number(),
+  }),
+  cappedPillars: z.array(InsightsCappedPillarSchema),
+  missingPillarsFilled: z.array(InsightsPillarSchema),
+  ungroundedPillars: z.array(InsightsPillarSchema),
+});
+export type InsightsScoringMeta = z.infer<typeof InsightsScoringMetaSchema>;
+
 export const PortfolioAssessmentAiReportSchema = z.object({
   schemaVersion: z.string(),
   aiReadinessScore: z.number().int().min(0).max(100),
-  recruiterPositioning: z.object({
-    inferredRole: z.string().min(1),
-    perceivedSeniority: z.string().min(1),
-    confidence: AnalysisConfidenceSchema,
-    coreDomains: z.array(z.string()),
-    recruiterSummary30s: z.string().min(1),
-    brandConsistencyScore: z.number().int().min(0).max(100),
-    brandConsistencyVerdict: z.string().min(1),
-  }),
-  pillarAssessments: z.array(
-    z.object({
-      pillar: InsightsPillarSchema,
-      score: z.number().int().min(0).max(100),
-      headline: z.string().min(1),
-      summary: z.string().min(1),
-      evidenceIds: z.array(z.string()),
-    }),
-  ),
-  strengths: z.array(
-    z.object({
-      title: z.string().min(1),
-      detail: z.string().min(1),
-      evidenceIds: z.array(z.string()),
-    }),
-  ),
-  weaknessesAndGaps: z.array(
-    z.object({
-      title: z.string().min(1),
-      severity: InsightsSeveritySchema,
-      detail: z.string().min(1),
-      evidenceIds: z.array(z.string()),
-    }),
-  ),
+  recruiterPositioning: InsightsRecruiterPositioningSchema,
+  pillarAssessments: z.array(InsightsPillarAssessmentSchema),
+  strengths: z.array(InsightsStrengthItemSchema),
+  weaknessesAndGaps: z.array(InsightsWeaknessItemSchema),
   journalThoughtLeadership: z.object({
     score: z.number().int().min(0).max(100),
     summary: z.string().min(1),
     alignmentWithPortfolio: z.string().min(1),
     suggestedTopics: z.array(z.string()),
   }),
-  priorityActionPlan: z.array(
-    z.object({
-      priority: InsightsSeveritySchema,
-      category: InsightsActionCategorySchema,
-      title: z.string().min(1),
-      rationale: z.string().min(1),
-      expectedImpact: z.string().min(1),
-      targetPath: z.string().min(1),
-    }),
-  ),
+  priorityActionPlan: z.array(InsightsPriorityActionSchema),
+  scoringMeta: InsightsScoringMetaSchema.optional(),
 });
 export type PortfolioAssessmentAiReport = z.infer<
   typeof PortfolioAssessmentAiReportSchema

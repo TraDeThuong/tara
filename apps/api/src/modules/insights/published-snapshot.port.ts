@@ -109,14 +109,18 @@ export interface PublishedInsightsJournalProfile {
 
 export interface PublishedInsightsJournalPost {
   id: string;
+  kind: 'ARTICLE' | 'PRINCIPLE';
   title: string;
   slug: string;
   excerpt: string;
+  contentExcerpt: string;
   category: string;
   readingTimeMinutes: number;
   featured: boolean;
   publishedAt: string;
   contentWordCount: number;
+  linkedEvidenceCount: number;
+  linkedEvidenceLabels: string[];
 }
 
 export interface PublishedPortfolioSnapshot {
@@ -315,6 +319,18 @@ export async function getOwnerPublishedSnapshot(
     prisma.journalPost.findMany({
       where: { ownerId, status: 'PUBLISHED' },
       orderBy: [{ featured: 'desc' }, { publishedAt: 'desc' }, { id: 'asc' }],
+      include: {
+        projectEvidences: {
+          where: { project: { status: 'PUBLISHED' } },
+          orderBy: [{ sortOrder: 'asc' }],
+          select: { project: { select: { title: true } } },
+        },
+        experienceEvidences: {
+          where: { workExperience: { status: 'PUBLISHED' } },
+          orderBy: [{ sortOrder: 'asc' }],
+          select: { workExperience: { select: { role: true, company: true } } },
+        },
+      },
     }),
   ]);
 
@@ -411,17 +427,28 @@ export async function getOwnerPublishedSnapshot(
             horizons: coerceJsonArray(journalProfileRow.horizonsJson),
           }
         : null,
-    journalPosts: journalPostRows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      slug: row.slug,
-      excerpt: row.excerpt,
-      category: row.category,
-      readingTimeMinutes: row.readingTimeMinutes,
-      featured: row.featured,
-      publishedAt: (row.publishedAt ?? row.createdAt).toISOString().slice(0, 10),
-      contentWordCount: countWords(row.content),
-    })),
+    journalPosts: journalPostRows.map((row) => {
+      const projectLabels = row.projectEvidences.map((ev) => `Project: ${ev.project.title}`);
+      const experienceLabels = row.experienceEvidences.map(
+        (ev) => `Exp: ${ev.workExperience.role} @ ${ev.workExperience.company}`,
+      );
+      const linkedEvidenceLabels = [...projectLabels, ...experienceLabels];
+      return {
+        id: row.id,
+        kind: row.kind,
+        title: row.title,
+        slug: row.slug,
+        excerpt: row.excerpt,
+        contentExcerpt: stripMarkdownNoise(row.content, 550),
+        category: row.category,
+        readingTimeMinutes: row.readingTimeMinutes,
+        featured: row.featured,
+        publishedAt: (row.publishedAt ?? row.createdAt).toISOString().slice(0, 10),
+        contentWordCount: countWords(row.content),
+        linkedEvidenceCount: linkedEvidenceLabels.length,
+        linkedEvidenceLabels,
+      };
+    }),
   };
 
   const snapshotJson = canonicalJsonStringify(snapshot);
@@ -464,15 +491,27 @@ export function formatPublishedInsightsPrompt(
 ): string {
   const sections: string[] = [];
 
+  const activeCertsCount =
+    deterministic.credentialsHealth.validCerts +
+    deterministic.credentialsHealth.expiringSoonCerts;
+  const articleCount =
+    deterministic.journalMetrics.articleCount ??
+    snapshot.journalPosts.filter((p) => p.kind === 'ARTICLE').length;
+  const principlePostCount =
+    deterministic.journalMetrics.principlePostCount ??
+    snapshot.journalPosts.filter((p) => p.kind === 'PRINCIPLE').length;
+  const evidenceBackedPostsCount =
+    deterministic.journalMetrics.evidenceBackedPostsCount ??
+    snapshot.journalPosts.filter((p) => p.linkedEvidenceCount > 0).length;
+
   sections.push(
     [
-      'DETERMINISTIC SUMMARY:',
-      `- Completeness Score: ${deterministic.completenessScore}/100`,
-      `- Skill Evidence Coverage: ${deterministic.skillMatrix.evidenceCoveragePercent}% (${deterministic.skillMatrix.provenSkills.length} proven / ${snapshot.skills.length} published skills, ${deterministic.skillMatrix.unlistedTech.length} unlisted project/exp tech)`,
+      'DETERMINISTIC TELEMETRY (FACTS ONLY — DO NOT COPY AS A SCORE):',
+      `- Skills: ${deterministic.skillMatrix.evidenceCoveragePercent}% evidence coverage (${deterministic.skillMatrix.provenSkills.length} proven / ${snapshot.skills.length} published skills, ${deterministic.inventory.coreStack} core stack, ${deterministic.skillMatrix.unlistedTech.length} unlisted project/exp tech)`,
       `- Experience: ${deterministic.experienceDepth.totalRoles} roles, ${deterministic.experienceDepth.totalExperienceMonths} merged months, ${deterministic.experienceDepth.quantifiedAchievementsCount}/${deterministic.experienceDepth.totalAchievements} quantified achievements (${deterministic.experienceDepth.quantifiedRatioPercent}%)`,
-      `- Projects: ${deterministic.projectDepth.totalProjects} total (${deterministic.projectDepth.teamCount} team, ${deterministic.projectDepth.soloCount} solo, ${deterministic.projectDepth.withLiveUrl} live, ${deterministic.projectDepth.withRepoUrl} repo, ${deterministic.projectDepth.withVideo} video)`,
-      `- Credentials: ${deterministic.credentialsHealth.educationCount} education, ${deterministic.credentialsHealth.certificationCount} certs (${deterministic.credentialsHealth.expiredCerts} expired, ${deterministic.credentialsHealth.expiringSoonCerts} expiring soon)`,
-      `- Journal: profilePublished=${deterministic.journalMetrics.hasPublishedProfile}, ${deterministic.journalMetrics.totalPosts} posts (${deterministic.journalMetrics.totalReadingMinutes} min total reading)`,
+      `- Projects: ${deterministic.projectDepth.totalProjects} total (${deterministic.projectDepth.teamCount} team, ${deterministic.projectDepth.soloCount} solo, ${deterministic.projectDepth.withLiveUrl} live, ${deterministic.projectDepth.withRepoUrl} repo, ${deterministic.projectDepth.withVideo} video, ${deterministic.projectDepth.detailedCaseStudyCount} detailed case studies >=500 chars)`,
+      `- Credentials: ${deterministic.credentialsHealth.educationCount} education, ${activeCertsCount} active certs (${deterministic.credentialsHealth.expiringSoonCerts} expiring soon), ${deterministic.credentialsHealth.expiredCerts} expired certs`,
+      `- Journal: profilePublished=${deterministic.journalMetrics.hasPublishedProfile}, ${articleCount} technical articles, ${principlePostCount} principle write-ups, ${evidenceBackedPostsCount} evidence-backed posts (${deterministic.journalMetrics.totalReadingMinutes} min total reading)`,
     ].join('\n'),
   );
 
@@ -563,7 +602,7 @@ export function formatPublishedInsightsPrompt(
       if (proj.contributions.length > 0) {
         lines.push(`  Contributions: ${proj.contributions.join(' | ')}`);
       }
-      const desc = stripMarkdownNoise(proj.description, 520);
+      const desc = stripMarkdownNoise(proj.description, 1000);
       if (desc) {
         lines.push(`  Case Study: ${desc}`);
       }
@@ -614,11 +653,30 @@ export function formatPublishedInsightsPrompt(
       lines.push('- Journal Showcase Profile: Not published.');
     }
 
-    for (const post of snapshot.journalPosts) {
-      lines.push(
-        `- [id:${post.id}] POST (${post.publishedAt}, ${post.category}, ${post.readingTimeMinutes}m${post.featured ? ', featured' : ''}): "${post.title}" — ${stripMarkdownNoise(post.excerpt, 200)}`,
-      );
-    }
+    const DETAIL_POST_LIMIT = 8;
+    snapshot.journalPosts.forEach((post, index) => {
+      if (index < DETAIL_POST_LIMIT) {
+        lines.push(
+          `- [id:${post.id}] ${post.kind} (${post.publishedAt}, ${post.category}, ${post.contentWordCount}w, ${post.readingTimeMinutes}m${post.featured ? ', featured' : ''}): "${post.title}"`,
+        );
+        const cleanExcerpt = stripMarkdownNoise(post.excerpt, 200);
+        if (cleanExcerpt) {
+          lines.push(`  Excerpt: ${cleanExcerpt}`);
+        }
+        if (post.contentExcerpt) {
+          lines.push(`  Body Excerpt: ${post.contentExcerpt}`);
+        }
+        if (post.linkedEvidenceLabels.length > 0) {
+          lines.push(
+            `  Linked Portfolio Proof: ${post.linkedEvidenceLabels.slice(0, 6).join('; ')}`,
+          );
+        }
+      } else {
+        lines.push(
+          `- [id:${post.id}] ${post.kind} (${post.publishedAt}, ${post.category}, ${post.contentWordCount}w): "${post.title}"`,
+        );
+      }
+    });
     sections.push(lines.join('\n'));
   } else {
     sections.push('PUBLISHED JOURNAL: None yet.');
@@ -631,7 +689,7 @@ export function formatPublishedInsightsPrompt(
         ? cross.topRecurringGaps.map((g) => `${g.label} (${g.count}x)`).join('; ')
         : 'none';
     sections.push(
-      `CAREER AI MARKET SIGNALS (${cross.analyzedJdCount} JDs, avg score ${cross.averageJdScore ?? 'N/A'}): Top recurring gaps = ${gapText}`,
+      `HISTORICAL CAREER AI MARKET SIGNALS (advisory context for suggested actions only — do NOT penalize a pillar if the current published portfolio already addresses a past gap; ${cross.analyzedJdCount} recent JDs, avg score ${cross.averageJdScore ?? 'N/A'}): Top recurring gaps = ${gapText}`,
     );
   }
 

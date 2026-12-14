@@ -1,5 +1,6 @@
 import {
   INSIGHTS_SCHEMA_VERSION,
+  INSIGHTS_SCORING_ENGINE_VERSION,
   SKILL_FEATURED_MAX,
   type InsightsAuditChecklistItem,
   type InsightsCareerAiCrossSignals,
@@ -62,7 +63,11 @@ export function normalizeTechToken(raw: string): string {
     .replace(/\s+/g, ' ')
     .replace(/\s*\([^)]*\)\s*/g, ' ')
     .trim();
-  return TECH_ALIAS_MAP[cleaned] ?? cleaned;
+  if (TECH_ALIAS_MAP[cleaned]) {
+    return TECH_ALIAS_MAP[cleaned];
+  }
+  const withoutVersion = cleaned.replace(/\s+v?\d+(?:\.\d+)*(?:\+|x)?$/, '').trim();
+  return TECH_ALIAS_MAP[withoutVersion] ?? withoutVersion;
 }
 
 const QUANTIFIED_IMPACT_REGEX =
@@ -335,7 +340,7 @@ export function computeDeterministicInsights(
     if (proj.videoUrl) withVideo += 1;
     if (proj.contributions.length > 0) withContributions += 1;
     if (proj.startDate) withTimeline += 1;
-    if (proj.description.trim().length >= 250) detailedCaseStudyCount += 1;
+    if (proj.description.trim().length >= 500) detailedCaseStudyCount += 1;
   }
 
   const projectDepth = {
@@ -364,20 +369,24 @@ export function computeDeterministicInsights(
   let expiredCerts = 0;
   let verifiedUrlCerts = 0;
   let withImageCerts = 0;
+  let activeVerifiedCerts = 0;
   const alerts: InsightsCredentialAlert[] = [];
 
   for (const cert of snapshot.certifications) {
     if (cert.credentialUrl) verifiedUrlCerts += 1;
     if (cert.hasImage) withImageCerts += 1;
+    const hasProof = Boolean(cert.credentialUrl || cert.hasImage);
 
     if (!cert.expiryDate) {
       validCerts += 1;
+      if (hasProof) activeVerifiedCerts += 1;
       continue;
     }
 
     const expiryMs = Date.parse(`${cert.expiryDate}T23:59:59.999Z`);
     if (Number.isNaN(expiryMs)) {
       validCerts += 1;
+      if (hasProof) activeVerifiedCerts += 1;
       continue;
     }
 
@@ -391,6 +400,7 @@ export function computeDeterministicInsights(
       });
     } else if (expiryMs - nowMs <= ninetyDaysMs) {
       expiringSoonCerts += 1;
+      if (hasProof) activeVerifiedCerts += 1;
       alerts.push({
         id: cert.id,
         name: cert.name,
@@ -399,6 +409,7 @@ export function computeDeterministicInsights(
       });
     } else {
       validCerts += 1;
+      if (hasProof) activeVerifiedCerts += 1;
     }
   }
 
@@ -416,12 +427,19 @@ export function computeDeterministicInsights(
 
   let totalReadingMinutes = 0;
   let featuredPosts = 0;
+  let articleCount = 0;
+  let principlePostCount = 0;
+  let evidenceBackedPostsCount = 0;
   let latestPostMs: number | null = null;
   const journalCategoryMap = new Map<string, number>();
 
   for (const post of snapshot.journalPosts) {
     totalReadingMinutes += post.readingTimeMinutes;
     if (post.featured) featuredPosts += 1;
+    if (post.kind === 'PRINCIPLE') principlePostCount += 1;
+    else articleCount += 1;
+    if ((post.linkedEvidenceCount ?? 0) > 0) evidenceBackedPostsCount += 1;
+
     journalCategoryMap.set(
       post.category,
       (journalCategoryMap.get(post.category) ?? 0) + 1,
@@ -443,6 +461,9 @@ export function computeDeterministicInsights(
     valuesCount: snapshot.journalProfile?.values.length ?? 0,
     horizonsCount: snapshot.journalProfile?.horizons.length ?? 0,
     totalPosts: snapshot.journalPosts.length,
+    articleCount,
+    principlePostCount,
+    evidenceBackedPostsCount,
     featuredPosts,
     totalReadingMinutes,
     daysSinceLastPost,
@@ -457,65 +478,91 @@ export function computeDeterministicInsights(
   // ---------------------------------------------------------------------------
   let profileScore = 0;
   if (snapshot.profile) {
-    profileScore += 8; // Core identity & headline
-    if (snapshot.profile.hasAvatar) profileScore += 4;
-    if (snapshot.profile.bioLong.trim().length >= 160) profileScore += 4;
+    profileScore += 6; // Core identity & headline
+    if (snapshot.profile.hasAvatar) profileScore += 3;
+    if (snapshot.profile.bioLong.trim().length >= 160) profileScore += 3;
     if (snapshot.profile.socialLinksCount >= 2 && snapshot.profile.contactEmail) {
-      profileScore += 4;
+      profileScore += 3;
     } else if (snapshot.profile.socialLinksCount >= 1 || snapshot.profile.contactEmail) {
-      profileScore += 2;
+      profileScore += 1;
     }
   }
 
   let skillsScore = 0;
-  if (snapshot.skills.length >= 8) skillsScore += 10;
-  else if (snapshot.skills.length >= 4) skillsScore += 6;
-  else if (snapshot.skills.length >= 1) skillsScore += 3;
+  if (snapshot.skills.length >= 6) skillsScore += 8;
+  else if (snapshot.skills.length >= 3) skillsScore += 5;
+  else if (snapshot.skills.length >= 1) skillsScore += 2;
 
   if (coreStack.length >= 3) skillsScore += 5;
   else if (coreStack.length >= 1) skillsScore += 2;
 
-  skillsScore += Math.round((evidenceCoveragePercent / 100) * 10);
+  skillsScore += Math.round((evidenceCoveragePercent / 100) * 12);
   skillsScore = Math.min(25, skillsScore);
 
   let expProjScore = 0;
-  if (snapshot.experiences.length >= 1) expProjScore += 6;
-  if (quantifiedAchievementsCount >= 2) expProjScore += 6;
-  else if (totalAchievements >= 1) expProjScore += 3;
+  if (snapshot.experiences.length >= 2 || experienceDepth.totalExperienceMonths >= 12) {
+    expProjScore += 8;
+  } else if (snapshot.experiences.length >= 1) {
+    expProjScore += 6;
+  }
+
+  if (
+    quantifiedAchievementsCount >= 3 ||
+    (quantifiedAchievementsCount >= 2 && experienceDepth.quantifiedRatioPercent >= 50)
+  ) {
+    expProjScore += 8;
+  } else if (quantifiedAchievementsCount >= 1) {
+    expProjScore += 5;
+  } else if (totalAchievements >= 1) {
+    expProjScore += 2;
+  }
 
   if (snapshot.projects.length >= 3) expProjScore += 8;
-  else if (snapshot.projects.length >= 1) expProjScore += 4;
+  else if (snapshot.projects.length === 2) expProjScore += 6;
+  else if (snapshot.projects.length === 1) expProjScore += 3;
 
   if (snapshot.projects.length > 0) {
     const provenProjects = snapshot.projects.filter(
       (p) => Boolean(p.liveUrl || p.repoUrl || p.videoUrl),
     ).length;
-    const ratio = provenProjects / snapshot.projects.length;
-    expProjScore += Math.round(ratio * 6);
+    const provenRatio = provenProjects / snapshot.projects.length;
+    expProjScore += Math.round(provenRatio * 8);
 
-    const detailedRatio = detailedCaseStudyCount / snapshot.projects.length;
-    expProjScore += Math.round(detailedRatio * 4);
+    const detailedOrStructuredCount = snapshot.projects.filter(
+      (p) =>
+        p.description.trim().length >= 500 ||
+        (p.contributions.length >= 2 && p.description.trim().length >= 250),
+    ).length;
+    const detailedRatio = detailedOrStructuredCount / snapshot.projects.length;
+    expProjScore += Math.round(detailedRatio * 5);
+
+    const structuredMetaCount = snapshot.projects.filter(
+      (p) => Boolean(p.startDate) && p.contributions.length > 0,
+    ).length;
+    const structuredRatio = structuredMetaCount / snapshot.projects.length;
+    expProjScore += Math.round(structuredRatio * 3);
   }
-  expProjScore = Math.min(30, expProjScore);
+  expProjScore = Math.min(40, expProjScore);
 
   let credentialsScore = 0;
-  if (snapshot.education.length >= 1) credentialsScore += 5;
-  if (snapshot.certifications.length >= 1) {
-    credentialsScore += 3;
-    if (verifiedUrlCerts > 0 || withImageCerts > 0) credentialsScore += 2;
-  }
-  credentialsScore = Math.min(10, credentialsScore);
+  if (snapshot.education.length >= 1) credentialsScore += 4;
+  const activeCerts = validCerts + expiringSoonCerts;
+  if (activeCerts >= 1) credentialsScore += 2;
+  if (activeVerifiedCerts >= 1) credentialsScore += 2;
+  credentialsScore = Math.min(8, credentialsScore);
 
   let journalScore = 0;
   if (snapshot.journalProfile) {
-    journalScore += 4;
+    journalScore += 3;
     if (journalMetrics.horizonsCount >= 2 && journalMetrics.valuesCount >= 2) {
-      journalScore += 3;
+      journalScore += 2;
     }
   }
-  if (snapshot.journalPosts.length >= 2) journalScore += 8;
-  else if (snapshot.journalPosts.length === 1) journalScore += 5;
-  journalScore = Math.min(15, journalScore);
+  if (articleCount >= 2) journalScore += 7;
+  else if (articleCount === 1 && principlePostCount >= 1) journalScore += 6;
+  else if (articleCount === 1) journalScore += 5;
+  else if (articleCount === 0 && principlePostCount >= 1) journalScore += 3;
+  journalScore = Math.min(12, journalScore);
 
   const completenessScore = Math.min(
     100,
@@ -686,10 +733,21 @@ export function computeDeterministicInsights(
       detail: 'Technical write-ups demonstrate architecture thinking beyond bullet points.',
       fixPath: '/admin/journal',
     });
+  } else if (articleCount === 0 && principlePostCount > 0) {
+    auditChecklist.push({
+      id: 'no-journal-articles',
+      severity: 'LOW',
+      area: 'JOURNAL',
+      title: 'Publish technical Journal articles alongside Principle notes',
+      detail:
+        'You have published Operating Principle write-ups, but adding deep-dive engineering articles strengthens thought leadership.',
+      fixPath: '/admin/journal',
+    });
   }
 
   return {
     schemaVersion: INSIGHTS_SCHEMA_VERSION,
+    scoringEngineVersion: INSIGHTS_SCORING_ENGINE_VERSION,
     publishedSnapshotHash,
     computedAt,
     inventory: {
@@ -705,11 +763,11 @@ export function computeDeterministicInsights(
     },
     completenessScore,
     completenessBreakdown: {
-      profile: { score: profileScore, maxScore: 20 },
+      profile: { score: profileScore, maxScore: 15 },
       skills: { score: skillsScore, maxScore: 25 },
-      experienceProjects: { score: expProjScore, maxScore: 30 },
-      credentials: { score: credentialsScore, maxScore: 10 },
-      journal: { score: journalScore, maxScore: 15 },
+      experienceProjects: { score: expProjScore, maxScore: 40 },
+      credentials: { score: credentialsScore, maxScore: 8 },
+      journal: { score: journalScore, maxScore: 12 },
     },
     skillMatrix: {
       byCategory,

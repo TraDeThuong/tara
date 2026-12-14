@@ -306,12 +306,20 @@ const brandTheme = computed(() => getScoreTheme(brandScore.value));
                   </span>
                 </div>
 
-                <span
-                  class="font-mono text-sm font-bold tabular-nums"
-                  :class="getScoreTheme(pillar.score).text"
-                >
-                  {{ pillar.score }}<span class="text-[10px] font-normal text-(--ink-muted)">%</span>
-                </span>
+                <div class="flex items-center gap-2">
+                  <span
+                    v-if="aiReport.scoringMeta?.pillarWeights?.[pillar.pillar]"
+                    class="rounded border border-(--glass-border) bg-(--surface-elevated)/60 px-1.5 py-0.5 font-mono text-[9px] font-semibold tracking-wider text-(--ink-muted)"
+                  >
+                    WT {{ Math.round(aiReport.scoringMeta.pillarWeights[pillar.pillar] * 100) }}%
+                  </span>
+                  <span
+                    class="font-mono text-sm font-bold tabular-nums"
+                    :class="getScoreTheme(pillar.score).text"
+                  >
+                    {{ pillar.score }}<span class="text-[10px] font-normal text-(--ink-muted)">%</span>
+                  </span>
+                </div>
               </div>
 
               <!-- Pillar Title -->

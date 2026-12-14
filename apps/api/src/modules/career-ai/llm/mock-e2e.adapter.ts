@@ -285,12 +285,11 @@ function buildMockPayload(request: LlmStructuredRequest<z.ZodType>): unknown {
       };
     }
 
-    case 'PortfolioAssessmentAiReport': {
+    case 'LlmPortfolioAssessmentDraft': {
       const ids = extractInsightsSourceIds(request.userPrompt);
       const cite = ids.slice(0, 2);
       return {
         schemaVersion: INSIGHTS_SCHEMA_VERSION,
-        aiReadinessScore: 78,
         recruiterPositioning: {
           inferredRole: 'Full-stack TypeScript Engineer',
           perceivedSeniority: 'Junior',
@@ -309,10 +308,31 @@ function buildMockPayload(request: LlmStructuredRequest<z.ZodType>): unknown {
             evidenceIds: cite,
           },
           {
+            pillar: 'EXPERIENCE',
+            score: 76,
+            headline: 'Relevant applied engineering experience',
+            summary: 'Published work history demonstrates real delivery.',
+            evidenceIds: cite,
+          },
+          {
             pillar: 'PROJECTS',
             score: 80,
             headline: 'Clear project architecture',
             summary: 'Projects document context and technical stack.',
+            evidenceIds: cite,
+          },
+          {
+            pillar: 'CREDENTIALS',
+            score: 74,
+            headline: 'Solid formal foundation',
+            summary: 'Education and active credentials support technical readiness.',
+            evidenceIds: cite,
+          },
+          {
+            pillar: 'JOURNAL',
+            score: 75,
+            headline: 'Thoughtful technical writing',
+            summary: 'Published articles reinforce architectural depth.',
             evidenceIds: cite,
           },
         ],
@@ -320,6 +340,11 @@ function buildMockPayload(request: LlmStructuredRequest<z.ZodType>): unknown {
           {
             title: 'Grounded Full-stack Delivery',
             detail: 'Skills align closely with published projects.',
+            evidenceIds: cite,
+          },
+          {
+            title: 'Cohesive Technical Narrative',
+            detail: 'Portfolio and journal present a unified engineering identity.',
             evidenceIds: cite,
           },
         ],
@@ -332,7 +357,6 @@ function buildMockPayload(request: LlmStructuredRequest<z.ZodType>): unknown {
           },
         ],
         journalThoughtLeadership: {
-          score: 75,
           summary: 'Published articles reinforce architectural depth.',
           alignmentWithPortfolio: 'Strong alignment with full-stack portfolio themes.',
           suggestedTopics: ['PostgreSQL Indexing Strategies', 'End-to-End Type Safety'],

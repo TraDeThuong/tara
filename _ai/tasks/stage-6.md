@@ -38,10 +38,10 @@
 - [X] **6.3 Cloud Provisioning, Domain, HTTPS/SSL & R2 Production Cutover**
 
   - [X] Provision Azure for Students `Standard_B2ats_v2` (originally `East Asia` `20.255.50.203`, migrated `2026-12-13` to **`85.211.240.30`** in a Gemini-supported region after Google AI Studio returned `400 User location is not supported` from Hong Kong IP; Ubuntu 24.04 LTS, 2 GB SSD swap, `vm.overcommit_memory = 1`, UFW `22`/`80`/`443`, Docker `29.10.2` + Compose `v5.8.1`)
-  - [ ] Update DuckDNS (`thanhtra-tara.duckdns.org`) → `85.211.240.30`, verify live `https://thanhtra-tara.duckdns.org`, and delete old `East Asia` (`20.255.50.203`) VM/Resource Group on Azure Portal to stay within 1 free Student VM
+  - [ ] Delete old `East Asia` (`20.255.50.203`) VM/Resource Group on Azure Portal to stay within 1 free Student VM (temporary DuckDNS `thanhtra-tara.duckdns.org` is now superseded by `tara-thanhtra.id.vn`)
   - [X] Issue Let's Encrypt TLS certificates via Certbot (transferred valid certs to `85.211.240.30`: HTTP `301` → HTTPS, `HSTS`, `nosniff`, `/api-docs` `404`, `/api/v1/*` vs `/api/_nuxt_icon/*` routing verified)
   - [X] Configure production R2 buckets (`tara-media-prod` with CORS + `r2.dev`; private `taradb-backups` with 30-day lifecycle rule) and `/opt/tara/.env.prod` (`chmod 600`)
-  - [ ] Owner rotates initial `OWNER` password via `https://thanhtra-tara.duckdns.org/admin/account` (owner already navigated there; rotate R2 token pasted in session chat if not yet rolled)
+  - [ ] Owner rotates initial `OWNER` password via `https://tara-thanhtra.id.vn/admin/account` (rotate R2 token pasted in session chat if not yet rolled)
 
 - [X] **6.4 CI/CD Pipeline**
 
@@ -63,12 +63,12 @@
   - [X] Record Stage 6 learning notes in `_learning/stage-6/` (`README.md`, `01`–`07`: Production Docker, DevOps infrastructure trade-offs, Linux & Nginx, SSL/TLS, CI/CD, PostgreSQL backup/restore)
   - [ ] Update `_ai/tasks/stage-6.md`, `_ai/journey.md`, and `_ai/handoff.md` on Stage 6 completion
 
-- [ ] **6.7 Custom Domain Cutover (`tara-thanhtra.id.vn` — P.A Việt Nam + Cloudflare DNS)**
+- [X] **6.7 Custom Domain Cutover (`tara-thanhtra.id.vn` — P.A Việt Nam + Cloudflare DNS — Completed 2026-12-14)**
 
-  - [X] Register `tara-thanhtra.id.vn` at P.A Việt Nam (Order `BZYE3ZRA46`, `0 VND`, `2026-12-13` → `2028-12-13`; currently `Mới` / `pendingCreate` awaiting registrar/VNNIC approval; check `support.pavietnam.vn` / email if CCCD/eKYC follow-up is requested)
-  - [X] Create `tara-thanhtra.id.vn` DNS zone on Cloudflare Free (`A` record `@` → update to **`85.211.240.30`**, `DNS only` / grey cloud; assigned NS `elliott.ns.cloudflare.com`, `naomi.ns.cloudflare.com`)
-  - [ ] Ensure Cloudflare R2 `tara-media-prod` CORS `AllowedOrigins` includes `https://tara-thanhtra.id.vn` alongside `https://thanhtra-tara.duckdns.org`
-  - [ ] Once P.A Việt Nam activates `tara-thanhtra.id.vn` (`Đang sử dụng`), swap Nameservers at `support.pavietnam.vn` from `ns1/ns2.pavietnam.vn` to `elliott.ns.cloudflare.com` + `naomi.ns.cloudflare.com` and verify `dig +short tara-thanhtra.id.vn` returns `85.211.240.30`
-  - [ ] Cut over Azure VPS (`85.211.240.30`, `/opt/tara/.env.prod`): set `TARA_DOMAIN=tara-thanhtra.id.vn`, run `docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --force-recreate api nginx`, issue Let's Encrypt certificate (`certbot certonly --webroot -w /var/www/certbot -d tara-thanhtra.id.vn`), and `restart nginx`
-  - [ ] Verify live HTTPS at `https://tara-thanhtra.id.vn` (`/health` `200`, `/api-docs` `404`, Admin login cookie, R2 upload), optionally attach R2 custom domain `media.tara-thanhtra.id.vn`, remove DuckDNS from R2 CORS, and delete old DuckDNS cert (`certbot delete --cert-name thanhtra-tara.duckdns.org`)
-  - [ ] Update `docs/decisions.md` (`DEC-060`) to reflect `tara-thanhtra.id.vn` once live
+  - [X] Register `tara-thanhtra.id.vn` at P.A Việt Nam (Order `BZYE3ZRA46`, `0 VND`, `2026-12-13` → `2028-12-13`; activated `Đang sử dụng` on `2026-12-14`)
+  - [X] Create `tara-thanhtra.id.vn` DNS zone on Cloudflare Free (`A` record `@` → `85.211.240.30`, `DNS only` / grey cloud; assigned NS `elliott.ns.cloudflare.com`, `naomi.ns.cloudflare.com`)
+  - [X] Update Cloudflare R2 `tara-media-prod` CORS `AllowedOrigins` to include `https://tara-thanhtra.id.vn` and remove `https://thanhtra-tara.duckdns.org` after cutover
+  - [X] Swap Nameservers at P.A Việt Nam (`access.pavietnam.vn`) from `ns1/ns2.pavietnam.vn` to `elliott.ns.cloudflare.com` + `naomi.ns.cloudflare.com` and verify `dig` returns `85.211.240.30`
+  - [X] Cut over Azure VPS (`85.211.240.30`, `/opt/tara/.env.prod`): set `TARA_DOMAIN=tara-thanhtra.id.vn`, run `docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --force-recreate api nginx`, issue Let's Encrypt certificate (`certbot certonly --webroot -w /var/www/certbot -d tara-thanhtra.id.vn`, expires `2027-03-14`), and `restart nginx`
+  - [X] Verify live HTTPS at `https://tara-thanhtra.id.vn` (HTTP `301` → HTTPS, `/health` `200`, `/healthz` `200`, `/api-docs` `404`, `/` `200`, `/journal` `200`, `/api/v1/public/portfolio` `200`, `/admin` `302` → `/admin/login`, Admin login & R2 CORS verified), delete old DuckDNS cert (`certbot delete --cert-name thanhtra-tara.duckdns.org`); optional R2 custom domain `media.tara-thanhtra.id.vn` left deferred
+  - [X] Update `docs/decisions.md` (`DEC-060`) to reflect `tara-thanhtra.id.vn`

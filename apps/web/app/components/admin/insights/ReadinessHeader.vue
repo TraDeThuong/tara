@@ -456,6 +456,10 @@ const isViewingHistorical = computed(
           <UIcon name="i-lucide-server" class="h-3 w-3" />
           {{ activeAssessment.provider }} :: {{ activeAssessment.model }}
         </span>
+        <template v-if="activeAssessment.aiReport?.scoringMeta?.scoringEngineVersion">
+          <span class="opacity-40">|</span>
+          <span>ENGINE <strong class="font-medium text-(--ink-secondary)">v{{ activeAssessment.aiReport.scoringMeta.scoringEngineVersion }}</strong></span>
+        </template>
         <span class="opacity-40">|</span>
         <span>TRIGGER: <strong class="font-medium text-(--ink-secondary)">{{ activeAssessment.triggerSource }}</strong></span>
         <template v-if="activeAssessment.latencyMs !== null">

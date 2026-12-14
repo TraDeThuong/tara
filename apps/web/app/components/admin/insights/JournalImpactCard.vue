@@ -91,7 +91,17 @@ const cadenceLabel = computed(() => {
               {{ journalMetrics.totalPosts }}
             </p>
             <p class="mt-1 font-mono text-[11px] tabular-nums text-(--ink-secondary)">
-              {{ journalMetrics.totalReadingMinutes }}m read · {{ journalMetrics.featuredPosts }} featured
+              <template
+                v-if="
+                  journalMetrics.articleCount !== undefined &&
+                    journalMetrics.principlePostCount !== undefined
+                "
+              >
+                {{ journalMetrics.articleCount }} articles · {{ journalMetrics.principlePostCount }} principles · {{ journalMetrics.totalReadingMinutes }}m read
+              </template>
+              <template v-else>
+                {{ journalMetrics.totalReadingMinutes }}m read · {{ journalMetrics.featuredPosts }} featured
+              </template>
             </p>
           </div>
         </div>

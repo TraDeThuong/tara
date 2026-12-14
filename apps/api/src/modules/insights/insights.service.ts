@@ -1,14 +1,22 @@
 import {
   CompatibilityReportSchema,
+  INSIGHTS_BLENDING_WEIGHTS,
+  INSIGHTS_PILLAR_WEIGHTS,
   INSIGHTS_SCHEMA_VERSION,
+  INSIGHTS_SCORING_ENGINE_VERSION,
+  InsightsPillarValues,
+  LlmPortfolioAssessmentDraftSchema,
   PortfolioAssessmentAiReportSchema,
   PortfolioInsightsDeterministicSchema,
+  type InsightsCappedPillar,
   type InsightsCareerAiCrossSignals,
   type InsightsEvidenceSourceType,
+  type InsightsPillar,
   type InsightsRecentGrowthEvent,
   type InsightsSyncEvent,
   type InsightsSyncState,
   type InsightsTriggerSource,
+  type LlmPortfolioAssessmentDraft,
   type PortfolioAssessmentAiReport,
   type PortfolioAssessmentDto,
   type PortfolioAssessmentHistoryPoint,
@@ -30,6 +38,7 @@ import {
 import {
   formatPublishedInsightsPrompt,
   prismaPublishedSnapshotPort,
+  type PublishedPortfolioSnapshot,
   type PublishedSnapshotPort,
 } from './published-snapshot.port.js';
 
@@ -76,16 +85,193 @@ function sanitizeActionPath(rawPath: string): string {
   return '/admin';
 }
 
+function resolvePillarGroundingAndCap(
+  pillar: InsightsPillar,
+  snapshot: PublishedPortfolioSnapshot,
+  deterministic: PortfolioInsightsDeterministic,
+  validEvidenceCount: number,
+): {
+  hasPublishedData: boolean;
+  isUngrounded: boolean;
+  cap: { max: number; reason: string } | null;
+} {
+  const activeCerts =
+    deterministic.credentialsHealth.validCerts +
+    deterministic.credentialsHealth.expiringSoonCerts;
+
+  const hasPublishedData = (() => {
+    switch (pillar) {
+      case 'SKILLS':
+        return snapshot.skills.length > 0;
+      case 'EXPERIENCE':
+        return snapshot.experiences.length > 0;
+      case 'PROJECTS':
+        return snapshot.projects.length > 0;
+      case 'CREDENTIALS':
+        return snapshot.education.length > 0 || activeCerts > 0;
+      case 'JOURNAL':
+        return snapshot.journalProfile !== null || snapshot.journalPosts.length > 0;
+    }
+  })();
+
+  const isUngrounded = hasPublishedData && validEvidenceCount === 0;
+  const candidates: Array<{ max: number; reason: string }> = [];
+
+  switch (pillar) {
+    case 'SKILLS':
+      if (snapshot.skills.length === 0) {
+        candidates.push({ max: 10, reason: 'No published skills' });
+      } else if (deterministic.skillMatrix.provenSkills.length === 0) {
+        candidates.push({
+          max: 55,
+          reason: 'No skills backed by published work or projects',
+        });
+      }
+      break;
+    case 'EXPERIENCE':
+      if (snapshot.experiences.length === 0) {
+        candidates.push({ max: 15, reason: 'No published work experiences' });
+      }
+      break;
+    case 'PROJECTS':
+      if (snapshot.projects.length === 0) {
+        candidates.push({ max: 10, reason: 'No published projects' });
+      } else if (
+        deterministic.projectDepth.withLiveUrl === 0 &&
+        deterministic.projectDepth.withRepoUrl === 0 &&
+        deterministic.projectDepth.withVideo === 0
+      ) {
+        candidates.push({
+          max: 70,
+          reason: 'No verifiable live, repository, or video proof links',
+        });
+      }
+      break;
+    case 'CREDENTIALS':
+      if (snapshot.education.length === 0 && activeCerts === 0) {
+        candidates.push({
+          max: 15,
+          reason: 'No published education or active certifications',
+        });
+      }
+      break;
+    case 'JOURNAL':
+      if (!snapshot.journalProfile && snapshot.journalPosts.length === 0) {
+        candidates.push({ max: 15, reason: 'No published journal profile or posts' });
+      } else if (snapshot.journalPosts.length === 0) {
+        candidates.push({
+          max: 45,
+          reason: 'Journal profile published without any posts',
+        });
+      } else if ((deterministic.journalMetrics.articleCount ?? 0) === 0) {
+        candidates.push({
+          max: 70,
+          reason: 'Only principle posts published; no technical articles yet',
+        });
+      }
+      break;
+  }
+
+  if (isUngrounded) {
+    candidates.push({
+      max: 75,
+      reason: 'No valid entity citations provided for pillar',
+    });
+  }
+
+  candidates.sort((a, b) => a.max - b.max);
+  return {
+    hasPublishedData,
+    isUngrounded,
+    cap: candidates[0] ?? null,
+  };
+}
+
 /**
- * Strip fabricated UUID citations, clamp scores, and normalize paths from the LLM output.
+ * Enforce canonical 5 pillars, strip fabricated UUIDs, apply deterministic anti-inflation
+ * caps, synchronize Journal scores, and compute aiReadinessScore deterministically.
  */
-export function sanitizeAiReport(
-  raw: PortfolioAssessmentAiReport,
+export function buildGroundedInsightsReport(
+  raw: LlmPortfolioAssessmentDraft,
+  snapshot: PublishedPortfolioSnapshot,
+  deterministic: PortfolioInsightsDeterministic,
   validSourceIds: Map<string, InsightsEvidenceSourceType>,
 ): PortfolioAssessmentAiReport {
+  const rawByPillar = new Map<
+    InsightsPillar,
+    LlmPortfolioAssessmentDraft['pillarAssessments'][number]
+  >();
+  for (const item of raw.pillarAssessments) {
+    if (!rawByPillar.has(item.pillar)) {
+      rawByPillar.set(item.pillar, item);
+    }
+  }
+
+  const cappedPillars: InsightsCappedPillar[] = [];
+  const missingPillarsFilled: InsightsPillar[] = [];
+  const ungroundedPillars: InsightsPillar[] = [];
+
+  const canonicalPillars = InsightsPillarValues.map((pillar) => {
+    const rawItem = rawByPillar.get(pillar);
+    if (!rawItem) {
+      missingPillarsFilled.push(pillar);
+      return {
+        pillar,
+        score: 0,
+        headline: 'Not evaluated',
+        summary: 'Insufficient published data or omitted by evaluator.',
+        evidenceIds: [] as string[],
+      };
+    }
+
+    const evidenceIds = sanitizeEvidenceIds(rawItem.evidenceIds, validSourceIds);
+    const rawScore = clampScore(rawItem.score);
+    const { isUngrounded, cap } = resolvePillarGroundingAndCap(
+      pillar,
+      snapshot,
+      deterministic,
+      evidenceIds.length,
+    );
+
+    if (isUngrounded) {
+      ungroundedPillars.push(pillar);
+    }
+
+    let finalScore = rawScore;
+    if (cap && rawScore > cap.max) {
+      finalScore = cap.max;
+      cappedPillars.push({
+        pillar,
+        rawScore,
+        cappedScore: finalScore,
+        reason: cap.reason,
+      });
+    }
+
+    return {
+      pillar,
+      score: finalScore,
+      headline: rawItem.headline.trim(),
+      summary: rawItem.summary.trim(),
+      evidenceIds,
+    };
+  });
+
+  const aiReadinessScore = clampScore(
+    canonicalPillars.reduce(
+      (sum, item) => sum + item.score * INSIGHTS_PILLAR_WEIGHTS[item.pillar],
+      0,
+    ),
+  );
+  const journalPillar = canonicalPillars.find((p) => p.pillar === 'JOURNAL')!;
+  const rawBrandScore = clampScore(raw.recruiterPositioning.brandConsistencyScore);
+  const brandConsistencyScore = snapshot.profile
+    ? rawBrandScore
+    : Math.min(40, rawBrandScore);
+
   return PortfolioAssessmentAiReportSchema.parse({
     schemaVersion: INSIGHTS_SCHEMA_VERSION,
-    aiReadinessScore: clampScore(raw.aiReadinessScore),
+    aiReadinessScore,
     recruiterPositioning: {
       inferredRole: raw.recruiterPositioning.inferredRole.trim(),
       perceivedSeniority: raw.recruiterPositioning.perceivedSeniority.trim(),
@@ -98,16 +284,10 @@ export function sanitizeAiReport(
         ),
       ).slice(0, 8),
       recruiterSummary30s: raw.recruiterPositioning.recruiterSummary30s.trim(),
-      brandConsistencyScore: clampScore(raw.recruiterPositioning.brandConsistencyScore),
+      brandConsistencyScore,
       brandConsistencyVerdict: raw.recruiterPositioning.brandConsistencyVerdict.trim(),
     },
-    pillarAssessments: raw.pillarAssessments.slice(0, 5).map((item) => ({
-      pillar: item.pillar,
-      score: clampScore(item.score),
-      headline: item.headline.trim(),
-      summary: item.summary.trim(),
-      evidenceIds: sanitizeEvidenceIds(item.evidenceIds, validSourceIds),
-    })),
+    pillarAssessments: canonicalPillars,
     strengths: raw.strengths.slice(0, 6).map((item) => ({
       title: item.title.trim(),
       detail: item.detail.trim(),
@@ -120,7 +300,7 @@ export function sanitizeAiReport(
       evidenceIds: sanitizeEvidenceIds(item.evidenceIds, validSourceIds),
     })),
     journalThoughtLeadership: {
-      score: clampScore(raw.journalThoughtLeadership.score),
+      score: journalPillar.score,
       summary: raw.journalThoughtLeadership.summary.trim(),
       alignmentWithPortfolio: raw.journalThoughtLeadership.alignmentWithPortfolio.trim(),
       suggestedTopics: Array.from(
@@ -139,6 +319,14 @@ export function sanitizeAiReport(
       expectedImpact: item.expectedImpact.trim(),
       targetPath: sanitizeActionPath(item.targetPath),
     })),
+    scoringMeta: {
+      scoringEngineVersion: INSIGHTS_SCORING_ENGINE_VERSION,
+      pillarWeights: { ...INSIGHTS_PILLAR_WEIGHTS },
+      blendingWeights: { ...INSIGHTS_BLENDING_WEIGHTS },
+      cappedPillars,
+      missingPillarsFilled,
+      ungroundedPillars,
+    },
   });
 }
 
@@ -216,6 +404,7 @@ async function fetchExtrasForDeterministic(
   recentRevisions: InsightsRecentGrowthEvent[];
   careerAiCrossSignals: InsightsCareerAiCrossSignals;
 }> {
+  const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
   const [revisionRows, analysisRows] = await Promise.all([
     prisma.portfolioRevision.findMany({
       where: {
@@ -233,10 +422,14 @@ async function fetchExtrasForDeterministic(
       },
     }),
     prisma.compatibilityAnalysis.findMany({
-      where: { ownerId },
+      where: {
+        ownerId,
+        createdAt: { gte: ninetyDaysAgo },
+      },
       orderBy: [{ createdAt: 'desc' }],
-      take: 10,
+      take: 25,
       select: {
+        jobDescriptionId: true,
         overallScore: true,
         reportJson: true,
       },
@@ -251,10 +444,21 @@ async function fetchExtrasForDeterministic(
     createdAt: row.createdAt.toISOString(),
   }));
 
+  // Keep only the latest analysis per JobDescription (max 10 distinct JDs) so
+  // repeated re-runs on the same JD do not distort recurring gap counts.
+  const distinctAnalyses: typeof analysisRows = [];
+  const seenJdIds = new Set<string>();
+  for (const row of analysisRows) {
+    if (seenJdIds.has(row.jobDescriptionId)) continue;
+    seenJdIds.add(row.jobDescriptionId);
+    distinctAnalyses.push(row);
+    if (distinctAnalyses.length >= 10) break;
+  }
+
   let scoreSum = 0;
   const gapCounts = new Map<string, { label: string; count: number }>();
 
-  for (const row of analysisRows) {
+  for (const row of distinctAnalyses) {
     scoreSum += row.overallScore;
     const parsedReport = CompatibilityReportSchema.safeParse(row.reportJson);
     if (!parsedReport.success) continue;
@@ -282,9 +486,11 @@ async function fetchExtrasForDeterministic(
   return {
     recentRevisions,
     careerAiCrossSignals: {
-      analyzedJdCount: analysisRows.length,
+      analyzedJdCount: distinctAnalyses.length,
       averageJdScore:
-        analysisRows.length > 0 ? Math.round(scoreSum / analysisRows.length) : null,
+        distinctAnalyses.length > 0
+          ? Math.round(scoreSum / distinctAnalyses.length)
+          : null,
       topRecurringGaps,
     },
   };
@@ -293,15 +499,21 @@ async function fetchExtrasForDeterministic(
 function isAssessmentFresh(
   row: Pick<
     PortfolioAssessment,
-    'publishedSnapshotHash' | 'schemaVersion' | 'promptVersion' | 'status'
+    | 'publishedSnapshotHash'
+    | 'schemaVersion'
+    | 'promptVersion'
+    | 'status'
+    | 'deterministicMetricsJson'
   > | null,
   currentHash: string,
 ): boolean {
   if (!row || row.status !== 'READY') return false;
+  const det = row.deterministicMetricsJson as Partial<PortfolioInsightsDeterministic>;
   return (
     row.publishedSnapshotHash === currentHash &&
     row.schemaVersion === INSIGHTS_SCHEMA_VERSION &&
-    row.promptVersion === PORTFOLIO_INSIGHTS_PROMPT_VERSION
+    row.promptVersion === PORTFOLIO_INSIGHTS_PROMPT_VERSION &&
+    det?.scoringEngineVersion === INSIGHTS_SCORING_ENGINE_VERSION
   );
 }
 
@@ -401,8 +613,8 @@ export async function runPortfolioAssessment(
     const prompt = buildPortfolioAssessmentPrompt(compactContext);
 
     const llmResult = await provider.generateStructured({
-      schemaName: 'PortfolioAssessmentAiReport',
-      schema: PortfolioAssessmentAiReportSchema,
+      schemaName: 'LlmPortfolioAssessmentDraft',
+      schema: LlmPortfolioAssessmentDraftSchema,
       systemPrompt: prompt.systemPrompt,
       userPrompt: prompt.userPrompt,
       promptVersion: prompt.promptVersion,
@@ -411,12 +623,15 @@ export async function runPortfolioAssessment(
       maxOutputTokens: 3072,
     });
 
-    const sanitizedReport = sanitizeAiReport(
+    const sanitizedReport = buildGroundedInsightsReport(
       llmResult.data,
+      snapshotResult.snapshot,
+      deterministic,
       snapshotResult.validSourceIds,
     );
-    const blendedScore = Math.round(
-      deterministic.completenessScore * 0.4 + sanitizedReport.aiReadinessScore * 0.6,
+    const blendedScore = clampScore(
+      deterministic.completenessScore * INSIGHTS_BLENDING_WEIGHTS.deterministic +
+        sanitizedReport.aiReadinessScore * INSIGHTS_BLENDING_WEIGHTS.aiReadiness,
     );
 
     const saved = await prisma.portfolioAssessment.update({
