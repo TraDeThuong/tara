@@ -5,7 +5,9 @@ import type { ProfileSnapshot } from '../analysis/profile-snapshot.port.js';
 import {
   assembleCvContent,
   collectCvContentSourceIds,
+  extractNumberTokens,
   formatCvPeriod,
+  hasOnlyGroundedNumbers,
   sanitizeTailoredBullets,
   type LlmTailoredCvDraft,
 } from './cv-generator.js';
@@ -132,7 +134,10 @@ function makeSnapshot(): ProfileSnapshot {
 function makeDraft(overrides?: Partial<LlmTailoredCvDraft>): LlmTailoredCvDraft {
   return {
     schemaVersion: '1.0.0',
+    headline: null,
     summary: 'Frontend engineer focused on Vue dashboards.',
+    tailoringNotes: ['Prioritized Vue dashboard performance and full-stack delivery.'],
+    targetedKeywords: ['Vue', 'Node.js'],
     skillIds: [SKILL_NODE, SKILL_VUE],
     experiences: [
       {
@@ -229,12 +234,134 @@ describe('cv-generator assembleCvContent', () => {
     snapshot.profile = null;
     assert.throws(() => assembleCvContent(snapshot, makeDraft()), /Profile/);
   });
+
+  it('reverts summary with ungrounded numbers to bioShort and rejects inflated headline seniority', () => {
+    const { content, warnings } = assembleCvContent(
+      makeSnapshot(),
+      makeDraft({
+        headline: 'Senior Staff Architect',
+        summary: 'Delivered 12 enterprise microservices with 99% uptime.',
+      }),
+    );
+    assert.equal(content.header.headline, 'Full-stack developer');
+    assert.equal(content.summary, 'Builds Vue and Node.js products.');
+    assert.ok(warnings.some((w) => w.includes('unverified seniority')));
+    assert.ok(warnings.some((w) => w.includes('Model summary contained numbers')));
+  });
+
+  it('accepts a truthful tailored headline without seniority inflation', () => {
+    const { content } = assembleCvContent(
+      makeSnapshot(),
+      makeDraft({ headline: 'Vue & Node.js Developer' }),
+    );
+    assert.equal(content.header.headline, 'Vue & Node.js Developer');
+  });
+
+  it('isolates EXPLORING skills into Familiar / Exploring', () => {
+    const { content } = assembleCvContent(
+      makeSnapshot(),
+      makeDraft({ skillIds: [SKILL_VUE, SKILL_FIGMA, SKILL_NODE] }),
+    );
+    assert.deepEqual(
+      content.skills.map((g) => g.category),
+      ['Frontend', 'Backend', 'Familiar / Exploring'],
+    );
+    assert.deepEqual(
+      content.skills[2]!.items.map((i) => i.name),
+      ['Figma'],
+    );
+  });
+
+  it('preserves LLM project ordering, puts included first, and falls back to project.summary', () => {
+    const snapshot = makeSnapshot();
+    snapshot.projects[1]!.contributions = [];
+    snapshot.projects[1]!.summary = 'Interactive 2D canvas game engine.';
+    const { content } = assembleCvContent(
+      snapshot,
+      makeDraft({
+        projects: [
+          { sourceId: PROJECT_SIDE, include: true, tailoredBullets: [] },
+          { sourceId: PROJECT_ID, include: false, tailoredBullets: ['Designed a modular monolith API'] },
+        ],
+      }),
+    );
+    assert.deepEqual(
+      content.projects.map((p) => p.sourceId),
+      [PROJECT_SIDE, PROJECT_ID],
+    );
+    assert.equal(content.projects[0]!.included, true);
+    assert.deepEqual(content.projects[0]!.tailoredBullets, ['Interactive 2D canvas game engine.']);
+    assert.equal(content.projects[1]!.included, false);
+  });
+
+  it('populates tailoringMeta, counts DRAFT items, and flags language requirements', () => {
+    const snapshot = makeSnapshot();
+    snapshot.skills[0]!.status = 'DRAFT';
+    const { content } = assembleCvContent(snapshot, makeDraft(), {
+      snapshotHash: 'hash-123',
+      structuredJd: {
+        schemaVersion: '1.0.0',
+        roleTitle: 'Frontend Developer',
+        seniorityLevel: 'Junior',
+        domain: 'Web',
+        hiringStatus: 'ACTIVE',
+        targetTimeline: null,
+        region: null,
+        summary: 'Vue role',
+        responsibilities: [],
+        requirements: [
+          {
+            reqId: 'REQ-01',
+            category: 'LANGUAGE',
+            importance: 'MANDATORY',
+            originType: 'EXPLICIT',
+            statement: 'IELTS 6.5+',
+            keywords: ['English'],
+          },
+        ],
+      },
+    });
+    assert.equal(content.tailoringMeta?.profileSnapshotHash, 'hash-123');
+    assert.equal(content.tailoringMeta?.draftItemsIncluded, 1);
+    assert.deepEqual(content.tailoringMeta?.targetedKeywords, ['Vue', 'Node.js']);
+    assert.ok(content.tailoringMeta?.strategyNotes[0]?.includes('Vue dashboard'));
+    assert.ok(content.tailoringMeta?.warnings.some((w) => w.includes('DRAFT portfolio')));
+    assert.ok(content.tailoringMeta?.warnings.some((w) => w.includes('language requirement')));
+  });
+
+  it('does not treat ISO start/end dates as grounded metric numbers for experience bullets', () => {
+    const { content, warnings } = assembleCvContent(
+      makeSnapshot(),
+      makeDraft({
+        experiences: [
+          {
+            sourceId: EXP_ID,
+            include: true,
+            tailoredBullets: ['Scaled API to 2023 requests/sec', 'Built the customer dashboard in Vue 3'],
+          },
+        ],
+      }),
+    );
+    assert.deepEqual(content.experiences[0]!.tailoredBullets, [
+      'Built the customer dashboard in Vue 3',
+    ]);
+    assert.ok(warnings.some((w) => w.includes('Dropped 1 bullet')));
+  });
 });
 
 describe('cv-generator helpers', () => {
   it('sanitizes bullet markers, duplicates, and length', () => {
     const result = sanitizeTailoredBullets(['- Shipped Vue', '• shipped vue', '  ', '1. Wrote tests'], '');
     assert.deepEqual(result.bullets, ['Shipped Vue', 'Wrote tests']);
+  });
+
+  it('prevents decimal dot stripping (1.5 must not authorize 15) while allowing OAuth 2.0 <-> OAuth2', () => {
+    const decimalSource = extractNumberTokens('1.5 years of experience');
+    assert.equal(hasOnlyGroundedNumbers('Delivered 15 projects', decimalSource), false);
+    assert.equal(hasOnlyGroundedNumbers('1.5 years of experience', decimalSource), true);
+
+    const oauthSource = extractNumberTokens('Implemented OAuth 2.0 authentication');
+    assert.equal(hasOnlyGroundedNumbers('Built OAuth2 login flow', oauthSource), true);
   });
 
   it('formats periods deterministically', () => {

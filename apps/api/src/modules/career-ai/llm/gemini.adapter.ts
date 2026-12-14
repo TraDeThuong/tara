@@ -231,7 +231,7 @@ export class GeminiLlmProvider implements LlmProvider {
 
     const primaryAttemptTimeoutMs =
       activeModel !== env.GEMINI_MODEL_FAST
-        ? Math.min(env.GEMINI_TIMEOUT_MS, Math.max(8_000, Math.floor(env.GEMINI_TIMEOUT_MS * 0.52)))
+        ? Math.min(env.GEMINI_TIMEOUT_MS, Math.max(8_000, Math.floor(env.GEMINI_TIMEOUT_MS * 0.68)))
         : env.GEMINI_TIMEOUT_MS;
 
     try {

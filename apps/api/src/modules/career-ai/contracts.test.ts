@@ -179,6 +179,20 @@ describe('CvContentSchema & CV request bodies', () => {
       (cv) => (cv.schemaVersion = '0.9.0'),
       (cv) => (cv.experiences = [{ sourceId: 'x', company: '', role: 'r', period: 'p', location: null, tailoredBullets: [], included: true }]),
       (cv) => delete cv.languages,
+      (cv) => (cv.header.links = [{ label: 'GitHub', url: 'javascript:alert(1)' }]),
+      (cv) => (cv.header.links = [{ label: 'Site', url: 'example.com' }]),
+      (cv) =>
+        (cv.projects = [
+          {
+            sourceId: SKILL_ID,
+            title: 'Proj',
+            role: null,
+            techStack: [],
+            url: 'ftp://example.com',
+            tailoredBullets: [],
+            included: true,
+          },
+        ]),
     ];
     for (const mutate of cases) {
       const cv = structuredClone(validCv()) as Record<string, any>;
@@ -193,5 +207,20 @@ describe('CvContentSchema & CV request bodies', () => {
     assert.equal(GenerateCvBodySchema.safeParse({ compatibilityAnalysisId: 'abc' }).success, false);
     assert.equal(UpdateCvBodySchema.safeParse({ title: '' }).success, false);
     assert.equal(UpdateCvBodySchema.safeParse({ contentJson: validCv() }).success, true);
+    const withMeta = {
+      ...validCv(),
+      header: {
+        ...validCv().header,
+        links: [{ label: 'GitHub', url: 'https://github.com/owner' }],
+      },
+      tailoringMeta: {
+        strategyNotes: ['Prioritized Vue experience'],
+        targetedKeywords: ['Vue', 'TypeScript'],
+        warnings: [],
+        draftItemsIncluded: 0,
+        profileSnapshotHash: 'abc123',
+      },
+    };
+    assert.equal(CvContentSchema.safeParse(withMeta).success, true);
   });
 });

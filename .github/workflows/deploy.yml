@@ -8,8 +8,16 @@ on:
         type: boolean
         default: false
   push:
-    tags:
-      - "v*"
+    branches:
+      - main
+    paths-ignore:
+      - "docs/**"
+      - "_ai/**"
+      - "*.md"
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
 
 permissions:
   contents: read

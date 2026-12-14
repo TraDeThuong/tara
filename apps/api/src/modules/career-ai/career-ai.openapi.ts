@@ -15,6 +15,8 @@ import {
   JobDescriptionDtoSchema,
   PaginationQuerySchema,
   ProfileAiDigestStatusDtoSchema,
+  ProfileContextExportDtoSchema,
+  ProfileContextQuerySchema,
   RefreshProfileDigestBodySchema,
   StructureJdBodySchema,
   TailoredCvDtoSchema,
@@ -48,6 +50,11 @@ const CompatibilityAnalysisListResponseSchema = openApiRegistry.register(
 const ProfileAiDigestStatusResponseSchema = openApiRegistry.register(
   'ProfileAiDigestStatusResponse',
   dataEnvelope(ProfileAiDigestStatusDtoSchema),
+);
+
+const ProfileContextExportResponseSchema = openApiRegistry.register(
+  'ProfileContextExportResponse',
+  dataEnvelope(ProfileContextExportDtoSchema),
 );
 
 const AnalyzeHeadersOpenApiSchema = z.object({
@@ -149,6 +156,25 @@ openApiRegistry.registerPath({
       description: 'Profile AI Digest status',
       content: { 'application/json': { schema: ProfileAiDigestStatusResponseSchema } },
     },
+    401: Error401,
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'get',
+  path: '/api/v1/admin/career-ai/profile-context',
+  tags: ['Career AI'],
+  summary: 'Export clean, UUID-free Profile Markdown (digest & full) for external AI assistants',
+  security: [{ cookieAuth: [] }],
+  request: {
+    query: ProfileContextQuerySchema,
+  },
+  responses: {
+    200: {
+      description: 'Clean Markdown profile context export',
+      content: { 'application/json': { schema: ProfileContextExportResponseSchema } },
+    },
+    400: Error400,
     401: Error401,
   },
 });
@@ -547,6 +573,22 @@ openApiRegistry.registerPath({
       description: 'Tailored CV version updated',
       content: { 'application/json': { schema: TailoredCvResponseSchema } },
     },
+    400: Error400,
+    401: Error401,
+    403: Error403,
+    404: CvError404,
+  },
+});
+
+openApiRegistry.registerPath({
+  method: 'delete',
+  path: '/api/v1/admin/career-ai/cvs/{versionId}',
+  tags: ['Career AI'],
+  summary: 'Delete a tailored CV version',
+  security: [{ cookieAuth: [] }],
+  request: { params: CvVersionIdParamSchema },
+  responses: {
+    204: { description: 'Tailored CV version deleted' },
     400: Error400,
     401: Error401,
     403: Error403,

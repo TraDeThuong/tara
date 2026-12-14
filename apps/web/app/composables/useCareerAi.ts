@@ -361,6 +361,13 @@ export function useCareerAi() {
     );
   }
 
+  async function deleteCv(versionId: string): Promise<void> {
+    await api.requestRaw<void>(
+      `/api/v1/admin/career-ai/cvs/${encodeURIComponent(versionId)}`,
+      { method: 'DELETE' },
+    );
+  }
+
   async function recordCvExport(
     versionId: string,
     format: CvExportFormat,
@@ -389,6 +396,7 @@ export function useCareerAi() {
     listJdCvs,
     getCv,
     updateCv,
+    deleteCv,
     recordCvExport,
   };
 }

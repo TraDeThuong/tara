@@ -3,9 +3,11 @@ import {
   CvTemplateIdValues,
   type CvContent,
   type CvTemplateId,
+  type SkillDto,
   type TailoredCvDto,
   type TailoredCvSummaryDto,
 } from '@tara/contracts';
+import type { JdDetailResponse } from '~/composables/useCareerAi';
 import { formatAnalysisCost } from '~/utils/career-ai-format';
 import { cvMarkdownFileName, normalizeCvContent, validateCvContent } from '~/utils/cv-editor';
 import { formatDateTime } from '~/utils/format';
@@ -23,6 +25,7 @@ useSeoMeta({
 const route = useRoute();
 const router = useRouter();
 const careerAi = useCareerAi();
+const portfolio = usePortfolio();
 const toast = useAppToast();
 const confirm = useConfirm();
 
@@ -36,10 +39,12 @@ const {
   () => `admin-career-ai-cv-${versionId.value}`,
   async () => {
     const cv = await careerAi.getCv(versionId.value);
-    const versions = await careerAi
-      .listJdCvs(cv.jobDescriptionId)
-      .catch(() => [] as TailoredCvSummaryDto[]);
-    return { cv, versions };
+    const [versions, portfolioSkills, jdDetail] = await Promise.all([
+      careerAi.listJdCvs(cv.jobDescriptionId).catch(() => [] as TailoredCvSummaryDto[]),
+      portfolio.listAdminSkills().catch(() => [] as SkillDto[]),
+      careerAi.getJdDetail(cv.jobDescriptionId).catch(() => null as JdDetailResponse | null),
+    ]);
+    return { cv, versions, portfolioSkills, jdDetail };
   },
 );
 
@@ -58,6 +63,7 @@ interface EditorState {
 const saved = ref<TailoredCvDto | null>(null);
 const editor = ref<EditorState | null>(null);
 const saving = ref(false);
+const deleting = ref(false);
 const exporting = ref(false);
 
 function toEditorState(cv: TailoredCvDto): EditorState {
@@ -80,6 +86,66 @@ watch(bundle, syncFromBundle, { immediate: true });
 const previewContent = computed(() =>
   editor.value ? normalizeCvContent(editor.value.content) : null,
 );
+
+const tailoringMeta = computed(() => saved.value?.contentJson.tailoringMeta ?? null);
+
+const jdKeywords = computed(() => {
+  const structured = bundle.value?.jdDetail?.jd.structuredRequirementsJson;
+  if (!structured) return [] as string[];
+  const seen = new Set<string>();
+  const keywords: string[] = [];
+  for (const req of structured.requirements) {
+    if (req.category === 'APPLICATION_PROCESS' || req.category === 'JOB_OVERVIEW') continue;
+    for (const raw of req.keywords) {
+      const cleaned = raw.trim();
+      if (!cleaned) continue;
+      const lower = cleaned.toLowerCase();
+      if (seen.has(lower)) continue;
+      seen.add(lower);
+      keywords.push(cleaned);
+    }
+  }
+  return keywords;
+});
+
+const liveCvSearchText = computed(() => {
+  const c = previewContent.value;
+  if (!c) return '';
+  return [
+    c.header.headline,
+    c.summary,
+    ...c.skills.flatMap((g) => g.items.map((i) => i.name)),
+    ...c.experiences.filter((e) => e.included).flatMap((e) => [e.role, e.company, ...e.tailoredBullets]),
+    ...c.projects.filter((p) => p.included).flatMap((p) => [p.title, ...p.techStack, ...p.tailoredBullets]),
+    ...c.education.filter((e) => e.included).flatMap((e) => [e.degree, e.fieldOfStudy ?? '', ...e.highlights]),
+    ...c.certifications.filter((cert) => cert.included).map((cert) => cert.name),
+    ...c.languages.map((l) => `${l.name} ${l.level ?? ''}`),
+  ]
+    .join(' ')
+    .toLowerCase();
+});
+
+const keywordCoverage = computed(() => {
+  const haystack = liveCvSearchText.value;
+  const matched: string[] = [];
+  const missing: string[] = [];
+  for (const kw of jdKeywords.value) {
+    if (haystack.includes(kw.toLowerCase())) {
+      matched.push(kw);
+    } else {
+      missing.push(kw);
+    }
+  }
+  return { matched, missing };
+});
+
+const showInsightsCard = computed(() => {
+  const meta = tailoringMeta.value;
+  return Boolean(
+    (meta && (meta.warnings.length > 0 || meta.strategyNotes.length > 0)) ||
+      jdKeywords.value.length > 0,
+  );
+});
 
 function serializeState(state: { title: string; templateId: string; content: CvContent }) {
   return JSON.stringify([state.title.trim(), state.templateId, normalizeCvContent(state.content)]);
@@ -154,6 +220,37 @@ async function discardChanges() {
     confirmLabel: 'Discard',
   });
   if (confirmed) editor.value = toEditorState(saved.value);
+}
+
+async function handleDelete() {
+  if (!saved.value || deleting.value) return;
+  const target = saved.value;
+  const confirmed = await confirm.open({
+    eyebrow: 'CV Studio',
+    title: `Delete v${target.versionNumber}?`,
+    description: 'This permanently deletes this tailored CV version.',
+    tone: 'danger',
+    confirmLabel: 'Delete CV',
+  });
+  if (!confirmed) return;
+
+  deleting.value = true;
+  try {
+    await careerAi.deleteCv(target.id);
+    // Clear dirty state before navigating away so route guards do not double-prompt.
+    editor.value = toEditorState(target);
+    toast.success(`Deleted CV v${target.versionNumber}`);
+    const nextVersion = (bundle.value?.versions ?? []).find((v) => v.id !== target.id);
+    await router.push(
+      nextVersion
+        ? `/admin/career-ai/cvs/${nextVersion.id}`
+        : `/admin/career-ai/jds/${target.jobDescriptionId}`,
+    );
+  } catch (err) {
+    toast.fromError(err, 'Failed to delete CV version');
+  } finally {
+    deleting.value = false;
+  }
 }
 
 async function fetchMarkdown(): Promise<string | null> {
@@ -293,6 +390,17 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnl
 
           <div class="flex flex-wrap items-center gap-2">
             <UButton
+              color="error"
+              variant="ghost"
+              size="sm"
+              icon="i-lucide-trash-2"
+              :loading="deleting"
+              :disabled="saving || exporting"
+              @click="handleDelete"
+            >
+              Delete
+            </UButton>
+            <UButton
               v-if="isDirty"
               color="neutral"
               variant="ghost"
@@ -369,10 +477,82 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnl
         </div>
       </UiGlassCard>
 
+      <!-- Tailoring Insights & Live ATS Keyword Coverage -->
+      <UiGlassCard v-if="showInsightsCard" variant="crystal" padding="sm">
+        <details class="group">
+          <summary class="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-(--ink-secondary)">
+            <span class="flex items-center gap-2">
+              <UIcon name="i-lucide-sparkles" class="size-4 text-(--accent-primary)" />
+              Tailoring Insights &amp; ATS Keyword Coverage
+            </span>
+            <span class="flex items-center gap-2 font-mono font-normal normal-case text-(--ink-muted)">
+              <UBadge v-if="tailoringMeta?.warnings.length" color="warning" variant="subtle" size="xs">
+                {{ tailoringMeta.warnings.length }} warning(s)
+              </UBadge>
+              <span v-if="jdKeywords.length > 0">
+                {{ keywordCoverage.matched.length }} / {{ jdKeywords.length }} JD keywords covered
+              </span>
+            </span>
+          </summary>
+
+          <div class="mt-3 space-y-3 border-t border-(--glass-border) pt-3">
+            <UAlert
+              v-if="tailoringMeta?.warnings.length"
+              color="warning"
+              variant="subtle"
+              icon="i-lucide-alert-circle"
+              title="Grounding &amp; Portfolio Notices"
+            >
+              <template #description>
+                <ul class="mt-1 list-disc space-y-1 pl-4 text-xs">
+                  <li v-for="warning in tailoringMeta.warnings" :key="warning">{{ warning }}</li>
+                </ul>
+              </template>
+            </UAlert>
+
+            <div v-if="tailoringMeta?.strategyNotes.length" class="space-y-1">
+              <p class="text-xs font-medium text-(--ink-secondary)">AI Tailoring Notes</p>
+              <ul class="list-disc space-y-1 pl-4 text-xs text-(--ink-muted)">
+                <li v-for="note in tailoringMeta.strategyNotes" :key="note">{{ note }}</li>
+              </ul>
+            </div>
+
+            <div v-if="jdKeywords.length > 0" class="space-y-1.5">
+              <p class="text-xs font-medium text-(--ink-secondary)">
+                Live JD Keyword Coverage (updates as you edit)
+              </p>
+              <div class="flex flex-wrap gap-1.5">
+                <UBadge
+                  v-for="kw in keywordCoverage.matched"
+                  :key="`m-${kw}`"
+                  color="success"
+                  variant="subtle"
+                  size="xs"
+                >
+                  {{ kw }}
+                </UBadge>
+                <UBadge
+                  v-for="kw in keywordCoverage.missing"
+                  :key="`x-${kw}`"
+                  color="neutral"
+                  variant="outline"
+                  size="xs"
+                >
+                  {{ kw }}
+                </UBadge>
+              </div>
+            </div>
+          </div>
+        </details>
+      </UiGlassCard>
+
       <!-- Editor + Live Preview -->
       <div class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
         <div class="min-w-0">
-          <AdminCareerAiCvContentEditor v-model="editor.content" />
+          <AdminCareerAiCvContentEditor
+            v-model="editor.content"
+            :portfolio-skills="bundle?.portfolioSkills ?? []"
+          />
         </div>
 
         <div class="min-w-0 xl:sticky xl:top-4 xl:self-start">

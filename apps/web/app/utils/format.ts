@@ -18,7 +18,7 @@ const dateTimeFormatter = new Intl.DateTimeFormat('en-US', {
   hour: '2-digit',
   minute: '2-digit',
   hour12: false,
-  timeZone: 'UTC',
+  timeZone: 'Asia/Ho_Chi_Minh',
 });
 
 /**
@@ -96,12 +96,13 @@ export function formatDuration(
 }
 
 /**
- * Format an ISO timestamp into a deterministic UTC date-time string for revision history.
+ * Format an ISO timestamp into a deterministic Vietnam time (`Asia/Ho_Chi_Minh`, `GMT+7`)
+ * date-time string for SSR/CSR hydration safety.
  */
 export function formatDateTime(iso: string): string {
   const time = Date.parse(iso);
   if (Number.isNaN(time)) return iso;
-  return `${dateTimeFormatter.format(new Date(time))} UTC`;
+  return `${dateTimeFormatter.format(new Date(time))} GMT+7`;
 }
 
 /**

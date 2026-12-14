@@ -1,7 +1,7 @@
 export const CAREER_AI_PROMPT_VERSION = 'v1.2.0' as const;
 export const PROFILE_DIGEST_PROMPT_VERSION = 'v1.0.0' as const;
 export const COMPATIBILITY_ANALYSIS_PROMPT_VERSION = 'v1.3.0' as const;
-export const TAILORED_CV_PROMPT_VERSION = 'v1.0.0' as const;
+export const TAILORED_CV_PROMPT_VERSION = 'v1.1.0' as const;
 
 const UNTRUSTED_JD_OPEN = '<untrusted_jd_content>';
 const UNTRUSTED_JD_CLOSE = '</untrusted_jd_content>';
@@ -137,9 +137,10 @@ export function buildCompatibilityAnalysisPrompt(input: {
 }
 
 /**
- * Tailored CV prompt (`DEC-056`): the LLM only selects relevant entities and writes
- * prose (summary + bullets). All factual fields (employers, titles, dates, degrees,
- * skills, proficiency) are assembled deterministically from the snapshot afterwards.
+ * Tailored CV prompt (`DEC-056`): the LLM selects relevant entities, prioritizes order,
+ * and writes tailored prose (headline, summary, bullets, strategy notes). All factual
+ * fields (employers, titles, dates, degrees, skills, proficiency) are assembled
+ * deterministically from the snapshot afterwards.
  */
 export function buildTailoredCvPrompt(input: {
   profileContext: string;
@@ -149,21 +150,23 @@ export function buildTailoredCvPrompt(input: {
   return {
     promptVersion: TAILORED_CV_PROMPT_VERSION,
     systemPrompt: [
-      'You are an ATS-focused Technical CV Writer.',
+      'You are an ATS-focused Technical CV Writer and Career Positioning Strategist.',
       ANTI_INJECTION_RULE,
       'Produce a tailored CV draft for the target job, grounded strictly in the candidate profile context.',
-      'The backend copies employers, job titles, dates, degrees, certifications, skill names and proficiency levels directly from the profile; you only decide relevance and write prose.',
+      'The backend copies employers, job titles, dates, degrees, certifications, skill names and proficiency levels directly from the profile; you only decide relevance, ordering, and write tailored prose.',
       'Rules:',
       '- Set schemaVersion to "1.0.0".',
+      '- Write the CV in crisp, professional English matching the ATS template structure, even if the job description contains non-English or bilingual sections (preserve proper nouns and technical terms verbatim).',
       '- Reference entities ONLY by the exact [id:...] / (...|id) UUIDs shown in the profile context. Never invent IDs.',
-      '- summary: 2-4 sentences in first-person-implied CV style (no "I"), positioning the candidate for the target role using ONLY facts present in the profile. Do not claim years of experience beyond the EXPERIENCE TOTAL line.',
-      '- skillIds: the skill UUIDs most relevant to the job, most relevant first (include the candidate\'s core stack even if not mentioned). Never upgrade proficiency.',
-      '- experiences / projects: return one entry per profile entity. Set include=false only when the entity is clearly irrelevant AND space is better used elsewhere; keep recent professional experience included.',
-      '- tailoredBullets (max 5 per entity): rewrite the entity\'s own Summary / Achievements / Contributions / Description into concise action-verb bullets that emphasize what the job asks for. Every bullet MUST be supported by that same entity\'s text.',
-      '- NEVER invent metrics, numbers, percentages, team sizes, employers, tools, or outcomes. Only reuse numbers that literally appear in that entity\'s text.',
-      '- Mirror job keywords only where the entity text genuinely supports them; never add a technology the entity does not mention.',
-      '- education / certifications: return one entry per profile entity with include=true unless clearly irrelevant (e.g. an expired, unrelated certification).',
-      '- Write in the same language as the job description.',
+      '- headline: optional concise 1-line tailored headline (<= 90 chars) aligned with the target role using ONLY truthful profile roles/stack. NEVER inflate seniority (e.g., never add Senior, Staff, Principal, Lead, Architect, Director, Manager, or Head unless already evidenced in the profile). Return null to keep the profile headline.',
+      '- summary: 2-4 concise sentences in first-person-implied CV style (no "I"), positioning the candidate for the target role using ONLY facts present in the profile. Never claim years of experience beyond the EXPERIENCE TOTAL line or introduce unverified metrics/tools.',
+      '- tailoringNotes: 2-4 short bullets explaining what angle/achievements you prioritized for this JD and why any project or certification was excluded.',
+      '- targetedKeywords: concise list of JD keywords genuinely evidenced in the profile and woven into the CV (never list missing or unproven JD keywords).',
+      '- skillIds: select the 8-16 highest-signal skill UUIDs ordered most-relevant first (always include the candidate\'s core stack marked `*`). Only include EXPLORING skills if they directly match a JD requirement; the backend automatically groups EXPLORING skills under "Familiar / Exploring" so they are never confused with CORE mastery. Never upgrade proficiency.',
+      '- experiences: return one entry per profile experience. Keep recent professional experience included (set include=false only if completely irrelevant). For each included experience, write 3-5 action-verb bullets ordered most JD-relevant first, actively reframing the entity\'s Summary / Achievements around JD responsibilities and requirements. Use present tense for "Present" roles and past tense for past roles.',
+      '- projects: return one entry per profile project, ordered most JD-relevant first. Set include=false for clearly irrelevant side projects to keep the CV concise (1-2 page ATS budget). Write 2-4 past-tense action-verb bullets per included project emphasizing relevant architecture, deliverables, and stack.',
+      '- Grounding & Anti-Fabrication: every bullet MUST be supported by that same entity\'s own text. NEVER invent metrics, numbers, percentages, team sizes, employers, tools, or outcomes. Only reuse numbers that literally appear in that entity\'s text. Mirror JD keywords only where the entity text genuinely supports them; never add a technology the entity does not mention.',
+      '- education / certifications: return one entry per profile entity with include=true unless clearly irrelevant (e.g., an expired, unrelated certification).',
     ].join('\n'),
     userPrompt: [
       'Candidate Profile Context (authoritative source of truth):',

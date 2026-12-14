@@ -52,6 +52,7 @@ describe('career-ai DB integration', { skip: RUN ? false : 'set RUN_DB_TESTS=1 t
   let jdA: string;
   let jdA2: string;
   let skillId: string;
+  let extraSkillId: string;
   let llmCalls = 0;
 
   const fakeProvider: LlmProvider = {
@@ -65,7 +66,10 @@ describe('career-ai DB integration', { skip: RUN ? false : 'set RUN_DB_TESTS=1 t
       await new Promise((resolve) => setTimeout(resolve, 20));
       const data = request.schema.parse({
         schemaVersion: '1.0.0',
+        headline: null,
         summary: 'Vue engineer.',
+        tailoringNotes: ['Prioritized Vue skills.'],
+        targetedKeywords: ['Vue'],
         skillIds: [skillId],
         experiences: [],
         projects: [],
@@ -144,6 +148,11 @@ describe('career-ai DB integration', { skip: RUN ? false : 'set RUN_DB_TESTS=1 t
         data: { ownerId: ownerA, name: 'Vue', category: 'Frontend', proficiency: 'CORE', status: 'PUBLISHED' },
       })
     ).id;
+    extraSkillId = (
+      await s.prisma.skill.create({
+        data: { ownerId: ownerA, name: 'TypeScript', category: 'Languages', proficiency: 'CORE', status: 'PUBLISHED' },
+      })
+    ).id;
     jdA = await createReadyJd(ownerA);
     jdA2 = await createReadyJd(ownerA);
   });
@@ -195,13 +204,19 @@ describe('career-ai DB integration', { skip: RUN ? false : 'set RUN_DB_TESTS=1 t
 
     const stillThere = await s.cv.getTailoredCv(ownerA, cv.id);
     assert.notEqual(stillThere.title, 'hijack');
+    await expectAppError(s.cv.deleteTailoredCv(ownerB, cv.id), 404, 'CV_VERSION_NOT_FOUND');
   });
 
-  it('edits a CV without mutating the base Profile and rejects foreign sourceIds', async () => {
+  it('edits a CV without mutating the base Profile, allows re-adding owned skills, and rejects foreign sourceIds', async () => {
     const { cv } = await s.cv.generateTailoredCv(ownerA, jdA, { templateId: 'classic-ats' }, { provider: fakeProvider });
     const edited = structuredClone(cv.contentJson);
     edited.header.headline = 'Senior Vue Architect';
-    await s.cv.updateTailoredCv(ownerA, cv.id, { contentJson: edited });
+    edited.skills.push({
+      category: 'Languages',
+      items: [{ sourceId: extraSkillId, name: 'TypeScript', proficiency: 'CORE' }],
+    });
+    const savedEdited = await s.cv.updateTailoredCv(ownerA, cv.id, { contentJson: edited });
+    assert.ok(savedEdited.contentJson.groundedSourceIds.includes(extraSkillId));
 
     const profile = await s.prisma.profile.findUnique({ where: { ownerId: ownerA } });
     assert.equal(profile?.headline, 'Frontend Developer');
@@ -209,6 +224,9 @@ describe('career-ai DB integration', { skip: RUN ? false : 'set RUN_DB_TESTS=1 t
     const foreign = structuredClone(cv.contentJson);
     foreign.skills[0]!.items[0]!.sourceId = randomUUID();
     await expectAppError(s.cv.updateTailoredCv(ownerA, cv.id, { contentJson: foreign }), 400, 'CV_SOURCE_ID_INVALID');
+
+    await s.cv.deleteTailoredCv(ownerA, cv.id);
+    await expectAppError(s.cv.getTailoredCv(ownerA, cv.id), 404, 'CV_VERSION_NOT_FOUND');
   });
 
   it('keeps CompatibilityAnalysis.profileSnapshotJson intact after source records change', async () => {
@@ -238,8 +256,11 @@ describe('career-ai DB integration', { skip: RUN ? false : 'set RUN_DB_TESTS=1 t
     await s.prisma.profile.update({ where: { ownerId: ownerA }, data: { headline: 'Changed' } });
 
     const reloaded = await s.prisma.compatibilityAnalysis.findUniqueOrThrow({ where: { id: analysis.id } });
-    const stored = reloaded.profileSnapshotJson as { skills: Array<{ name: string }>; profile: { headline: string } };
-    assert.equal(stored.skills[0]!.name, 'Vue');
+    const stored = reloaded.profileSnapshotJson as {
+      skills: Array<{ id: string; name: string }>;
+      profile: { headline: string };
+    };
+    assert.equal(stored.skills.find((item) => item.id === skillId)?.name, 'Vue');
     assert.equal(stored.profile.headline, 'Frontend Developer');
   });
 });

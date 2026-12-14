@@ -8,6 +8,7 @@ import {
   FetchUrlJdBodySchema,
   GenerateCvBodySchema,
   JdListQuerySchema,
+  ProfileContextQuerySchema,
   RefreshProfileDigestBodySchema,
   StructureJdBodySchema,
   UpdateCvBodySchema,
@@ -21,6 +22,7 @@ import {
   type FetchUrlJdBody,
   type GenerateCvBody,
   type JdListQuery,
+  type ProfileContextQuery,
   type RefreshProfileDigestBody,
   type StructureJdBody,
   type UpdateCvBody,
@@ -38,6 +40,7 @@ import { requireAuth } from '../../shared/middleware/require-auth.js';
 import { validateRequest } from '../../shared/middleware/validate-request.js';
 import { sendSuccess } from '../../shared/types/api.js';
 import {
+  getExternalProfileContext,
   getProfileDigestStatus,
   refreshProfileDigest,
 } from './analysis/index.js';
@@ -55,6 +58,7 @@ import {
   updateJd,
 } from './career-ai.service.js';
 import {
+  deleteTailoredCv,
   generateTailoredCv,
   getTailoredCv,
   listJdCvVersions,
@@ -167,6 +171,18 @@ adminCareerAiRouter.get(
   async (req, res) => {
     const status = await getProfileDigestStatus(req.auth!.userId);
     sendSuccess(res, status);
+  },
+);
+
+adminCareerAiRouter.get(
+  '/profile-context',
+  validateRequest({ query: ProfileContextQuerySchema }),
+  async (req, res) => {
+    const query = req.validated!.query as ProfileContextQuery;
+    const exported = await getExternalProfileContext(req.auth!.userId, {
+      redactPii: query.redactPii,
+    });
+    sendSuccess(res, exported);
   },
 );
 
@@ -408,6 +424,17 @@ adminCareerAiRouter.patch(
     const body = req.validated!.body as UpdateCvBody;
     const cv = await updateTailoredCv(req.auth!.userId, versionId, body);
     sendSuccess(res, cv);
+  },
+);
+
+adminCareerAiRouter.delete(
+  '/cvs/:versionId',
+  csrfOriginCheck,
+  validateRequest({ params: CvVersionIdParamSchema }),
+  async (req, res) => {
+    const { versionId } = req.validated!.params as CvVersionIdParam;
+    await deleteTailoredCv(req.auth!.userId, versionId);
+    res.status(204).send();
   },
 );
 

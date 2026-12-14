@@ -56,7 +56,7 @@ async function copyEmail() {
 
           <span class="inline-flex items-center gap-1 font-mono text-[11px] text-(--ink-muted)">
             <UIcon name="i-lucide-clock" class="size-3 opacity-70" />
-            {{ formatDateTime(message.createdAt) }} UTC
+            {{ formatDateTime(message.createdAt) }}
           </span>
         </div>
 
@@ -94,7 +94,7 @@ async function copyEmail() {
         </div>
 
         <p v-if="message.readAt" class="font-mono text-[11px] text-(--ink-muted)">
-          Marked read at {{ formatDateTime(message.readAt) }} UTC
+          Marked read at {{ formatDateTime(message.readAt) }}
         </p>
       </div>
     </template>

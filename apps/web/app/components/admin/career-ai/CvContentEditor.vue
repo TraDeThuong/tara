@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import type { CvContent } from '@tara/contracts';
+import type { CvContent, SkillDto } from '@tara/contracts';
 
 /**
  * Form-based CvContent editor (`DEC-014`). Mutates the bound model in place; list
  * fields keep raw line/comma splits so the caret stays stable while typing, and
  * `normalizeCvContent` cleans them for preview and save.
  */
+const props = defineProps<{
+  portfolioSkills?: SkillDto[];
+}>();
+
 const content = defineModel<CvContent>({ required: true });
 
 function linesOf(items: string[]): string {
@@ -17,7 +21,7 @@ function splitLines(value: string | number): string[] {
 }
 
 function commaOf(items: string[]): string {
-  return items.join(',');
+  return items.join(', ');
 }
 
 function splitComma(value: string | number): string[] {
@@ -41,12 +45,11 @@ function removeSkill(groupIndex: number, itemIndex: number) {
   }
 }
 
-function moveSkillGroup(index: number, direction: -1 | 1) {
+function moveItem<T>(list: T[], index: number, direction: -1 | 1) {
   const target = index + direction;
-  const groups = content.value.skills;
-  if (target < 0 || target >= groups.length) return;
-  const [moved] = groups.splice(index, 1);
-  if (moved) groups.splice(target, 0, moved);
+  if (target < 0 || target >= list.length) return;
+  const [moved] = list.splice(index, 1);
+  if (moved !== undefined) list.splice(target, 0, moved);
 }
 
 function addLanguage() {
@@ -55,6 +58,42 @@ function addLanguage() {
 
 function removeLanguage(index: number) {
   content.value.languages.splice(index, 1);
+}
+
+const selectedSkillIdToAdd = ref<string | undefined>(undefined);
+
+const availablePortfolioSkills = computed(() => {
+  const presentIds = new Set(
+    content.value.skills.flatMap((group) => group.items.map((item) => item.sourceId)),
+  );
+  return (props.portfolioSkills ?? []).filter((skill) => !presentIds.has(skill.id));
+});
+
+const skillSelectItems = computed(() =>
+  availablePortfolioSkills.value.map((skill) => ({
+    label: `${skill.name} (${skill.proficiency} · ${skill.category})`,
+    value: skill.id,
+  })),
+);
+
+function addPortfolioSkill() {
+  if (!selectedSkillIdToAdd.value) return;
+  const skill = availablePortfolioSkills.value.find((s) => s.id === selectedSkillIdToAdd.value);
+  if (!skill) return;
+
+  const targetCategory =
+    skill.proficiency === 'EXPLORING' ? 'Familiar / Exploring' : skill.category;
+  let group = content.value.skills.find((g) => g.category === targetCategory);
+  if (!group) {
+    group = { category: targetCategory, items: [] };
+    content.value.skills.push(group);
+  }
+  group.items.push({
+    sourceId: skill.id,
+    name: skill.name,
+    proficiency: skill.proficiency,
+  });
+  selectedSkillIdToAdd.value = undefined;
 }
 
 const includedCounts = computed(() => ({
@@ -135,11 +174,32 @@ const includedCounts = computed(() => ({
       </summary>
       <div class="cv-editor-body">
         <p class="text-xs text-(--ink-muted)">
-          Skills come from your portfolio with their original proficiency. Remove or reorder groups; add new skills in the Skills CMS.
+          Skills come from your portfolio with their original proficiency. Remove, reorder groups, or re-add portfolio skills below.
         </p>
         <div
+          v-if="skillSelectItems.length > 0"
+          class="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-(--glass-border) p-2.5"
+        >
+          <USelect
+            v-model="selectedSkillIdToAdd"
+            :items="skillSelectItems"
+            placeholder="Select a portfolio skill to add..."
+            size="sm"
+            class="min-w-52 flex-1"
+          />
+          <UButton
+            size="sm"
+            variant="soft"
+            icon="i-lucide-plus"
+            :disabled="!selectedSkillIdToAdd"
+            @click="addPortfolioSkill"
+          >
+            Add Skill
+          </UButton>
+        </div>
+        <div
           v-for="(group, groupIndex) in content.skills"
-          :key="`${group.category}-${groupIndex}`"
+          :key="groupIndex"
           class="space-y-2 rounded-lg border border-(--glass-border) p-2.5"
         >
           <div class="flex items-center gap-2">
@@ -150,7 +210,7 @@ const includedCounts = computed(() => ({
               icon="i-lucide-arrow-up"
               aria-label="Move group up"
               :disabled="groupIndex === 0"
-              @click="moveSkillGroup(groupIndex, -1)"
+              @click="moveItem(content.skills, groupIndex, -1)"
             />
             <UButton
               size="xs"
@@ -158,7 +218,7 @@ const includedCounts = computed(() => ({
               icon="i-lucide-arrow-down"
               aria-label="Move group down"
               :disabled="groupIndex === content.skills.length - 1"
-              @click="moveSkillGroup(groupIndex, 1)"
+              @click="moveItem(content.skills, groupIndex, 1)"
             />
           </div>
           <div class="flex flex-wrap gap-1.5">
@@ -193,7 +253,7 @@ const includedCounts = computed(() => ({
       </summary>
       <div class="cv-editor-body">
         <div
-          v-for="exp in content.experiences"
+          v-for="(exp, expIndex) in content.experiences"
           :key="exp.sourceId"
           class="space-y-2.5 rounded-lg border border-(--glass-border) p-3"
           :class="exp.included ? '' : 'opacity-60'"
@@ -202,7 +262,25 @@ const includedCounts = computed(() => ({
             <span class="truncate text-sm font-semibold text-(--ink-primary)">
               {{ exp.role }} — {{ exp.company }}
             </span>
-            <USwitch v-model="exp.included" label="Include" size="sm" />
+            <div class="flex items-center gap-1">
+              <UButton
+                size="xs"
+                variant="ghost"
+                icon="i-lucide-arrow-up"
+                aria-label="Move experience up"
+                :disabled="expIndex === 0"
+                @click="moveItem(content.experiences, expIndex, -1)"
+              />
+              <UButton
+                size="xs"
+                variant="ghost"
+                icon="i-lucide-arrow-down"
+                aria-label="Move experience down"
+                :disabled="expIndex === content.experiences.length - 1"
+                @click="moveItem(content.experiences, expIndex, 1)"
+              />
+              <USwitch v-model="exp.included" label="Include" size="sm" class="ml-1" />
+            </div>
           </div>
           <template v-if="exp.included">
             <div class="grid gap-2 sm:grid-cols-2">
@@ -241,14 +319,32 @@ const includedCounts = computed(() => ({
       </summary>
       <div class="cv-editor-body">
         <div
-          v-for="project in content.projects"
+          v-for="(project, projectIndex) in content.projects"
           :key="project.sourceId"
           class="space-y-2.5 rounded-lg border border-(--glass-border) p-3"
           :class="project.included ? '' : 'opacity-60'"
         >
           <div class="flex items-center justify-between gap-2">
             <span class="truncate text-sm font-semibold text-(--ink-primary)">{{ project.title }}</span>
-            <USwitch v-model="project.included" label="Include" size="sm" />
+            <div class="flex items-center gap-1">
+              <UButton
+                size="xs"
+                variant="ghost"
+                icon="i-lucide-arrow-up"
+                aria-label="Move project up"
+                :disabled="projectIndex === 0"
+                @click="moveItem(content.projects, projectIndex, -1)"
+              />
+              <UButton
+                size="xs"
+                variant="ghost"
+                icon="i-lucide-arrow-down"
+                aria-label="Move project down"
+                :disabled="projectIndex === content.projects.length - 1"
+                @click="moveItem(content.projects, projectIndex, 1)"
+              />
+              <USwitch v-model="project.included" label="Include" size="sm" class="ml-1" />
+            </div>
           </div>
           <template v-if="project.included">
             <div class="grid gap-2 sm:grid-cols-2">

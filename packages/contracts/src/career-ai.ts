@@ -504,8 +504,17 @@ export type CompatibilityAnalysisDto = z.infer<typeof CompatibilityAnalysisDtoSc
 
 export const CvHeaderLinkSchema = z.object({
   label: z.string().min(1),
-  url: z.string().min(1),
+  url: optionalHttpUrl,
 });
+
+export const CvTailoringMetaSchema = z.object({
+  strategyNotes: z.array(z.string()),
+  targetedKeywords: z.array(z.string()),
+  warnings: z.array(z.string()),
+  draftItemsIncluded: z.number().int().min(0),
+  profileSnapshotHash: z.string().optional(),
+});
+export type CvTailoringMeta = z.infer<typeof CvTailoringMetaSchema>;
 
 export const CvContentSchema = z.object({
   schemaVersion: z.literal(CAREER_AI_SCHEMA_VERSION),
@@ -546,7 +555,7 @@ export const CvContentSchema = z.object({
       title: z.string().min(1),
       role: z.string().nullable(),
       techStack: z.array(z.string()),
-      url: z.string().nullable(),
+      url: optionalHttpUrl.nullable(),
       tailoredBullets: z.array(z.string()),
       included: z.boolean(),
     }),
@@ -578,6 +587,7 @@ export const CvContentSchema = z.object({
     }),
   ),
   groundedSourceIds: z.array(z.string()),
+  tailoringMeta: CvTailoringMetaSchema.optional(),
 });
 export type CvContent = z.infer<typeof CvContentSchema>;
 
@@ -687,6 +697,103 @@ export const ProfileAiDigestStatusDtoSchema = z.object({
   digest: ProfileAiDigestDtoSchema.nullable(),
 });
 export type ProfileAiDigestStatusDto = z.infer<typeof ProfileAiDigestStatusDtoSchema>;
+
+// ---------------------------------------------------------------------------
+// External AI Context Handoff & Fact-Firewall CV YAML Contracts (DEC-063)
+// ---------------------------------------------------------------------------
+
+export const ProfileContextModeValues = ['digest', 'full'] as const;
+export const ProfileContextModeSchema = z.enum(ProfileContextModeValues);
+export type ProfileContextMode = z.infer<typeof ProfileContextModeSchema>;
+
+const booleanQueryFlag = z.preprocess((value) => {
+  if (value === undefined || value === '') return false;
+  if (value === true || value === 'true' || value === '1') return true;
+  if (value === false || value === 'false' || value === '0') return false;
+  return value;
+}, z.boolean());
+
+export const ProfileContextQuerySchema = z.object({
+  redactPii: booleanQueryFlag,
+});
+export type ProfileContextQuery = z.infer<typeof ProfileContextQuerySchema>;
+
+export const ProfileContextExportDtoSchema = z.object({
+  snapshotHash: z.string(),
+  digestStatus: ProfileDigestStatusSchema,
+  hasDigest: z.boolean(),
+  digestMarkdown: z.string(),
+  fullMarkdown: z.string(),
+  digestTokensEstimate: z.number().int().min(0),
+  fullTokensEstimate: z.number().int().min(0),
+  redactedPii: z.boolean(),
+  generatedAt: z.string(),
+});
+export type ProfileContextExportDto = z.infer<typeof ProfileContextExportDtoSchema>;
+
+export const CvEditableYamlSkillGroupSchema = z
+  .object({
+    category: z.string().trim().min(1).max(100),
+    items: z.array(z.string().trim().min(1).max(120)),
+  })
+  .strict();
+
+export const CvEditableYamlExperienceSchema = z
+  .object({
+    key: z.string().trim().min(1),
+    label: z.string().optional(),
+    included: z.boolean().optional(),
+    tailoredBullets: z.array(z.string().trim().min(1)).optional(),
+  })
+  .strict();
+
+export const CvEditableYamlProjectSchema = z
+  .object({
+    key: z.string().trim().min(1),
+    label: z.string().optional(),
+    included: z.boolean().optional(),
+    tailoredBullets: z.array(z.string().trim().min(1)).optional(),
+  })
+  .strict();
+
+export const CvEditableYamlEducationSchema = z
+  .object({
+    key: z.string().trim().min(1),
+    label: z.string().optional(),
+    included: z.boolean().optional(),
+    highlights: z.array(z.string().trim().min(1)).optional(),
+  })
+  .strict();
+
+export const CvEditableYamlCertificationSchema = z
+  .object({
+    key: z.string().trim().min(1),
+    label: z.string().optional(),
+    included: z.boolean().optional(),
+  })
+  .strict();
+
+export const CvEditableYamlLanguageSchema = z
+  .object({
+    name: z.string().trim().min(1).max(80),
+    level: z.string().trim().max(120).nullable().optional(),
+  })
+  .strict();
+
+export const CvEditableYamlPatchSchema = z
+  .object({
+    headline: z.string().trim().min(1).max(200).optional(),
+    summary: z.string().trim().min(1).max(2500).optional(),
+    skills: z.array(CvEditableYamlSkillGroupSchema).optional(),
+    experiences: z.array(CvEditableYamlExperienceSchema).optional(),
+    projects: z.array(CvEditableYamlProjectSchema).optional(),
+    education: z.array(CvEditableYamlEducationSchema).optional(),
+    certifications: z.array(CvEditableYamlCertificationSchema).optional(),
+    languages: z.array(CvEditableYamlLanguageSchema).optional(),
+  })
+  .strict();
+export type CvEditableYamlPatch = z.infer<typeof CvEditableYamlPatchSchema>;
+
 
 export const RefreshProfileDigestBodySchema = z.object({
   force: z.boolean().optional().default(false),

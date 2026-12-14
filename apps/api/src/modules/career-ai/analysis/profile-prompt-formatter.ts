@@ -1,4 +1,4 @@
-import type { ProfileAiDigestContent } from '@tara/contracts';
+import type { ProfileAiDigestContent, ProfileContextMode } from '@tara/contracts';
 import { computeMergedExperienceMonths } from '../../insights/deterministic-analyzer.js';
 import type { ProfileSnapshot } from './profile-snapshot.port.js';
 
@@ -212,6 +212,246 @@ export function formatCompactProfileContext(
       );
     }
     sections.push(lines.join('\n'));
+  }
+
+  return sections.join('\n\n');
+}
+
+function cleanExternalProse(text: string): string {
+  return text.replace(/\r\n/g, '\n').trim();
+}
+
+function formatSocialLinksForExport(socialLinks: Record<string, unknown>): string[] {
+  const entries: string[] = [];
+  for (const [key, value] of Object.entries(socialLinks)) {
+    if (typeof value === 'string' && value.trim()) {
+      entries.push(`${key}: ${value.trim()}`);
+    }
+  }
+  return entries;
+}
+
+/**
+ * Format the owner's `ProfileSnapshot` (optionally enriched with `ProfileAiDigestContent`)
+ * into clean, human-readable Markdown for external AI assistants.
+ * Never emits internal database UUIDs.
+ */
+export function formatExternalProfileMarkdown(
+  snapshot: ProfileSnapshot,
+  digest: ProfileAiDigestContent | null,
+  options: {
+    mode: ProfileContextMode;
+    redactPii?: boolean;
+    now?: Date;
+  },
+): string {
+  const now = options.now ?? new Date();
+  const todayIso = now.toISOString().slice(0, 10);
+  const redactPii = options.redactPii ?? false;
+  const isFull = options.mode === 'full';
+  const sections: string[] = [];
+
+  if (snapshot.profile) {
+    const p = snapshot.profile;
+    const lines: string[] = ['## Candidate Profile'];
+    const headerMeta = [
+      p.fullName,
+      p.headline,
+      p.location,
+      p.openToWork ? 'Open to Work' : null,
+    ]
+      .filter(Boolean)
+      .join(' | ');
+    lines.push(headerMeta);
+
+    if (!redactPii) {
+      const contactParts: string[] = [];
+      if (p.contactEmail) contactParts.push(`Email: ${p.contactEmail}`);
+      contactParts.push(...formatSocialLinksForExport(p.socialLinks));
+      if (contactParts.length > 0) {
+        lines.push(`- Contact & Links: ${contactParts.join(' | ')}`);
+      }
+    }
+
+    if (!isFull && digest && digest.coreDomains.length > 0) {
+      lines.push(`- Core Domains: ${digest.coreDomains.join(', ')}`);
+    }
+
+    if (!isFull && digest && digest.bioFacts.length > 0) {
+      lines.push('- Bio Facts:');
+      for (const fact of digest.bioFacts) {
+        lines.push(`  - ${fact}`);
+      }
+    } else {
+      if (p.bioShort.trim()) {
+        lines.push(`- Summary: ${isFull ? cleanExternalProse(p.bioShort) : stripMarkdownNoise(p.bioShort, 360)}`);
+      }
+      if (p.bioLong.trim()) {
+        const bioLongText = isFull ? cleanExternalProse(p.bioLong) : stripMarkdownNoise(p.bioLong, 600);
+        if (bioLongText) {
+          lines.push(isFull ? `\n${bioLongText}` : `- Details: ${bioLongText}`);
+        }
+      }
+    }
+
+    sections.push(lines.join('\n'));
+  }
+
+  if (snapshot.skills.length > 0) {
+    const grouped = new Map<string, string[]>();
+    for (const skill of snapshot.skills) {
+      const star = skill.featured ? ' [Core Stack]' : '';
+      const draftTag = skill.status === 'DRAFT' ? ' [DRAFT]' : '';
+      const entry = `${skill.name} (${skill.proficiency}${star}${draftTag})`;
+      const list = grouped.get(skill.category);
+      if (list) {
+        list.push(entry);
+      } else {
+        grouped.set(skill.category, [entry]);
+      }
+    }
+
+    const lines = ['## Skills'];
+    for (const [category, entries] of grouped.entries()) {
+      lines.push(`- **${category}:** ${entries.join(', ')}`);
+    }
+    sections.push(lines.join('\n'));
+  }
+
+  if (snapshot.experiences.length > 0) {
+    const lines = ['## Work Experience', formatExperienceTotalLine(snapshot, now)];
+    for (const exp of snapshot.experiences) {
+      const meta = [
+        formatPeriod(exp.startDate, exp.endDate, exp.isCurrent),
+        exp.location,
+        exp.workMode,
+      ]
+        .filter(Boolean)
+        .join(', ');
+      const draftTag = exp.status === 'DRAFT' ? ' [DRAFT]' : '';
+      lines.push(`### ${exp.role} — ${exp.company} (${meta})${draftTag}`);
+      if (exp.techStack.length > 0) {
+        lines.push(`- Tech Stack: ${exp.techStack.join(', ')}`);
+      }
+      const summaryText = isFull
+        ? cleanExternalProse(exp.summary)
+        : stripMarkdownNoise(exp.summary, 420);
+      if (summaryText) {
+        lines.push(`- Summary: ${summaryText}`);
+      }
+      if (exp.achievements.length > 0) {
+        lines.push('- Achievements:');
+        for (const achievement of exp.achievements) {
+          lines.push(`  - ${achievement}`);
+        }
+      }
+    }
+    sections.push(lines.join('\n'));
+  }
+
+  if (snapshot.projects.length > 0) {
+    const digestByProjectId = new Map(
+      (digest?.projectDigests ?? []).map((item) => [item.sourceId, item.keyFacts]),
+    );
+
+    const lines = ['## Projects'];
+    for (const proj of snapshot.projects) {
+      const metaParts = [
+        proj.context,
+        proj.organization ? `org: ${proj.organization}` : null,
+        proj.role ? `role: ${proj.role}` : null,
+        proj.teamSize ? `team: ${proj.teamSize}` : null,
+        proj.startDate || proj.endDate || proj.isCurrent
+          ? formatPeriod(proj.startDate, proj.endDate, proj.isCurrent)
+          : null,
+        proj.featured ? 'Featured' : null,
+      ].filter(Boolean);
+      const draftTag = proj.status === 'DRAFT' ? ' [DRAFT]' : '';
+
+      lines.push(`### ${proj.title} (${metaParts.join(', ')})${draftTag}`);
+      if (proj.techStack.length > 0) {
+        lines.push(`- Tech Stack: ${proj.techStack.join(', ')}`);
+      }
+      if (!redactPii) {
+        const urls = [
+          proj.liveUrl ? `Live: ${proj.liveUrl}` : null,
+          proj.repoUrl ? `Repo: ${proj.repoUrl}` : null,
+        ].filter(Boolean);
+        if (urls.length > 0) {
+          lines.push(`- Links: ${urls.join(' | ')}`);
+        }
+      }
+
+      const summaryText = isFull
+        ? cleanExternalProse(proj.summary)
+        : stripMarkdownNoise(proj.summary, 280);
+      if (summaryText) {
+        lines.push(`- Summary: ${summaryText}`);
+      }
+
+      if (proj.contributions.length > 0) {
+        lines.push('- Key Contributions:');
+        for (const contribution of proj.contributions) {
+          lines.push(`  - ${contribution}`);
+        }
+      }
+
+      const keyFacts = !isFull ? digestByProjectId.get(proj.id) : undefined;
+      if (keyFacts && keyFacts.length > 0) {
+        lines.push('- Key Facts:');
+        for (const fact of keyFacts) {
+          lines.push(`  - ${fact}`);
+        }
+      } else if (proj.description.trim()) {
+        const descText = isFull
+          ? cleanExternalProse(proj.description)
+          : stripMarkdownNoise(proj.description, 450);
+        if (descText) {
+          lines.push(isFull ? `- Description:\n${descText}` : `- Description: ${descText}`);
+        }
+      }
+    }
+    sections.push(lines.join('\n'));
+  }
+
+  if (snapshot.education.length > 0) {
+    const lines = ['## Education'];
+    for (const edu of snapshot.education) {
+      const degreeLabel = edu.fieldOfStudy
+        ? `${edu.degree} in ${edu.fieldOfStudy}`
+        : edu.degree;
+      const draftTag = edu.status === 'DRAFT' ? ' [DRAFT]' : '';
+      lines.push(
+        `- **${degreeLabel}** — ${edu.institution} (${formatPeriod(edu.startDate, edu.endDate, edu.isCurrent)})${draftTag}`,
+      );
+      for (const highlight of edu.highlights) {
+        lines.push(`  - ${highlight}`);
+      }
+    }
+    sections.push(lines.join('\n'));
+  }
+
+  if (snapshot.certifications.length > 0) {
+    const lines = ['## Certifications'];
+    for (const cert of snapshot.certifications) {
+      const isExpired = cert.expiryDate !== null && cert.expiryDate < todayIso;
+      const metaParts = [
+        cert.issueDate ? `issued ${cert.issueDate}` : null,
+        cert.expiryDate ? `exp ${cert.expiryDate}` : null,
+        isExpired ? 'EXPIRED' : null,
+        !redactPii && cert.credentialId ? `ID: ${cert.credentialId}` : null,
+        !redactPii && cert.credentialUrl ? `URL: ${cert.credentialUrl}` : null,
+      ].filter(Boolean);
+      const draftTag = cert.status === 'DRAFT' ? ' [DRAFT]' : '';
+      lines.push(
+        `- **${cert.name}** — ${cert.issuer}${metaParts.length > 0 ? ` (${metaParts.join(', ')})` : ''}${draftTag}`,
+      );
+    }
+    sections.push(lines.join('\n'));
+  }
+
+  if (sections.length === 0) {
+    return 'No portfolio profile data recorded yet.';
   }
 
   return sections.join('\n\n');

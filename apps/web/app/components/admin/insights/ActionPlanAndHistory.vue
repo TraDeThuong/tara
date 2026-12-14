@@ -94,6 +94,7 @@ const timelineOption = computed<EChartsCoreOption>(() => {
         new Date(pt.createdAt).toLocaleDateString('en-US', {
           month: 'short',
           day: 'numeric',
+          timeZone: 'Asia/Ho_Chi_Minh',
         }),
       ),
       axisLabel: { color: textColor, fontSize: 10, margin: 10 },

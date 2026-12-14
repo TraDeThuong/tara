@@ -145,7 +145,7 @@ export async function generateTailoredCv(
   // Facts always come from the owner's current portfolio, so edits made after the
   // analysis are reflected and never contradicted by a stale snapshot.
   const snapshotPort = options?.snapshotPort ?? prismaProfileSnapshotPort;
-  const { snapshot } = await snapshotPort.getSnapshot(ownerId);
+  const { snapshot, snapshotHash } = await snapshotPort.getSnapshot(ownerId);
   if (!snapshot.profile) {
     throw AppError.badRequest(
       'PROFILE_REQUIRED',
@@ -160,7 +160,11 @@ export async function generateTailoredCv(
     provider: options?.provider,
   });
 
-  const { content, warnings } = assembleCvContent(snapshot, draft);
+  const { content, warnings } = assembleCvContent(snapshot, draft, {
+    structuredJd,
+    snapshotHash,
+    now: new Date(),
+  });
   if (warnings.length > 0) {
     logger.warn({ jdId: jd.id, warnings }, 'Tailored CV grounding adjustments applied');
   }
@@ -244,7 +248,9 @@ export async function getTailoredCv(ownerId: string, versionId: string): Promise
 
 /**
  * Apply owner edits to a CV version. Never touches base Portfolio records.
- * Edited content may only reference entities the version was originally grounded in.
+ * Non-skill entities must already belong to this version's grounded snapshot, while
+ * skills may also reference any skill currently owned by the same user so removed
+ * or omitted portfolio skills can be added back in the editor.
  */
 export async function updateTailoredCv(
   ownerId: string,
@@ -260,9 +266,33 @@ export async function updateTailoredCv(
 
   if (body.contentJson !== undefined) {
     const stored = CvContentSchema.safeParse(existing.contentJson);
-    const allowedIds = new Set(stored.success ? stored.data.groundedSourceIds : []);
-    const referencedIds = collectCvContentSourceIds(body.contentJson);
-    const unknownIds = [...referencedIds].filter((id) => !allowedIds.has(id));
+    const storedAllowedIds = new Set(stored.success ? stored.data.groundedSourceIds : []);
+    const referencedSkillIds = new Set<string>();
+    for (const group of body.contentJson.skills) {
+      for (const item of group.items) referencedSkillIds.add(item.sourceId);
+    }
+    const referencedNonSkillIds = new Set<string>();
+    for (const item of body.contentJson.experiences) referencedNonSkillIds.add(item.sourceId);
+    for (const item of body.contentJson.projects) referencedNonSkillIds.add(item.sourceId);
+    for (const item of body.contentJson.education) referencedNonSkillIds.add(item.sourceId);
+    for (const item of body.contentJson.certifications) referencedNonSkillIds.add(item.sourceId);
+
+    const hasNewSkillIds = [...referencedSkillIds].some((id) => !storedAllowedIds.has(id));
+    const ownedSkillIds = hasNewSkillIds
+      ? new Set(
+          (
+            await prisma.skill.findMany({
+              where: { ownerId },
+              select: { id: true },
+            })
+          ).map((s) => s.id),
+        )
+      : new Set<string>();
+
+    const unknownIds = [
+      ...[...referencedNonSkillIds].filter((id) => !storedAllowedIds.has(id)),
+      ...[...referencedSkillIds].filter((id) => !storedAllowedIds.has(id) && !ownedSkillIds.has(id)),
+    ];
     if (unknownIds.length > 0) {
       throw AppError.badRequest(
         'CV_SOURCE_ID_INVALID',
@@ -275,12 +305,17 @@ export async function updateTailoredCv(
     const storedEntityIds = stored.success
       ? collectCvContentSourceIds(stored.data)
       : new Set<string>();
-    const groundedSourceIds = [...allowedIds].filter(
-      (id) => referencedIds.has(id) || !storedEntityIds.has(id),
-    );
+    const nonEntityAnchors = [...storedAllowedIds].filter((id) => !storedEntityIds.has(id));
+    const groundedSourceIds = [
+      ...new Set([...nonEntityAnchors, ...collectCvContentSourceIds(body.contentJson)]),
+    ];
+    const tailoringMeta =
+      body.contentJson.tailoringMeta ??
+      (stored.success ? stored.data.tailoringMeta : undefined);
     data.contentJson = {
       ...body.contentJson,
       groundedSourceIds,
+      ...(tailoringMeta !== undefined ? { tailoringMeta } : {}),
     } as unknown as Prisma.InputJsonValue;
   }
 
@@ -293,6 +328,11 @@ export async function updateTailoredCv(
     data,
   });
   return toTailoredCvDto(updated);
+}
+
+export async function deleteTailoredCv(ownerId: string, versionId: string): Promise<void> {
+  const existing = await findOwnedCvOrThrow(ownerId, versionId);
+  await prisma.tailoredCvVersion.delete({ where: { id: existing.id } });
 }
 
 export async function recordCvExportEvent(

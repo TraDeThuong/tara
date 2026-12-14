@@ -7,6 +7,10 @@ import {
 } from '@tara/contracts';
 import { z } from 'zod';
 import { AppError } from '../../../shared/errors/app-error.js';
+import {
+  formatExperienceTotalLine,
+  stripMarkdownNoise,
+} from '../analysis/profile-prompt-formatter.js';
 import type {
   ProfileSnapshot,
   SnapshotExperience,
@@ -37,7 +41,10 @@ const LlmCvInclusionSchema = z.object({
 
 export const LlmTailoredCvDraftSchema = z.object({
   schemaVersion: z.literal(CAREER_AI_SCHEMA_VERSION),
+  headline: z.string().nullable(),
   summary: z.string(),
+  tailoringNotes: z.array(z.string()),
+  targetedKeywords: z.array(z.string()),
   skillIds: z.array(z.string()),
   experiences: z.array(LlmCvEntityDraftSchema),
   projects: z.array(LlmCvEntityDraftSchema),
@@ -49,6 +56,17 @@ export type LlmTailoredCvDraft = z.infer<typeof LlmTailoredCvDraftSchema>;
 export const CV_MAX_BULLETS_PER_ENTITY = 5;
 const CV_MAX_BULLET_CHARS = 320;
 const CV_MAX_SUMMARY_CHARS = 1200;
+const CV_MAX_HEADLINE_CHARS = 100;
+const RESTRICTED_SENIORITY_WORDS = [
+  'senior',
+  'staff',
+  'principal',
+  'lead',
+  'architect',
+  'director',
+  'manager',
+  'head',
+] as const;
 
 // ---------------------------------------------------------------------------
 // Deterministic formatting helpers
@@ -94,14 +112,18 @@ function collapseWhitespace(value: string): string {
   return value.replace(/\s+/g, ' ').trim();
 }
 
-/** Extract normalized numeric tokens (e.g. `30`, `2.5`, `10000`) from free text. */
+const NUMBER_TOKEN_REGEX = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g;
+
+/** Extract normalized numeric tokens (e.g. `30`, `1.5`, `10000`) from free text. */
 export function extractNumberTokens(text: string): Set<string> {
   const tokens = new Set<string>();
-  for (const match of text.matchAll(/\d+(?:[.,]\d+)*/g)) {
+  for (const match of text.matchAll(NUMBER_TOKEN_REGEX)) {
     const normalized = match[0].replace(/,/g, '');
     tokens.add(normalized);
-    // `1.5` and `1,5` style decimals both normalize to the same digits-only token too.
-    tokens.add(normalized.replace(/\./g, ''));
+    // Allow `"OAuth 2.0"` to match `"OAuth2"` / `"OAuth 2"`, without collapsing `"1.5"` into `"15"`.
+    if (normalized.endsWith('.0')) {
+      tokens.add(normalized.slice(0, -2));
+    }
   }
   return tokens;
 }
@@ -111,11 +133,11 @@ export function extractNumberTokens(text: string): Set<string> {
  * source entity's own text. This deterministically blocks fabricated metrics.
  */
 export function hasOnlyGroundedNumbers(bullet: string, sourceNumbers: Set<string>): boolean {
-  for (const match of bullet.matchAll(/\d+(?:[.,]\d+)*/g)) {
+  for (const match of bullet.matchAll(NUMBER_TOKEN_REGEX)) {
     const normalized = match[0].replace(/,/g, '');
-    if (!sourceNumbers.has(normalized) && !sourceNumbers.has(normalized.replace(/\./g, ''))) {
-      return false;
-    }
+    if (sourceNumbers.has(normalized)) continue;
+    if (normalized.endsWith('.0') && sourceNumbers.has(normalized.slice(0, -2))) continue;
+    return false;
   }
   return true;
 }
@@ -125,8 +147,6 @@ function experienceSourceText(exp: SnapshotExperience): string {
     exp.company,
     exp.role,
     exp.location ?? '',
-    exp.startDate ?? '',
-    exp.endDate ?? '',
     exp.summary,
     ...exp.achievements,
     ...exp.techStack,
@@ -139,13 +159,63 @@ function projectSourceText(project: SnapshotProject): string {
     project.role ?? '',
     project.organization ?? '',
     project.teamSize !== null ? String(project.teamSize) : '',
-    project.startDate ?? '',
-    project.endDate ?? '',
     project.summary,
     project.description,
     ...project.contributions,
     ...project.techStack,
   ].join(' \n ');
+}
+
+function profileGroundedSourceText(snapshot: ProfileSnapshot, now: Date): string {
+  const profile = snapshot.profile;
+  return [
+    profile?.headline ?? '',
+    profile?.bioShort ?? '',
+    profile?.bioLong ?? '',
+    formatExperienceTotalLine(snapshot, now),
+    ...snapshot.experiences.map(experienceSourceText),
+    ...snapshot.projects.map(projectSourceText),
+    ...snapshot.education.flatMap((edu) => [
+      edu.institution,
+      edu.degree,
+      edu.fieldOfStudy ?? '',
+      ...edu.highlights,
+    ]),
+    ...snapshot.certifications.flatMap((cert) => [cert.name, cert.issuer]),
+  ].join(' \n ');
+}
+
+function containsUnverifiedSeniority(headline: string, groundedSourceText: string): string | null {
+  for (const word of RESTRICTED_SENIORITY_WORDS) {
+    const pattern = new RegExp(`\\b${word}\\b`, 'i');
+    if (pattern.test(headline) && !pattern.test(groundedSourceText)) {
+      return word;
+    }
+  }
+  return null;
+}
+
+function sanitizeShortList(items: string[], maxItems: number, maxChars: number): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of items) {
+    const cleaned = collapseWhitespace(raw.replace(/^\s*(?:[-•*▪●]|\d+[.)])\s+/, ''));
+    if (!cleaned) continue;
+    const item =
+      cleaned.length > maxChars ? `${cleaned.slice(0, maxChars - 1).trimEnd()}…` : cleaned;
+    const key = item.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(item);
+    if (result.length >= maxItems) break;
+  }
+  return result;
+}
+
+function normalizeHttpUrlOrNull(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed : null;
 }
 
 export interface SanitizeBulletsResult {
@@ -217,6 +287,12 @@ function indexDraftEntries<T extends { sourceId: string }>(
 // Deterministic assembly
 // ---------------------------------------------------------------------------
 
+export interface AssembleCvOptions {
+  structuredJd?: StructuredJd;
+  snapshotHash?: string;
+  now?: Date;
+}
+
 export interface AssembleCvResult {
   content: CvContent;
   warnings: string[];
@@ -224,12 +300,13 @@ export interface AssembleCvResult {
 
 /**
  * Build a `CvContent` document whose factual fields are copied verbatim from the
- * profile snapshot. The LLM draft only contributes the summary, relevance ordering,
- * inclusion flags and number-grounded bullets (`DEC-056`).
+ * profile snapshot. The LLM draft only contributes the tailored headline/summary,
+ * relevance ordering, inclusion flags, tailoring notes, and number-grounded bullets (`DEC-056`).
  */
 export function assembleCvContent(
   snapshot: ProfileSnapshot,
   draft: LlmTailoredCvDraft,
+  options?: AssembleCvOptions,
 ): AssembleCvResult {
   const profile = snapshot.profile;
   if (!profile) {
@@ -239,19 +316,57 @@ export function assembleCvContent(
     );
   }
 
+  const now = options?.now ?? new Date();
   const warnings: string[] = [];
   const grounded = new Set<string>([profile.id]);
+  const groundedSourceText = profileGroundedSourceText(snapshot, now);
+  const profileNumbers = extractNumberTokens(groundedSourceText);
 
-  // Header (verbatim profile facts)
+  const draftItemsIncluded =
+    snapshot.skills.filter((s) => s.status === 'DRAFT').length +
+    snapshot.experiences.filter((e) => e.status === 'DRAFT').length +
+    snapshot.projects.filter((p) => p.status === 'DRAFT').length +
+    snapshot.education.filter((e) => e.status === 'DRAFT').length +
+    snapshot.certifications.filter((c) => c.status === 'DRAFT').length;
+  if (draftItemsIncluded > 0) {
+    warnings.push(
+      `Includes ${draftItemsIncluded} DRAFT portfolio item(s) not yet published on your public site.`,
+    );
+  }
+
+  // Header (verbatim profile facts; optional tailored headline is seniority- & number-checked)
   const links = Object.entries(profile.socialLinks)
     .filter((entry): entry is [string, string] => {
       const value = entry[1];
       return typeof value === 'string' && /^https?:\/\//i.test(value);
     })
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([key, url]) => ({ label: humanizeLinkLabel(key), url }));
+    .map(([key, url]) => ({ label: humanizeLinkLabel(key), url: url.trim() }));
 
-  // Summary (LLM prose, falling back to the profile's own short bio)
+  let headline = profile.headline;
+  if (draft.headline) {
+    const candidateHeadline = collapseWhitespace(draft.headline);
+    if (candidateHeadline) {
+      const cappedHeadline =
+        candidateHeadline.length > CV_MAX_HEADLINE_CHARS
+          ? `${candidateHeadline.slice(0, CV_MAX_HEADLINE_CHARS - 1).trimEnd()}…`
+          : candidateHeadline;
+      const inflatedWord = containsUnverifiedSeniority(cappedHeadline, groundedSourceText);
+      if (inflatedWord) {
+        warnings.push(
+          `Kept your original headline because the draft introduced an unverified seniority term ("${inflatedWord}").`,
+        );
+      } else if (!hasOnlyGroundedNumbers(cappedHeadline, profileNumbers)) {
+        warnings.push(
+          'Kept your original headline because the draft included ungrounded numbers.',
+        );
+      } else {
+        headline = cappedHeadline;
+      }
+    }
+  }
+
+  // Summary (LLM prose, number-grounded against the profile, falling back to bioShort)
   let summary = collapseWhitespace(draft.summary);
   if (summary.length > CV_MAX_SUMMARY_CHARS) {
     summary = `${summary.slice(0, CV_MAX_SUMMARY_CHARS - 1).trimEnd()}…`;
@@ -259,9 +374,15 @@ export function assembleCvContent(
   if (!summary) {
     summary = collapseWhitespace(profile.bioShort) || profile.headline;
     warnings.push('Model returned an empty summary; used the profile short bio instead.');
+  } else if (!hasOnlyGroundedNumbers(summary, profileNumbers)) {
+    summary = collapseWhitespace(profile.bioShort) || profile.headline;
+    warnings.push(
+      'Model summary contained numbers not present in your portfolio; reverted to the profile short bio.',
+    );
   }
 
-  // Skills: relevance order from the model, names/proficiency from the snapshot
+  // Skills: relevance order from the model, names/proficiency from the snapshot.
+  // EXPLORING skills are isolated into a final "Familiar / Exploring" group.
   const skillById = new Map(snapshot.skills.map((skill) => [skill.id, skill]));
   const orderedSkillIds: string[] = [];
   const seenSkill = new Set<string>();
@@ -283,16 +404,25 @@ export function assembleCvContent(
   }
 
   const skillGroups = new Map<string, CvContent['skills'][number]['items']>();
+  const exploringItems: CvContent['skills'][number]['items'] = [];
   for (const id of orderedSkillIds) {
     const skill = skillById.get(id)!;
-    const items = skillGroups.get(skill.category) ?? [];
-    items.push({ sourceId: skill.id, name: skill.name, proficiency: skill.proficiency });
-    skillGroups.set(skill.category, items);
+    const item = { sourceId: skill.id, name: skill.name, proficiency: skill.proficiency };
     grounded.add(skill.id);
+    if (skill.proficiency === 'EXPLORING') {
+      exploringItems.push(item);
+      continue;
+    }
+    const items = skillGroups.get(skill.category) ?? [];
+    items.push(item);
+    skillGroups.set(skill.category, items);
   }
   const skills = [...skillGroups.entries()].map(([category, items]) => ({ category, items }));
+  if (exploringItems.length > 0) {
+    skills.push({ category: 'Familiar / Exploring', items: exploringItems });
+  }
 
-  // Experiences
+  // Experiences (reverse-chronological snapshot order)
   const expDrafts = indexDraftEntries(
     draft.experiences,
     new Set(snapshot.experiences.map((exp) => exp.id)),
@@ -304,8 +434,16 @@ export function assembleCvContent(
     const entry = expDrafts.get(exp.id);
     const sanitized = sanitizeTailoredBullets(entry?.tailoredBullets ?? [], experienceSourceText(exp));
     droppedBullets += sanitized.droppedUngrounded;
+    const summaryFallback = stripMarkdownNoise(exp.summary, CV_MAX_BULLET_CHARS);
+    const achievementFallback = fallbackBullets(exp.achievements);
     const tailoredBullets =
-      sanitized.bullets.length > 0 ? sanitized.bullets : fallbackBullets(exp.achievements);
+      sanitized.bullets.length > 0
+        ? sanitized.bullets
+        : achievementFallback.length > 0
+          ? achievementFallback
+          : summaryFallback
+            ? [summaryFallback]
+            : [];
     grounded.add(exp.id);
     return {
       sourceId: exp.id,
@@ -318,38 +456,89 @@ export function assembleCvContent(
     };
   });
 
-  // Projects
+  // Projects: respect LLM relevance ordering, keep included items first, and sort techStack by JD/skill relevance
+  const projectById = new Map(snapshot.projects.map((project) => [project.id, project]));
   const projectDrafts = indexDraftEntries(
     draft.projects,
-    new Set(snapshot.projects.map((project) => project.id)),
+    new Set(projectById.keys()),
     warnings,
     'project',
   );
-  const projects = snapshot.projects.map((project) => {
+  const orderedProjectIds: string[] = [...projectDrafts.keys()];
+  for (const project of snapshot.projects) {
+    if (!projectDrafts.has(project.id)) {
+      orderedProjectIds.push(project.id);
+    }
+  }
+
+  const relevanceTerms = new Set<string>();
+  for (const id of orderedSkillIds) {
+    const skill = skillById.get(id);
+    if (skill) relevanceTerms.add(skill.name.toLowerCase());
+  }
+  if (options?.structuredJd) {
+    for (const req of options.structuredJd.requirements) {
+      if (req.category === 'APPLICATION_PROCESS' || req.category === 'JOB_OVERVIEW') continue;
+      for (const kw of req.keywords) {
+        const cleaned = kw.trim().toLowerCase();
+        if (cleaned) relevanceTerms.add(cleaned);
+      }
+    }
+  }
+
+  const assembledProjects = orderedProjectIds.map((projectId) => {
+    const project = projectById.get(projectId)!;
     const entry = projectDrafts.get(project.id);
     const sanitized = sanitizeTailoredBullets(
       entry?.tailoredBullets ?? [],
       projectSourceText(project),
     );
     droppedBullets += sanitized.droppedUngrounded;
+    const summaryFallback = stripMarkdownNoise(project.summary, CV_MAX_BULLET_CHARS);
+    const contributionFallback = fallbackBullets(project.contributions);
     const tailoredBullets =
-      sanitized.bullets.length > 0 ? sanitized.bullets : fallbackBullets(project.contributions);
+      sanitized.bullets.length > 0
+        ? sanitized.bullets
+        : contributionFallback.length > 0
+          ? contributionFallback
+          : summaryFallback
+            ? [summaryFallback]
+            : [];
     grounded.add(project.id);
+
+    const techStack =
+      relevanceTerms.size > 0
+        ? [
+            ...project.techStack.filter((tech) => relevanceTerms.has(tech.trim().toLowerCase())),
+            ...project.techStack.filter((tech) => !relevanceTerms.has(tech.trim().toLowerCase())),
+          ]
+        : [...project.techStack];
+
     return {
       sourceId: project.id,
       title: project.title,
       role: project.role,
-      techStack: [...project.techStack],
-      url: project.liveUrl ?? project.repoUrl,
+      techStack,
+      url: normalizeHttpUrlOrNull(project.liveUrl) ?? normalizeHttpUrlOrNull(project.repoUrl),
       tailoredBullets,
       // Without a draft entry, keep only featured projects to avoid an overlong CV.
       included: entry?.include ?? project.featured,
     };
   });
+  const projects = [
+    ...assembledProjects.filter((p) => p.included),
+    ...assembledProjects.filter((p) => !p.included),
+  ];
 
   if (droppedBullets > 0) {
     warnings.push(
       `Dropped ${droppedBullets} bullet(s) containing numbers not present in the source portfolio entry.`,
+    );
+  }
+
+  if (options?.structuredJd?.requirements.some((req) => req.category === 'LANGUAGE')) {
+    warnings.push(
+      'This JD includes a language requirement — add your language proficiency in the Languages section.',
     );
   }
 
@@ -395,7 +584,7 @@ export function assembleCvContent(
     schemaVersion: CAREER_AI_SCHEMA_VERSION,
     header: {
       fullName: profile.fullName,
-      headline: profile.headline,
+      headline,
       email: profile.contactEmail,
       location: profile.location,
       links,
@@ -409,6 +598,13 @@ export function assembleCvContent(
     // The snapshot has no structured language records; the owner adds them in the editor.
     languages: [],
     groundedSourceIds: [...grounded],
+    tailoringMeta: {
+      strategyNotes: sanitizeShortList(draft.tailoringNotes, 6, 240),
+      targetedKeywords: sanitizeShortList(draft.targetedKeywords, 25, 60),
+      warnings: [...warnings],
+      draftItemsIncluded,
+      ...(options?.snapshotHash ? { profileSnapshotHash: options.snapshotHash } : {}),
+    },
   };
 
   const validation = CvContentSchema.safeParse(candidate);
@@ -448,6 +644,9 @@ export function buildCvStructuredJdInput(structuredJd: StructuredJd): string {
     roleTitle: structuredJd.roleTitle,
     seniorityLevel: structuredJd.seniorityLevel,
     domain: structuredJd.domain,
+    hiringStatus: structuredJd.hiringStatus,
+    targetTimeline: structuredJd.targetTimeline,
+    region: structuredJd.region,
     summary: structuredJd.summary,
     responsibilities: structuredJd.responsibilities.map((resp) => resp.statement),
     requirements: structuredJd.requirements
@@ -468,6 +667,9 @@ export function buildCvAnalysisGuidance(report: CompatibilityReport | null): str
   const sourceIdByEvidenceId = new Map(
     report.evidenceMap.map((item) => [item.evidenceId, item.sourceId]),
   );
+  const resultByReqId = new Map(
+    (report.requirementResults ?? []).map((item) => [item.reqId, item]),
+  );
   const toSourceIds = (evidenceIds: string[]) => [
     ...new Set(
       evidenceIds
@@ -486,11 +688,16 @@ export function buildCvAnalysisGuidance(report: CompatibilityReport | null): str
       statement: req.statement,
       supportingSourceIds: toSourceIds(req.evidenceIds),
     })),
-    partial: report.partialMatches.map((req) => ({
-      reqId: req.reqId,
-      statement: req.statement,
-      missingAspect: req.missingAspect,
-    })),
+    partial: report.partialMatches.map((req) => {
+      const result = resultByReqId.get(req.reqId);
+      return {
+        reqId: req.reqId,
+        statement: req.statement,
+        partialReason: req.partialReason,
+        missingAspect: req.missingAspect,
+        supportingSourceIds: result ? toSourceIds(result.evidenceIds) : [],
+      };
+    }),
     missing: report.missingRequirements.slice(0, 12).map((req) => ({
       reqId: req.reqId,
       statement: req.statement,

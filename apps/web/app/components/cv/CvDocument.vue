@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { CvContent, CvTemplateId } from '@tara/contracts';
+import { safeHttpUrl } from '~/utils/cv-editor';
 
 /**
  * Pure Tailwind, monochrome, single-column ATS CV renderer shared by the CV Studio
@@ -63,9 +64,16 @@ const sectionHeadingClass = computed(() =>
         </span>
         <span v-for="(link, index) in content.header.links" :key="`${link.label}-${index}`">
           <span v-if="content.header.email || content.header.location || index > 0" aria-hidden="true">· </span>
-          <a :href="link.url" class="text-neutral-900 underline decoration-neutral-400">
+          <a
+            v-if="safeHttpUrl(link.url)"
+            :href="safeHttpUrl(link.url)"
+            class="text-neutral-900 underline decoration-neutral-400"
+          >
             {{ link.label }}: {{ displayUrl(link.url) }}
           </a>
+          <span v-else class="text-neutral-900">
+            {{ link.label }}: {{ displayUrl(link.url) }}
+          </span>
         </span>
       </p>
     </header>
@@ -80,7 +88,7 @@ const sectionHeadingClass = computed(() =>
     <section v-if="skillGroups.length > 0" class="cv-section mb-3.5">
       <h2 :class="sectionHeadingClass">Skills</h2>
       <ul class="space-y-0.5">
-        <li v-for="group in skillGroups" :key="group.category" class="text-neutral-800">
+        <li v-for="(group, index) in skillGroups" :key="`${index}-${group.category}`" class="text-neutral-800">
           <span class="font-semibold text-neutral-900">{{ group.category }}:</span>
           {{ group.items.map((item) => item.name).join(', ') }}
         </li>
@@ -117,12 +125,15 @@ const sectionHeadingClass = computed(() =>
               {{ project.title }}<span v-if="project.role" class="font-normal text-neutral-700"> — {{ project.role }}</span>
             </h3>
             <a
-              v-if="project.url"
-              :href="project.url"
+              v-if="safeHttpUrl(project.url)"
+              :href="safeHttpUrl(project.url)"
               class="text-[9pt] text-neutral-700 underline decoration-neutral-400"
             >
-              {{ displayUrl(project.url) }}
+              {{ displayUrl(project.url!) }}
             </a>
+            <span v-else-if="project.url" class="text-[9pt] text-neutral-700">
+              {{ displayUrl(project.url) }}
+            </span>
           </div>
           <p v-if="project.techStack.length > 0" class="text-[9pt] italic text-neutral-600">
             {{ project.techStack.join(', ') }}

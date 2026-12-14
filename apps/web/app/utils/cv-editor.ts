@@ -76,6 +76,13 @@ export function validateCvContent(content: CvContent): string | null {
   return `${path.join(' › ') || 'CV'}: ${issue.message}`;
 }
 
+/** Return a trimmed URL only when it uses `http://` or `https://`. */
+export function safeHttpUrl(url: string | null | undefined): string | undefined {
+  if (!url) return undefined;
+  const trimmed = url.trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed : undefined;
+}
+
 export function cvMarkdownFileName(fullName: string, versionNumber: number): string {
   const base = fullName
     .normalize('NFD')

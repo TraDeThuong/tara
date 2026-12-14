@@ -260,7 +260,12 @@ function buildMockPayload(request: LlmStructuredRequest<z.ZodType>): unknown {
       const entities = extractSectionEntities(request.userPrompt);
       return {
         schemaVersion: CAREER_AI_SCHEMA_VERSION,
+        headline: null,
         summary: 'Full-stack TypeScript and Vue developer building modular web platforms backed by PostgreSQL.',
+        tailoringNotes: [
+          'Highlighted full-stack TypeScript, Vue, and PostgreSQL experience aligned with the target role.',
+        ],
+        targetedKeywords: ['Vue', 'TypeScript', 'Node.js', 'PostgreSQL'],
         skillIds: skills.map((s) => s.sourceId),
         experiences: entities
           .filter((e) => e.sourceType === 'EXPERIENCE')

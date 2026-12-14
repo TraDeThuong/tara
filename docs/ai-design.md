@@ -126,22 +126,23 @@ To minimize output token cost (~35–40% reduction), stay well within the `<= 25
 
 ### 4.2 `CvContentSchema` (`schemaVersion: "1.0.0"`)
 Structured JSON stored in `TailoredCvVersion.contentJson`:
-- `header`: `{ fullName, headline, email?, location?, links[] }`
-- `summary`: tailored professional summary (grounded in snapshot)
-- `skills`: `Array<{ category, items: Array<{ sourceId, name, proficiency }> }>`
+- `header`: `{ fullName, headline, email?, location?, links[] }` (`links[].url` strictly `http(s)://`)
+- `summary`: tailored professional summary (number-grounded against the profile snapshot)
+- `skills`: `Array<{ category, items: Array<{ sourceId, name, proficiency }> }>` (`EXPLORING` skills isolated under `"Familiar / Exploring"`)
 - `experiences`: `Array<{ sourceId, company, role, period, location?, tailoredBullets: string[], included: boolean }>`
-- `projects`: `Array<{ sourceId, title, role?, techStack[], url?, tailoredBullets: string[], included: boolean }>`
+- `projects`: `Array<{ sourceId, title, role?, techStack[], url?, tailoredBullets: string[], included: boolean }>` (`url` strictly `http(s)://`)
 - `education`: `Array<{ sourceId, institution, degree, fieldOfStudy?, period, highlights[], included: boolean }>`
 - `certifications`: `Array<{ sourceId, name, issuer, date, included: boolean }>`
 - `languages`: `Array<{ name, level? }>`
-- `groundedSourceIds`: `string[]` (verified by backend against owner's profile snapshot).
+- `groundedSourceIds`: `string[]` (verified by backend against owner's profile snapshot)
+- `tailoringMeta?`: `{ strategyNotes[], targetedKeywords[], warnings[], draftItemsIncluded, profileSnapshotHash? }`
 
-#### 4.2.1 Generation Pipeline (`DEC-056`, `TAILORED_CV_PROMPT_VERSION = 'v1.0.0'`)
-1. Load the READY JD's cached `StructuredJd` (structuring on demand) and the selected — or latest — `CompatibilityAnalysis` report as **guidance only** (matched/partial/missing requirements mapped to supporting `sourceId`s, positioning strategy, strengths).
+#### 4.2.1 Generation Pipeline (`DEC-056`, `TAILORED_CV_PROMPT_VERSION = 'v1.1.0'`)
+1. Load the READY JD's cached `StructuredJd` (structuring on demand) and the selected — or latest — `CompatibilityAnalysis` report as **guidance only** (matched and partial requirements mapped to supporting `sourceId`s, positioning strategy, strengths).
 2. Read the owner's **current** `ProfileSnapshot` and format it with `formatCompactProfileContext` (raw facts, no digest, 100% UUID anchors).
-3. Single primary-tier LLM call (outside any transaction) returning `LlmTailoredCvDraft`: `summary`, relevance-ordered `skillIds`, per-entity `{ sourceId, include, tailoredBullets[] }` for experiences/projects, `{ sourceId, include }` for education/certifications. The structured JD is wrapped in `<untrusted_jd_content>`.
-4. `assembleCvContent` builds `CvContent` deterministically: all factual fields are copied verbatim from the snapshot; unknown IDs are stripped; bullets are de-duplicated, capped (5 × 320 chars), and dropped if they contain numbers absent from the entity's own text (fallback: the entity's achievements/contributions); missing draft entries default to included (projects: only `featured`). `languages` starts empty (no structured source) and is owner-entered.
-5. Validate against `CvContentSchema`, then allocate `versionNumber` in a short transaction (retry on `P2002`).
+3. Single primary-tier LLM call (outside any transaction; `gemini.adapter.ts` gives the primary model 68% of `GEMINI_TIMEOUT_MS` before fast fallback) returning `LlmTailoredCvDraft`: optional `headline`, `summary`, `tailoringNotes[]`, `targetedKeywords[]`, relevance-ordered `skillIds`, per-entity `{ sourceId, include, tailoredBullets[] }` for experiences/projects, `{ sourceId, include }` for education/certifications, written in consistent ATS English. The structured JD is wrapped in `<untrusted_jd_content>`.
+4. `assembleCvContent` builds `CvContent` deterministically: all factual fields are copied verbatim from the snapshot; unknown IDs are stripped; `headline` rejects unverified seniority terms or ungrounded numbers; `summary` reverts to `profile.bioShort` if ungrounded numbers appear; `EXPLORING` skills are grouped under `"Familiar / Exploring"`; `projects` follow LLM priority with included items first and `techStack` reordered by JD/skill relevance; bullets are de-duplicated, capped (5 × 320 chars), and dropped if they contain numbers absent from the entity's non-date source text (without collapsing decimal dots like `1.5` → `15`, while allowing `OAuth 2.0` ↔ `OAuth2`; falling back to achievements/contributions then `summary`); `DRAFT` entity counts and JD `LANGUAGE` reminders populate `tailoringMeta.warnings`. `languages` starts empty (no structured source) and is owner-entered.
+5. Validate against `CvContentSchema`, then allocate `versionNumber` in a short transaction (retry on `P2002`). Owner edits (`PATCH /cvs/:versionId`) allow re-adding any skill currently owned by the same user, while `DELETE /cvs/:versionId` removes a single CV version.
 6. Markdown export (`cv-markdown.formatter.ts`) renders only `included` items, collapsing user text to single lines so it cannot inject Markdown structure; identical input → identical output.
 
 ---

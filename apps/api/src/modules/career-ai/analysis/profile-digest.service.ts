@@ -6,6 +6,7 @@ import {
   type ProfileAiDigestDto,
   type ProfileAiDigestProjectItem,
   type ProfileAiDigestStatusDto,
+  type ProfileContextExportDto,
   type ProfileDigestStatus,
 } from '@tara/contracts';
 import { Queue, Worker } from 'bullmq';
@@ -29,6 +30,7 @@ import {
 import {
   estimateTokenCount,
   formatCompactProfileContext,
+  formatExternalProfileMarkdown,
 } from './profile-prompt-formatter.js';
 import {
   isValidSnapshotSourceId,
@@ -521,5 +523,62 @@ export async function resolveCompactProfileContext(
     promptText,
     usedAiDigest: false,
     estimatedTokens: estimateTokenCount(promptText),
+  };
+}
+
+/**
+ * Export clean, UUID-free Markdown representations of the owner's portfolio
+ * (`digest` and `full` variants) for external AI assistants (zero LLM calls).
+ */
+export async function getExternalProfileContext(
+  ownerId: string,
+  options?: {
+    redactPii?: boolean;
+    snapshotPort?: ProfileSnapshotPort;
+    now?: Date;
+  },
+): Promise<ProfileContextExportDto> {
+  const now = options?.now ?? new Date();
+  const redactPii = options?.redactPii ?? false;
+  const snapshotPort = options?.snapshotPort ?? prismaProfileSnapshotPort;
+
+  const [snapshotResult, row] = await Promise.all([
+    snapshotPort.getSnapshot(ownerId),
+    prisma.profileAiDigest.findUnique({ where: { ownerId } }),
+  ]);
+
+  const digestStatus: ProfileDigestStatus = !row
+    ? 'MISSING'
+    : isDigestRowFresh(row, snapshotResult.snapshotHash)
+      ? 'FRESH'
+      : 'STALE';
+
+  const parsedDigest = row
+    ? ProfileAiDigestContentSchema.safeParse(row.digestJson)
+    : null;
+  const digestContent =
+    parsedDigest && parsedDigest.success ? parsedDigest.data : null;
+
+  const digestMarkdown = formatExternalProfileMarkdown(
+    snapshotResult.snapshot,
+    digestContent,
+    { mode: 'digest', redactPii, now },
+  );
+  const fullMarkdown = formatExternalProfileMarkdown(
+    snapshotResult.snapshot,
+    null,
+    { mode: 'full', redactPii, now },
+  );
+
+  return {
+    snapshotHash: snapshotResult.snapshotHash,
+    digestStatus,
+    hasDigest: digestContent !== null,
+    digestMarkdown,
+    fullMarkdown,
+    digestTokensEstimate: estimateTokenCount(digestMarkdown),
+    fullTokensEstimate: estimateTokenCount(fullMarkdown),
+    redactedPii: redactPii,
+    generatedAt: now.toISOString(),
   };
 }
