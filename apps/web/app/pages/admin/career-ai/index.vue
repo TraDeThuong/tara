@@ -28,6 +28,8 @@ const PAGE_SIZE_OPTIONS = [10, 20, 50];
 const statusFilter = ref<StatusFilter>('ALL');
 const busyId = ref<string | null>(null);
 const refreshingDigest = ref(false);
+const copyingProfile = ref(false);
+const copyModalOpen = ref(false);
 
 const filterPills: Array<{ id: StatusFilter; label: string }> = [
   { id: 'ALL', label: 'All' },
@@ -78,6 +80,23 @@ async function handleRefreshDigest(force: boolean) {
     toast.fromError(err, 'Failed to build AI Profile Digest');
   } finally {
     refreshingDigest.value = false;
+  }
+}
+
+async function handleQuickCopyDigest() {
+  if (copyingProfile.value) return;
+  copyingProfile.value = true;
+  try {
+    const exported = await careerAi.getProfileContext({ redactPii: false });
+    await navigator.clipboard.writeText(exported.digestMarkdown);
+    toast.success(
+      'Profile digest copied',
+      `~${exported.digestTokensEstimate.toLocaleString()} tokens (UUID-free Markdown).`,
+    );
+  } catch (err) {
+    toast.fromError(err, 'Failed to copy profile digest');
+  } finally {
+    copyingProfile.value = false;
   }
 }
 
@@ -135,7 +154,10 @@ async function handleDelete(jd: JobDescriptionDto) {
       v-if="digestStatus"
       :digest-status="digestStatus"
       :refreshing="refreshingDigest"
+      :copying-profile="copyingProfile"
       @refresh="handleRefreshDigest"
+      @quick-copy-digest="handleQuickCopyDigest"
+      @copy-profile="copyModalOpen = true"
     />
 
     <AdminCareerAiJdIngestPanel @created="handleCreated" />
@@ -190,5 +212,11 @@ async function handleDelete(jd: JobDescriptionDto) {
         :page-size-options="PAGE_SIZE_OPTIONS"
       />
     </UiGlassCard>
+
+    <AdminCareerAiExternalAiCopyModal
+      v-model:open="copyModalOpen"
+      default-preset="context-only"
+      file-prefix="tara-profile"
+    />
   </div>
 </template>

@@ -12,6 +12,7 @@ import type {
   JdProcessingStatus,
   JobDescriptionDto,
   ProfileAiDigestStatusDto,
+  ProfileContextExportDto,
   StructureJdBody,
   TailoredCvDto,
   TailoredCvSummaryDto,
@@ -197,6 +198,19 @@ export function useCareerAi() {
   async function getProfileDigestStatus(): Promise<ProfileAiDigestStatusDto> {
     return api.requestData<ProfileAiDigestStatusDto>(
       '/api/v1/admin/career-ai/profile-digest',
+    );
+  }
+
+  async function getProfileContext(options?: {
+    redactPii?: boolean;
+  }): Promise<ProfileContextExportDto> {
+    return api.requestData<ProfileContextExportDto>(
+      '/api/v1/admin/career-ai/profile-context',
+      {
+        query: {
+          redactPii: options?.redactPii ? 'true' : 'false',
+        },
+      },
     );
   }
 
@@ -391,6 +405,7 @@ export function useCareerAi() {
     getAnalysis,
     analyzeJd,
     getProfileDigestStatus,
+    getProfileContext,
     refreshProfileDigest,
     generateCv,
     listJdCvs,

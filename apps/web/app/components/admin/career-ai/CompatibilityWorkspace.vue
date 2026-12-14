@@ -13,6 +13,7 @@ import {
   getScoreTone,
   resolveAnalyzedRequirement,
 } from '~/utils/career-ai-format';
+import { formatCompatibilityAnalysisForExternalAi } from '~/utils/external-ai-handoff';
 import { formatDateTime } from '~/utils/format';
 
 const props = defineProps<{
@@ -29,6 +30,19 @@ const emit = defineEmits<{
   analyze: [forceReanalyze: boolean];
   'select-analysis': [analysisId: string];
 }>();
+
+const toast = useAppToast();
+
+async function copyReport() {
+  if (!props.selectedAnalysis) return;
+  const text = formatCompatibilityAnalysisForExternalAi(props.selectedAnalysis);
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success('Compatibility report copied', 'UUID-free Markdown ready to paste.');
+  } catch {
+    toast.error('Clipboard unavailable');
+  }
+}
 
 type ReportTab = 'OVERVIEW' | 'REQUIREMENTS' | 'GAPS' | 'ROADMAP' | 'EVIDENCE';
 
@@ -198,6 +212,17 @@ const tabs = computed<Array<{ key: ReportTab; label: string }>>(() => {
             class="w-64 font-mono text-xs"
             :disabled="analyzing || loadingAnalysis"
           />
+
+          <UButton
+            v-if="selectedAnalysis"
+            color="neutral"
+            variant="outline"
+            size="md"
+            icon="i-lucide-copy"
+            @click="copyReport"
+          >
+            Copy Report
+          </UButton>
 
           <UButton
             v-if="selectedAnalysis"

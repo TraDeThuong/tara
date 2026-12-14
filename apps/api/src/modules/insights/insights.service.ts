@@ -5,6 +5,7 @@ import {
   INSIGHTS_SCHEMA_VERSION,
   INSIGHTS_SCORING_ENGINE_VERSION,
   InsightsPillarValues,
+  InsightsSeniorityTierValues,
   LlmPortfolioAssessmentDraftSchema,
   PortfolioAssessmentAiReportSchema,
   PortfolioInsightsDeterministicSchema,
@@ -13,6 +14,8 @@ import {
   type InsightsEvidenceSourceType,
   type InsightsPillar,
   type InsightsRecentGrowthEvent,
+  type InsightsSeniorityCalibration,
+  type InsightsSeniorityTier,
   type InsightsSyncEvent,
   type InsightsSyncState,
   type InsightsTriggerSource,
@@ -30,7 +33,10 @@ import { AppError } from '../../shared/errors/app-error.js';
 import { logger } from '../../shared/logging/logger.js';
 import { isTransientQueueError } from '../../shared/queues/redis-connection.js';
 import { getLlmProvider, type LlmProvider } from '../career-ai/llm/index.js';
-import { computeDeterministicInsights } from './deterministic-analyzer.js';
+import {
+  computeDeterministicInsights,
+  isInternshipRole,
+} from './deterministic-analyzer.js';
 import {
   buildPortfolioAssessmentPrompt,
   PORTFOLIO_INSIGHTS_PROMPT_VERSION,
@@ -58,6 +64,154 @@ function decimalToNumber(value: { toNumber(): number } | null | undefined): numb
 
 function clampScore(value: number): number {
   return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+const SENIORITY_RANK: Record<InsightsSeniorityTier, number> = {
+  Intern: 0,
+  Fresher: 1,
+  Junior: 2,
+  'Mid-Level': 3,
+  Senior: 4,
+  'Staff+': 5,
+};
+
+const ROLE_PREFIX_RANK: Record<string, number> = {
+  intern: 0,
+  fresher: 1,
+  jr: 2,
+  junior: 2,
+  mid: 3,
+  'mid-level': 3,
+  'mid level': 3,
+  sr: 4,
+  senior: 4,
+  lead: 4,
+  principal: 5,
+  staff: 5,
+  'staff+': 5,
+};
+
+export function resolveSeniorityCeiling(
+  snapshot: PublishedPortfolioSnapshot,
+  deterministic: PortfolioInsightsDeterministic,
+): { maxTier: InsightsSeniorityTier; reason: string | null } {
+  const totalRoles = deterministic.experienceDepth.totalRoles;
+  const internRoles =
+    deterministic.experienceDepth.internRoles ??
+    snapshot.experiences.filter((exp) => isInternshipRole(exp.role)).length;
+  const nonInternRoles = Math.max(0, totalRoles - internRoles);
+  const nonInternMonths =
+    deterministic.experienceDepth.nonInternExperienceMonths ??
+    deterministic.experienceDepth.totalExperienceMonths;
+
+  if (totalRoles === 0) {
+    if (
+      deterministic.credentialsHealth.activeEducationCount > 0 &&
+      deterministic.projectDepth.byContext.WORK === 0 &&
+      deterministic.projectDepth.byContext.FREELANCE === 0
+    ) {
+      return {
+        maxTier: 'Intern',
+        reason: 'No published work experience while currently enrolled in education',
+      };
+    }
+    return {
+      maxTier: 'Fresher',
+      reason: 'No published commercial work experience',
+    };
+  }
+
+  if (nonInternRoles === 0) {
+    return {
+      maxTier: 'Fresher',
+      reason: 'Internship-only work experience with no full-time commercial tenure yet',
+    };
+  }
+
+  if (nonInternMonths < 6) {
+    return {
+      maxTier: 'Fresher',
+      reason: 'Less than 6 months of non-intern work experience',
+    };
+  }
+
+  if (nonInternMonths < 24) {
+    return {
+      maxTier: 'Junior',
+      reason: 'Less than 24 months of non-intern work experience',
+    };
+  }
+
+  if (nonInternMonths < 48) {
+    return {
+      maxTier: 'Mid-Level',
+      reason: 'Less than 48 months of non-intern work experience',
+    };
+  }
+
+  if (nonInternMonths < 84) {
+    return {
+      maxTier: 'Senior',
+      reason: 'Less than 84 months of non-intern work experience',
+    };
+  }
+
+  return { maxTier: 'Staff+', reason: null };
+}
+
+function calibratePerceivedSeniority(
+  rawSeniority: string,
+  snapshot: PublishedPortfolioSnapshot,
+  deterministic: PortfolioInsightsDeterministic,
+): {
+  finalSeniority: InsightsSeniorityTier;
+  calibration: InsightsSeniorityCalibration;
+} {
+  const trimmedRaw = rawSeniority.trim() || 'Fresher';
+  const ceiling = resolveSeniorityCeiling(snapshot, deterministic);
+  const matchedTier =
+    InsightsSeniorityTierValues.find(
+      (tier) => tier.toLowerCase() === trimmedRaw.toLowerCase(),
+    ) ?? ceiling.maxTier;
+
+  const wasCapped = SENIORITY_RANK[matchedTier] > SENIORITY_RANK[ceiling.maxTier];
+  const finalSeniority = wasCapped ? ceiling.maxTier : matchedTier;
+
+  return {
+    finalSeniority,
+    calibration: {
+      rawSeniority: trimmedRaw,
+      finalSeniority,
+      wasCapped,
+      reason: wasCapped ? ceiling.reason : null,
+    },
+  };
+}
+
+function sanitizeInferredRoleForSeniority(
+  inferredRole: string,
+  finalSeniority: InsightsSeniorityTier,
+): string {
+  const targetRank = SENIORITY_RANK[finalSeniority];
+  let current = inferredRole.trim();
+
+  for (let i = 0; i < 2; i += 1) {
+    const match =
+      /^(staff\+?|principal|lead|senior|sr\.?|mid[\s-]?level|mid|junior|jr\.?|fresher|intern)(?:\s*[/\-–—:]\s*|\s+)(.+)$/i.exec(
+        current,
+      );
+    if (!match?.[1] || !match[2]) break;
+
+    const normalizedPrefix = match[1].toLowerCase().replace(/\.$/, '').replace(/\s+/g, ' ');
+    const prefixRank = ROLE_PREFIX_RANK[normalizedPrefix];
+    const remainder = match[2].trim();
+    if (prefixRank === undefined || prefixRank <= targetRank || remainder.length === 0) {
+      break;
+    }
+    current = remainder;
+  }
+
+  return current;
 }
 
 function sanitizeEvidenceIds(
@@ -269,12 +423,23 @@ export function buildGroundedInsightsReport(
     ? rawBrandScore
     : Math.min(40, rawBrandScore);
 
+  const { finalSeniority, calibration: seniorityCalibration } =
+    calibratePerceivedSeniority(
+      raw.recruiterPositioning.perceivedSeniority,
+      snapshot,
+      deterministic,
+    );
+  const sanitizedInferredRole = sanitizeInferredRoleForSeniority(
+    raw.recruiterPositioning.inferredRole,
+    finalSeniority,
+  );
+
   return PortfolioAssessmentAiReportSchema.parse({
     schemaVersion: INSIGHTS_SCHEMA_VERSION,
     aiReadinessScore,
     recruiterPositioning: {
-      inferredRole: raw.recruiterPositioning.inferredRole.trim(),
-      perceivedSeniority: raw.recruiterPositioning.perceivedSeniority.trim(),
+      inferredRole: sanitizedInferredRole,
+      perceivedSeniority: finalSeniority,
       confidence: raw.recruiterPositioning.confidence,
       coreDomains: Array.from(
         new Set(
@@ -326,6 +491,7 @@ export function buildGroundedInsightsReport(
       cappedPillars,
       missingPillarsFilled,
       ungroundedPillars,
+      seniorityCalibration,
     },
   });
 }

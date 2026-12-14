@@ -9,7 +9,7 @@ import {
 } from './enums.js';
 
 export const INSIGHTS_SCHEMA_VERSION = '1.0.0' as const;
-export const INSIGHTS_SCORING_ENGINE_VERSION = '2.0.0' as const;
+export const INSIGHTS_SCORING_ENGINE_VERSION = '2.1.0' as const;
 
 export const INSIGHTS_BLENDING_WEIGHTS = {
   deterministic: 0.4,
@@ -86,6 +86,17 @@ export const InsightsCredentialAlertStatusSchema = z.enum(
 export type InsightsCredentialAlertStatus = z.infer<
   typeof InsightsCredentialAlertStatusSchema
 >;
+
+export const InsightsSeniorityTierValues = [
+  'Intern',
+  'Fresher',
+  'Junior',
+  'Mid-Level',
+  'Senior',
+  'Staff+',
+] as const;
+export const InsightsSeniorityTierSchema = z.enum(InsightsSeniorityTierValues);
+export type InsightsSeniorityTier = z.infer<typeof InsightsSeniorityTierSchema>;
 
 // ---------------------------------------------------------------------------
 // Evidence Lookup & Inventory
@@ -192,6 +203,9 @@ export const InsightsExperienceDepthSchema = z.object({
   totalRoles: z.number().int().nonnegative(),
   currentRoles: z.number().int().nonnegative(),
   totalExperienceMonths: z.number().int().nonnegative(),
+  nonInternExperienceMonths: z.number().int().nonnegative().optional(),
+  internExperienceMonths: z.number().int().nonnegative().optional(),
+  internRoles: z.number().int().nonnegative().optional(),
   totalAchievements: z.number().int().nonnegative(),
   quantifiedAchievementsCount: z.number().int().nonnegative(),
   quantifiedRatioPercent: z.number().int().min(0).max(100),
@@ -333,6 +347,16 @@ export const InsightsRecruiterPositioningSchema = z.object({
   brandConsistencyVerdict: z.string().min(1),
 });
 
+export const LlmInsightsRecruiterPositioningSchema = z.object({
+  inferredRole: z.string().min(1),
+  perceivedSeniority: InsightsSeniorityTierSchema,
+  confidence: AnalysisConfidenceSchema,
+  coreDomains: z.array(z.string()),
+  recruiterSummary30s: z.string().min(1),
+  brandConsistencyScore: z.number().int().min(0).max(100),
+  brandConsistencyVerdict: z.string().min(1),
+});
+
 export const InsightsPillarAssessmentSchema = z.object({
   pillar: InsightsPillarSchema,
   score: z.number().int().min(0).max(100),
@@ -369,7 +393,7 @@ export const InsightsPriorityActionSchema = z.object({
  */
 export const LlmPortfolioAssessmentDraftSchema = z.object({
   schemaVersion: z.string(),
-  recruiterPositioning: InsightsRecruiterPositioningSchema,
+  recruiterPositioning: LlmInsightsRecruiterPositioningSchema,
   pillarAssessments: z.array(InsightsPillarAssessmentSchema),
   strengths: z.array(InsightsStrengthItemSchema),
   weaknessesAndGaps: z.array(InsightsWeaknessItemSchema),
@@ -392,6 +416,16 @@ export const InsightsCappedPillarSchema = z.object({
 });
 export type InsightsCappedPillar = z.infer<typeof InsightsCappedPillarSchema>;
 
+export const InsightsSeniorityCalibrationSchema = z.object({
+  rawSeniority: z.string().min(1),
+  finalSeniority: InsightsSeniorityTierSchema,
+  wasCapped: z.boolean(),
+  reason: z.string().nullable(),
+});
+export type InsightsSeniorityCalibration = z.infer<
+  typeof InsightsSeniorityCalibrationSchema
+>;
+
 export const InsightsScoringMetaSchema = z.object({
   scoringEngineVersion: z.string(),
   pillarWeights: z.object({
@@ -408,6 +442,7 @@ export const InsightsScoringMetaSchema = z.object({
   cappedPillars: z.array(InsightsCappedPillarSchema),
   missingPillarsFilled: z.array(InsightsPillarSchema),
   ungroundedPillars: z.array(InsightsPillarSchema),
+  seniorityCalibration: InsightsSeniorityCalibrationSchema.optional(),
 });
 export type InsightsScoringMeta = z.infer<typeof InsightsScoringMetaSchema>;
 

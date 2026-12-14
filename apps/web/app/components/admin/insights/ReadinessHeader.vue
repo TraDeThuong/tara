@@ -22,6 +22,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   refresh: [force: boolean];
   selectAssessment: [id: string | null];
+  copyForAi: [];
+  quickCopyInsights: [];
 }>();
 
 const displayedOverallScore = computed(() => {
@@ -360,6 +362,31 @@ const isViewingHistorical = computed(
                   : 'RUN AI EVALUATION'
             }}
           </UButton>
+
+          <!-- External AI Handoff Actions -->
+          <div class="flex items-center gap-2">
+            <UButton
+              color="neutral"
+              variant="outline"
+              size="sm"
+              icon="i-lucide-bot"
+              class="flex-1 justify-center font-mono text-[11px]"
+              @click="emit('copyForAi')"
+            >
+              Copy for External AI
+            </UButton>
+            <UButton
+              color="neutral"
+              variant="soft"
+              size="sm"
+              icon="i-lucide-copy"
+              title="Quick copy Insights report Markdown"
+              class="font-mono text-[11px]"
+              @click="emit('quickCopyInsights')"
+            >
+              Quick Copy
+            </UButton>
+          </div>
 
           <!-- Tier 2: Full-Width Checkpoint Selector -->
           <div v-if="historyItems.length > 0" class="space-y-1.5">

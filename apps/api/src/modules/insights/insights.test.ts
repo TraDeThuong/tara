@@ -17,10 +17,14 @@ import { toStrictJsonSchema } from '../career-ai/llm/llm-utils.js';
 import {
   computeDeterministicInsights,
   computeMergedExperienceMonths,
+  isInternshipRole,
   isQuantifiedAchievement,
   normalizeTechToken,
 } from './deterministic-analyzer.js';
-import { buildGroundedInsightsReport } from './insights.service.js';
+import {
+  buildGroundedInsightsReport,
+  resolveSeniorityCeiling,
+} from './insights.service.js';
 import {
   buildPublishedEvidenceMetadata,
   formatPublishedInsightsPrompt,
@@ -141,6 +145,17 @@ describe('insights deterministic helpers', () => {
     );
     assert.equal(months, 12);
   });
+
+  it('classifies internship/trainee roles accurately without false positives on Internal titles', () => {
+    assert.equal(isInternshipRole('Software Engineer Intern'), true);
+    assert.equal(isInternshipRole('Backend Internship'), true);
+    assert.equal(isInternshipRole('Engineering Trainee'), true);
+    assert.equal(isInternshipRole('Co-op Developer'), true);
+    assert.equal(isInternshipRole('Thực tập sinh Backend'), true);
+    assert.equal(isInternshipRole('Internal Tools Engineer'), false);
+    assert.equal(isInternshipRole('Fresher Developer'), false);
+    assert.equal(isInternshipRole('Junior Engineer'), false);
+  });
 });
 
 describe('computeDeterministicInsights', () => {
@@ -242,7 +257,50 @@ describe('computeDeterministicInsights', () => {
     assert.ok(unlistedNames.includes('postgresql'));
     assert.equal(result.credentialsHealth.expiringSoonCerts, 1);
     assert.equal(result.experienceDepth.totalExperienceMonths, 12);
+    assert.equal(result.experienceDepth.internRoles, 0);
+    assert.equal(result.experienceDepth.internExperienceMonths, 0);
+    assert.equal(result.experienceDepth.nonInternExperienceMonths, 12);
     assert.equal(result.experienceDepth.quantifiedRatioPercent, 100);
+  });
+
+  it('partitions intern vs non-intern experience roles and months', () => {
+    const snapshot = createBaseSnapshot({
+      experiences: [
+        {
+          id: randomUUID(),
+          company: 'StartCo',
+          role: 'Backend Intern',
+          location: 'HCMC',
+          workMode: 'ONSITE',
+          startDate: '2025-06-01',
+          endDate: '2025-09-01',
+          isCurrent: false,
+          summary: 'Interned on REST APIs.',
+          achievements: ['Built 3 endpoints'],
+          techStack: ['Node.js'],
+        },
+        {
+          id: randomUUID(),
+          company: 'ProdCo',
+          role: 'Junior Backend Developer',
+          location: 'HCMC',
+          workMode: 'HYBRID',
+          startDate: '2025-09-01',
+          endDate: '2026-01-01',
+          isCurrent: false,
+          summary: 'Full-time backend role.',
+          achievements: ['Reduced p95 latency by 20%'],
+          techStack: ['TypeScript'],
+        },
+      ],
+    });
+
+    const result = computeDeterministicInsights(snapshot, 'h-intern-split', DEFAULT_EXTRAS);
+    assert.equal(result.experienceDepth.totalRoles, 2);
+    assert.equal(result.experienceDepth.internRoles, 1);
+    assert.equal(result.experienceDepth.internExperienceMonths, 3);
+    assert.equal(result.experienceDepth.nonInternExperienceMonths, 4);
+    assert.equal(result.experienceDepth.totalExperienceMonths, 7);
   });
 
   it('awards 0 certification points when all certifications are expired', () => {
@@ -482,6 +540,47 @@ describe('formatPublishedInsightsPrompt', () => {
     assert.ok(promptText.includes('820w'));
     assert.ok(promptText.includes('Body Excerpt: Idempotency keys backed by unique constraints'));
     assert.ok(promptText.includes('Linked Portfolio Proof: Project: TARA'));
+  });
+
+  it('emits [INTERNSHIP]/[COMMERCIAL] role tags and non-intern vs internship tenure telemetry', () => {
+    const snapshot = createBaseSnapshot({
+      experiences: [
+        {
+          id: randomUUID(),
+          company: 'StartCo',
+          role: 'Software Engineer Intern',
+          location: 'HCMC',
+          workMode: 'ONSITE',
+          startDate: '2025-06-01',
+          endDate: '2025-09-01',
+          isCurrent: false,
+          summary: 'Interned on APIs.',
+          achievements: [],
+          techStack: ['TypeScript'],
+        },
+        {
+          id: randomUUID(),
+          company: 'ProdCo',
+          role: 'Internal Tools Engineer',
+          location: 'HCMC',
+          workMode: 'REMOTE',
+          startDate: '2025-09-01',
+          endDate: '2026-01-01',
+          isCurrent: false,
+          summary: 'Built internal tooling.',
+          achievements: [],
+          techStack: ['Vue'],
+        },
+      ],
+    });
+
+    const det = computeDeterministicInsights(snapshot, 'hash-exp-split', DEFAULT_EXTRAS);
+    const promptText = formatPublishedInsightsPrompt(snapshot, det);
+
+    assert.ok(promptText.includes('2 roles (1 non-intern, 1 internship/trainee)'));
+    assert.ok(promptText.includes('(4 non-intern months, 3 internship months)'));
+    assert.ok(promptText.includes('[INTERNSHIP] Software Engineer Intern @ StartCo'));
+    assert.ok(promptText.includes('[COMMERCIAL] Internal Tools Engineer @ ProdCo'));
   });
 });
 
@@ -735,12 +834,254 @@ describe('buildGroundedInsightsReport', () => {
 
     // Missing profile caps brandConsistencyScore at 40
     assert.equal(report.recruiterPositioning.brandConsistencyScore, 40);
+    // Empty experiences cap Junior -> Fresher
+    assert.equal(report.recruiterPositioning.perceivedSeniority, 'Fresher');
+    assert.equal(report.scoringMeta?.seniorityCalibration?.wasCapped, true);
     assert.equal(report.scoringMeta?.cappedPillars.length, 5);
     assert.deepEqual(report.scoringMeta?.ungroundedPillars, [
       'SKILLS',
       'PROJECTS',
       'JOURNAL',
     ]);
+  });
+
+  it('caps 3-month intern + strong personal projects from Mid-Level down to Fresher and strips inflated role prefix', () => {
+    const expId = randomUUID();
+    const projId = randomUUID();
+    const skillId = randomUUID();
+
+    const snapshot = createBaseSnapshot({
+      skills: [
+        { id: skillId, name: 'TypeScript', category: 'Backend', proficiency: 'CORE', featured: true },
+      ],
+      experiences: [
+        {
+          id: expId,
+          company: 'TechCorp',
+          role: 'Backend Engineer Intern',
+          location: 'HCMC',
+          workMode: 'ONSITE',
+          startDate: '2025-07-01',
+          endDate: '2025-10-01',
+          isCurrent: false,
+          summary: '3-month internship building API endpoints.',
+          achievements: ['Improved query speed by 25%'],
+          techStack: ['TypeScript'],
+        },
+      ],
+      projects: [
+        {
+          id: projId,
+          title: 'TARA',
+          slug: 'tara',
+          summary: 'Full-stack AI career platform',
+          description: 'X'.repeat(600),
+          role: 'Solo Architect',
+          context: 'PERSONAL',
+          organization: null,
+          teamSize: 1,
+          contributions: ['Designed API', 'Built frontend'],
+          startDate: '2025-01-01',
+          endDate: null,
+          isCurrent: true,
+          techStack: ['TypeScript'],
+          repoUrl: 'https://github.com/example/tara',
+          liveUrl: 'https://tara.example.test',
+          videoUrl: null,
+          hasThumbnail: true,
+          galleryCount: 2,
+          featured: true,
+        },
+      ],
+    });
+
+    const det = computeDeterministicInsights(snapshot, 'h-intern-cap', DEFAULT_EXTRAS);
+    const { validSourceIds } = buildPublishedEvidenceMetadata(snapshot);
+
+    const overclassifiedDraft = createDraft({
+      recruiterPositioning: {
+        inferredRole: 'Mid-Level Full-Stack Engineer',
+        perceivedSeniority: 'Mid-Level',
+        confidence: 'HIGH',
+        coreDomains: ['Full-Stack'],
+        recruiterSummary30s: 'Strong engineering projects.',
+        brandConsistencyScore: 88,
+        brandConsistencyVerdict: 'Consistent.',
+      },
+      pillarAssessments: InsightsPillarValues.map((pillar) => ({
+        pillar,
+        score: 80,
+        headline: `${pillar} h`,
+        summary: `${pillar} s`,
+        evidenceIds: pillar === 'EXPERIENCE' ? [expId] : [projId],
+      })),
+    });
+
+    const cappedReport = buildGroundedInsightsReport(
+      overclassifiedDraft,
+      snapshot,
+      det,
+      validSourceIds,
+    );
+    assert.equal(cappedReport.recruiterPositioning.perceivedSeniority, 'Fresher');
+    assert.equal(cappedReport.recruiterPositioning.inferredRole, 'Full-Stack Engineer');
+    assert.equal(cappedReport.scoringMeta?.seniorityCalibration?.rawSeniority, 'Mid-Level');
+    assert.equal(cappedReport.scoringMeta?.seniorityCalibration?.finalSeniority, 'Fresher');
+    assert.equal(cappedReport.scoringMeta?.seniorityCalibration?.wasCapped, true);
+
+    const internDraft = createDraft({
+      recruiterPositioning: {
+        inferredRole: 'Backend Engineer',
+        perceivedSeniority: 'Intern',
+        confidence: 'HIGH',
+        coreDomains: ['Backend'],
+        recruiterSummary30s: 'Promising intern.',
+        brandConsistencyScore: 82,
+        brandConsistencyVerdict: 'Consistent.',
+      },
+    });
+    const internReport = buildGroundedInsightsReport(internDraft, snapshot, det, validSourceIds);
+    assert.equal(internReport.recruiterPositioning.perceivedSeniority, 'Intern');
+    assert.equal(internReport.scoringMeta?.seniorityCalibration?.wasCapped, false);
+  });
+
+  it('enforces seniority ceilings for enrolled students (Intern), 12-mo Junior, and 36-mo Mid-Level', () => {
+    const enrolledStudentSnap = createBaseSnapshot({
+      education: [
+        {
+          id: randomUUID(),
+          institution: 'University',
+          degree: 'B.Sc.',
+          fieldOfStudy: 'CS',
+          startDate: '2022-09-01',
+          endDate: null,
+          isCurrent: true,
+          highlights: [],
+          hasLogo: false,
+        },
+      ],
+    });
+    const studentDet = computeDeterministicInsights(enrolledStudentSnap, 'h-stu', DEFAULT_EXTRAS);
+    assert.equal(resolveSeniorityCeiling(enrolledStudentSnap, studentDet).maxTier, 'Intern');
+
+    const juniorSnap = createBaseSnapshot({
+      experiences: [
+        {
+          id: randomUUID(),
+          company: 'Acme',
+          role: 'Software Engineer',
+          location: null,
+          workMode: null,
+          startDate: '2025-01-01',
+          endDate: '2026-01-01',
+          isCurrent: false,
+          summary: '12 months commercial.',
+          achievements: [],
+          techStack: [],
+        },
+      ],
+    });
+    const juniorDet = computeDeterministicInsights(juniorSnap, 'h-jr', DEFAULT_EXTRAS);
+    const juniorIds = buildPublishedEvidenceMetadata(juniorSnap).validSourceIds;
+    assert.equal(resolveSeniorityCeiling(juniorSnap, juniorDet).maxTier, 'Junior');
+
+    const juniorAllowed = buildGroundedInsightsReport(
+      createDraft({
+        recruiterPositioning: {
+          inferredRole: 'Junior Software Engineer',
+          perceivedSeniority: 'Junior',
+          confidence: 'MEDIUM',
+          coreDomains: ['Backend'],
+          recruiterSummary30s: 'Solid junior.',
+          brandConsistencyScore: 80,
+          brandConsistencyVerdict: 'Aligned.',
+        },
+      }),
+      juniorSnap,
+      juniorDet,
+      juniorIds,
+    );
+    assert.equal(juniorAllowed.recruiterPositioning.perceivedSeniority, 'Junior');
+    assert.equal(juniorAllowed.scoringMeta?.seniorityCalibration?.wasCapped, false);
+
+    const juniorCapped = buildGroundedInsightsReport(
+      createDraft({
+        recruiterPositioning: {
+          inferredRole: 'Senior Software Engineer',
+          perceivedSeniority: 'Senior',
+          confidence: 'MEDIUM',
+          coreDomains: ['Backend'],
+          recruiterSummary30s: 'Inflated senior.',
+          brandConsistencyScore: 80,
+          brandConsistencyVerdict: 'Aligned.',
+        },
+      }),
+      juniorSnap,
+      juniorDet,
+      juniorIds,
+    );
+    assert.equal(juniorCapped.recruiterPositioning.perceivedSeniority, 'Junior');
+    assert.equal(juniorCapped.recruiterPositioning.inferredRole, 'Software Engineer');
+    assert.equal(juniorCapped.scoringMeta?.seniorityCalibration?.wasCapped, true);
+
+    const midSnap = createBaseSnapshot({
+      experiences: [
+        {
+          id: randomUUID(),
+          company: 'Acme',
+          role: 'Software Engineer',
+          location: null,
+          workMode: null,
+          startDate: '2023-01-01',
+          endDate: '2026-01-01',
+          isCurrent: false,
+          summary: '36 months commercial.',
+          achievements: [],
+          techStack: [],
+        },
+      ],
+    });
+    const midDet = computeDeterministicInsights(midSnap, 'h-mid', DEFAULT_EXTRAS);
+    const midIds = buildPublishedEvidenceMetadata(midSnap).validSourceIds;
+    assert.equal(resolveSeniorityCeiling(midSnap, midDet).maxTier, 'Mid-Level');
+
+    const midAllowed = buildGroundedInsightsReport(
+      createDraft({
+        recruiterPositioning: {
+          inferredRole: 'Mid-Level Software Engineer',
+          perceivedSeniority: 'Mid-Level',
+          confidence: 'HIGH',
+          coreDomains: ['Backend'],
+          recruiterSummary30s: 'Mid-level engineer.',
+          brandConsistencyScore: 85,
+          brandConsistencyVerdict: 'Aligned.',
+        },
+      }),
+      midSnap,
+      midDet,
+      midIds,
+    );
+    assert.equal(midAllowed.recruiterPositioning.perceivedSeniority, 'Mid-Level');
+    assert.equal(midAllowed.scoringMeta?.seniorityCalibration?.wasCapped, false);
+
+    const midCapped = buildGroundedInsightsReport(
+      createDraft({
+        recruiterPositioning: {
+          inferredRole: 'Senior Software Engineer',
+          perceivedSeniority: 'Senior',
+          confidence: 'HIGH',
+          coreDomains: ['Backend'],
+          recruiterSummary30s: 'Overstated.',
+          brandConsistencyScore: 85,
+          brandConsistencyVerdict: 'Aligned.',
+        },
+      }),
+      midSnap,
+      midDet,
+      midIds,
+    );
+    assert.equal(midCapped.recruiterPositioning.perceivedSeniority, 'Mid-Level');
+    assert.equal(midCapped.scoringMeta?.seniorityCalibration?.wasCapped, true);
   });
 });
 

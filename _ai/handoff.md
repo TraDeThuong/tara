@@ -266,6 +266,11 @@
     1. Update GitHub Secret `VPS_HOST` → `85.211.240.30` and **delete old `East Asia` (`20.255.50.203`) VM/Resource Group** on Azure Portal.
     2. Owner finishes `6.3` security hygiene (`https://tara-thanhtra.id.vn/admin/account` password rotation + rolling any R2 token shared in chat).
     3. Mark Stage 6 `Done` (`_ai/tasks/stage-6.md`, `_ai/journey.md`) once the two items above are confirmed, then plan `_ai/tasks/stage-7.md` when ready to enter **Stage 7** (production observability, Langfuse / OpenTelemetry LLM tracing, and post-launch `OPENAI_API_KEY` comparison benchmark per `DEC-059`).
+  - **Post-Launch Iteration — External AI Context Handoff & Fact-Firewall CV YAML Round-Trip (`DEC-063`, 2026-12-14):**
+    - Contracts (`packages/contracts/src/career-ai.ts`): Added `ProfileContextModeValues/Schema`, `ProfileContextQuerySchema` (strict boolean query flag preprocessing without `z.coerce.boolean()` pitfalls), `ProfileContextExportDtoSchema`, and `.strict()` `CvEditableYamlPatchSchema`.
+    - API (`apps/api/src/modules/career-ai/`): Added UUID-free `formatExternalProfileMarkdown` (`digest` & `full` modes + `redactPii` support), `getExternalProfileContext` (zero LLM calls), `GET /api/v1/admin/career-ai/profile-context` + OpenAPI registration, and `analysis/profile-context-export.test.ts`.
+    - Web (`apps/web/app/`): Added `getProfileContext` in `useCareerAi.ts`, `utils/cv-yaml-roundtrip.ts` (`extractStructuredYamlBlock`, `serializeCvEditableYaml`, `parseAndApplyCvYamlPatch` enforcing Fact-Firewall grounding against portfolio skills & `exp-1`/`proj-1`/`edu-1`/`cert-1` keys), `utils/external-ai-handoff.ts` (clean UUID-free JD/Analysis/CV/Insights formatters, 6 presets, token estimation, XML-tagged bundler), `components/admin/career-ai/{ExternalAiCopyModal,CvYamlImportModal}.vue`, and wired Tier 1/2/3 actions into `/admin/career-ai`, `/admin/career-ai/jds/[id]`, `/admin/career-ai/cvs/[versionId]`, `CompatibilityWorkspace.vue`, `ProfileDigestCard.vue`, `ReadinessHeader.vue`, and `/admin/insights`.
+    - Verification: `pnpm test`, frontend utility `tsx --test` verification, `pnpm typecheck`, and `pnpm build` all pass with exit code `0`.
   - Optional minor cleanup/future enhancements: owner still enters Projects & Journal content via Admin CMS when ready.
 
 ## 3. Technical Notes for Next Model / Session

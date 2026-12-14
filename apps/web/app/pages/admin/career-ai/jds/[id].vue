@@ -7,6 +7,7 @@ import {
   type CompatibilityAnalysisSummaryDto,
   type EmploymentType,
 } from '@tara/contracts';
+import { formatJdForExternalAi } from '~/utils/external-ai-handoff';
 import { formatDateTime } from '~/utils/format';
 
 definePageMeta({
@@ -58,6 +59,7 @@ const normalizedText = ref('');
 const saving = ref(false);
 const structuring = ref(false);
 const deleting = ref(false);
+const copyModalOpen = ref(false);
 
 const analysesList = ref<CompatibilityAnalysisSummaryDto[]>([]);
 const selectedAnalysis = ref<CompatibilityAnalysisDto | null>(null);
@@ -218,6 +220,21 @@ async function handleAnalyze(forceReanalyze: boolean) {
     analyzeProgress.value = null;
   }
 }
+
+async function handleCopyJd() {
+  if (!detail.value) return;
+  const mode = detail.value.jd.structuredRequirementsJson ? 'structured' : 'normalized';
+  const text = formatJdForExternalAi(detail.value.jd, mode);
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success(
+      mode === 'structured' ? 'Structured JD copied' : 'JD text copied',
+      'Clean Markdown ready for an external AI.',
+    );
+  } catch {
+    toast.error('Clipboard unavailable');
+  }
+}
 </script>
 
 <template>
@@ -229,7 +246,18 @@ async function handleAnalyze(forceReanalyze: boolean) {
       action-label="Back to Career AI"
       action-icon="i-lucide-arrow-left"
       action-to="/admin/career-ai"
-    />
+    >
+      <UButton
+        v-if="detail"
+        color="neutral"
+        variant="outline"
+        icon="i-lucide-bot"
+        class="rounded-xl! border-(--glass-border) bg-(--glass-bg)/65 px-4! py-2! text-sm backdrop-blur-md"
+        @click="copyModalOpen = true"
+      >
+        Copy for External AI
+      </UButton>
+    </AdminPageHeader>
 
     <UiLoading v-if="pending && !detail" variant="section" label="Loading job description..." />
 
@@ -275,9 +303,20 @@ async function handleAnalyze(forceReanalyze: boolean) {
               </span>
             </div>
 
-            <span class="font-mono text-xs text-(--ink-muted)">
-              Updated {{ formatDateTime(detail.jd.updatedAt) }}
-            </span>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-mono text-xs text-(--ink-muted)">
+                Updated {{ formatDateTime(detail.jd.updatedAt) }}
+              </span>
+              <UButton
+                color="neutral"
+                variant="outline"
+                size="xs"
+                icon="i-lucide-copy"
+                @click="handleCopyJd"
+              >
+                Copy JD
+              </UButton>
+            </div>
           </div>
 
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -384,6 +423,14 @@ async function handleAnalyze(forceReanalyze: boolean) {
         :selected-analysis="selectedAnalysis"
         :busy="analyzing || saving || structuring"
         @generated="refresh"
+      />
+
+      <AdminCareerAiExternalAiCopyModal
+        v-model:open="copyModalOpen"
+        :jd="detail.jd"
+        :analysis="selectedAnalysis"
+        :default-preset="selectedAnalysis ? 'second-opinion' : 'context-only'"
+        :file-prefix="detail.jd.title || 'jd-handoff'"
       />
     </template>
   </div>

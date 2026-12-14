@@ -4,6 +4,7 @@ import type {
   PortfolioAssessmentDto,
   PortfolioInsightsOverviewResponse,
 } from '@tara/contracts';
+import { formatInsightsForExternalAi } from '~/utils/external-ai-handoff';
 
 definePageMeta({
   layout: 'admin',
@@ -36,6 +37,7 @@ const liveSyncOverride = ref<InsightsSyncState | null>(null);
 const drawerOpen = ref(false);
 const drawerTitle = ref('');
 const drawerEvidenceIds = ref<string[]>([]);
+const copyModalOpen = ref(false);
 
 let disconnectSse: (() => void) | null = null;
 
@@ -67,6 +69,27 @@ function handleOpenEvidence(title: string, evidenceIds: string[]) {
   drawerTitle.value = title;
   drawerEvidenceIds.value = evidenceIds;
   drawerOpen.value = true;
+}
+
+async function handleQuickCopyInsights() {
+  if (!activeDeterministic.value) return;
+  const text = formatInsightsForExternalAi(
+    activeDeterministic.value,
+    activeAiReport.value,
+    activeAssessment.value
+      ? {
+          overallScore: activeAssessment.value.overallScore,
+          provider: activeAssessment.value.provider,
+          model: activeAssessment.value.model,
+        }
+      : null,
+  );
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success('Insights report copied', 'UUID-free Markdown ready to paste.');
+  } catch {
+    toast.error('Clipboard unavailable');
+  }
 }
 
 async function handleSelectAssessment(assessmentId: string | null) {
@@ -166,6 +189,8 @@ onUnmounted(() => {
         :loading-assessment="loadingAssessment"
         @refresh="handleRefresh"
         @select-assessment="handleSelectAssessment"
+        @copy-for-ai="copyModalOpen = true"
+        @quick-copy-insights="handleQuickCopyInsights"
       />
 
       <AdminInsightsPositioningCard
@@ -202,6 +227,23 @@ onUnmounted(() => {
         :title="drawerTitle"
         :evidence-ids="drawerEvidenceIds"
         :evidence-lookup="overview.evidenceLookup"
+      />
+
+      <AdminCareerAiExternalAiCopyModal
+        v-model:open="copyModalOpen"
+        default-preset="portfolio-audit"
+        :insights-deterministic="activeDeterministic"
+        :insights-ai-report="activeAiReport"
+        :insights-meta="
+          activeAssessment
+            ? {
+                overallScore: activeAssessment.overallScore,
+                provider: activeAssessment.provider,
+                model: activeAssessment.model,
+              }
+            : null
+        "
+        file-prefix="tara-portfolio-insights"
       />
     </template>
   </div>

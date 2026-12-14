@@ -13,6 +13,10 @@ import {
   formatIsoDateOnly,
 } from '../career-ai/analysis/profile-snapshot.port.js';
 import { stripMarkdownNoise } from '../career-ai/analysis/profile-prompt-formatter.js';
+import {
+  computeMergedExperienceMonths,
+  isInternshipRole,
+} from './deterministic-analyzer.js';
 
 export interface PublishedInsightsProfile {
   id: string;
@@ -503,14 +507,22 @@ export function formatPublishedInsightsPrompt(
   const evidenceBackedPostsCount =
     deterministic.journalMetrics.evidenceBackedPostsCount ??
     snapshot.journalPosts.filter((p) => p.linkedEvidenceCount > 0).length;
+  const internRoles =
+    deterministic.experienceDepth.internRoles ??
+    snapshot.experiences.filter((exp) => isInternshipRole(exp.role)).length;
+  const nonInternRoles = Math.max(0, deterministic.experienceDepth.totalRoles - internRoles);
+  const internMonths = deterministic.experienceDepth.internExperienceMonths ?? 0;
+  const nonInternMonths =
+    deterministic.experienceDepth.nonInternExperienceMonths ??
+    deterministic.experienceDepth.totalExperienceMonths;
 
   sections.push(
     [
       'DETERMINISTIC TELEMETRY (FACTS ONLY — DO NOT COPY AS A SCORE):',
       `- Skills: ${deterministic.skillMatrix.evidenceCoveragePercent}% evidence coverage (${deterministic.skillMatrix.provenSkills.length} proven / ${snapshot.skills.length} published skills, ${deterministic.inventory.coreStack} core stack, ${deterministic.skillMatrix.unlistedTech.length} unlisted project/exp tech)`,
-      `- Experience: ${deterministic.experienceDepth.totalRoles} roles, ${deterministic.experienceDepth.totalExperienceMonths} merged months, ${deterministic.experienceDepth.quantifiedAchievementsCount}/${deterministic.experienceDepth.totalAchievements} quantified achievements (${deterministic.experienceDepth.quantifiedRatioPercent}%)`,
-      `- Projects: ${deterministic.projectDepth.totalProjects} total (${deterministic.projectDepth.teamCount} team, ${deterministic.projectDepth.soloCount} solo, ${deterministic.projectDepth.withLiveUrl} live, ${deterministic.projectDepth.withRepoUrl} repo, ${deterministic.projectDepth.withVideo} video, ${deterministic.projectDepth.detailedCaseStudyCount} detailed case studies >=500 chars)`,
-      `- Credentials: ${deterministic.credentialsHealth.educationCount} education, ${activeCertsCount} active certs (${deterministic.credentialsHealth.expiringSoonCerts} expiring soon), ${deterministic.credentialsHealth.expiredCerts} expired certs`,
+      `- Experience: ${deterministic.experienceDepth.totalRoles} roles (${nonInternRoles} non-intern, ${internRoles} internship/trainee), ${deterministic.experienceDepth.totalExperienceMonths} merged total months (${nonInternMonths} non-intern months, ${internMonths} internship months), ${deterministic.experienceDepth.quantifiedAchievementsCount}/${deterministic.experienceDepth.totalAchievements} quantified achievements (${deterministic.experienceDepth.quantifiedRatioPercent}%)`,
+      `- Projects: ${deterministic.projectDepth.totalProjects} total (${deterministic.projectDepth.byContext.WORK} work, ${deterministic.projectDepth.byContext.FREELANCE} freelance, ${deterministic.projectDepth.byContext.PERSONAL} personal, ${deterministic.projectDepth.byContext.ACADEMIC} academic; ${deterministic.projectDepth.teamCount} team, ${deterministic.projectDepth.soloCount} solo, ${deterministic.projectDepth.withLiveUrl} live, ${deterministic.projectDepth.withRepoUrl} repo, ${deterministic.projectDepth.withVideo} video, ${deterministic.projectDepth.detailedCaseStudyCount} detailed case studies >=500 chars)`,
+      `- Credentials: ${deterministic.credentialsHealth.educationCount} education (${deterministic.credentialsHealth.activeEducationCount} currently enrolled), ${activeCertsCount} active certs (${deterministic.credentialsHealth.expiringSoonCerts} expiring soon), ${deterministic.credentialsHealth.expiredCerts} expired certs`,
       `- Journal: profilePublished=${deterministic.journalMetrics.hasPublishedProfile}, ${articleCount} technical articles, ${principlePostCount} principle write-ups, ${evidenceBackedPostsCount} evidence-backed posts (${deterministic.journalMetrics.totalReadingMinutes} min total reading)`,
     ].join('\n'),
   );
@@ -559,16 +571,21 @@ export function formatPublishedInsightsPrompt(
   }
 
   if (snapshot.experiences.length > 0) {
+    const computedAt = new Date(deterministic.computedAt);
+    const safeNow = Number.isNaN(computedAt.getTime()) ? new Date() : computedAt;
     const lines = ['PUBLISHED EXPERIENCES:'];
     for (const exp of snapshot.experiences) {
+      const roleKind = isInternshipRole(exp.role) ? 'INTERNSHIP' : 'COMMERCIAL';
+      const roleMonths = computeMergedExperienceMonths([exp], safeNow);
       const meta = [
         formatPeriod(exp.startDate, exp.endDate, exp.isCurrent),
+        roleMonths > 0 ? `~${roleMonths} mo` : null,
         exp.location,
         exp.workMode,
       ]
         .filter(Boolean)
         .join(', ');
-      lines.push(`- [id:${exp.id}] ${exp.role} @ ${exp.company} (${meta})`);
+      lines.push(`- [id:${exp.id}] [${roleKind}] ${exp.role} @ ${exp.company} (${meta})`);
       if (exp.techStack.length > 0) {
         lines.push(`  Tech: ${exp.techStack.join(', ')}`);
       }

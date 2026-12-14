@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   CvTemplateIdValues,
+  type CompatibilityAnalysisDto,
   type CvContent,
   type CvTemplateId,
   type SkillDto,
@@ -10,6 +11,7 @@ import {
 import type { JdDetailResponse } from '~/composables/useCareerAi';
 import { formatAnalysisCost } from '~/utils/career-ai-format';
 import { cvMarkdownFileName, normalizeCvContent, validateCvContent } from '~/utils/cv-editor';
+import type { ExternalAiPresetId } from '~/utils/external-ai-handoff';
 import { formatDateTime } from '~/utils/format';
 
 definePageMeta({
@@ -39,12 +41,20 @@ const {
   () => `admin-career-ai-cv-${versionId.value}`,
   async () => {
     const cv = await careerAi.getCv(versionId.value);
-    const [versions, portfolioSkills, jdDetail] = await Promise.all([
+    const [versions, portfolioSkills, jdDetail, linkedAnalysis] = await Promise.all([
       careerAi.listJdCvs(cv.jobDescriptionId).catch(() => [] as TailoredCvSummaryDto[]),
       portfolio.listAdminSkills().catch(() => [] as SkillDto[]),
       careerAi.getJdDetail(cv.jobDescriptionId).catch(() => null as JdDetailResponse | null),
+      cv.compatibilityAnalysisId
+        ? careerAi.getAnalysis(cv.compatibilityAnalysisId).catch(() => null as CompatibilityAnalysisDto | null)
+        : Promise.resolve(null as CompatibilityAnalysisDto | null),
     ]);
-    return { cv, versions, portfolioSkills, jdDetail };
+    const analysis =
+      linkedAnalysis ??
+      (jdDetail?.latestAnalysis?.id
+        ? await careerAi.getAnalysis(jdDetail.latestAnalysis.id).catch(() => null as CompatibilityAnalysisDto | null)
+        : null);
+    return { cv, versions, portfolioSkills, jdDetail, analysis };
   },
 );
 
@@ -65,6 +75,9 @@ const editor = ref<EditorState | null>(null);
 const saving = ref(false);
 const deleting = ref(false);
 const exporting = ref(false);
+const copyModalOpen = ref(false);
+const yamlImportModalOpen = ref(false);
+const externalAiPreset = ref<ExternalAiPresetId>('cv-rewrite');
 
 function toEditorState(cv: TailoredCvDto): EditorState {
   return {
@@ -345,6 +358,20 @@ function handleBeforeUnload(event: BeforeUnloadEvent) {
 
 onMounted(() => window.addEventListener('beforeunload', handleBeforeUnload));
 onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnload));
+
+function openExternalAiModal(preset: ExternalAiPresetId = 'cv-rewrite') {
+  externalAiPreset.value = preset;
+  copyModalOpen.value = true;
+}
+
+function handleApplyYaml(nextContent: CvContent) {
+  if (!editor.value) return;
+  editor.value.content = nextContent;
+  toast.success(
+    'YAML patch applied to CV editor',
+    'Review the live preview and click Save to persist.',
+  );
+}
 </script>
 
 <template>
@@ -444,6 +471,26 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnl
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
+            <UButton
+              color="neutral"
+              variant="outline"
+              size="sm"
+              icon="i-lucide-braces"
+              :disabled="saving || exporting"
+              @click="yamlImportModalOpen = true"
+            >
+              Paste YAML
+            </UButton>
+            <UButton
+              color="neutral"
+              variant="soft"
+              size="sm"
+              icon="i-lucide-bot"
+              :disabled="saving || exporting"
+              @click="openExternalAiModal('cv-rewrite')"
+            >
+              Copy for AI
+            </UButton>
             <UButton
               color="neutral"
               variant="outline"
@@ -567,6 +614,23 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnl
           </div>
         </div>
       </div>
+
+      <AdminCareerAiExternalAiCopyModal
+        v-model:open="copyModalOpen"
+        :default-preset="externalAiPreset"
+        :jd="bundle?.jdDetail?.jd ?? null"
+        :analysis="bundle?.analysis ?? null"
+        :cv="previewContent"
+        :file-prefix="saved.title || `cv-v${saved.versionNumber}`"
+      />
+
+      <AdminCareerAiCvYamlImportModal
+        v-model:open="yamlImportModalOpen"
+        :current-content="previewContent"
+        :portfolio-skills="bundle?.portfolioSkills ?? []"
+        @apply="handleApplyYaml"
+        @open-copy-prompt="openExternalAiModal('cv-yaml-roundtrip')"
+      />
     </template>
   </div>
 </template>

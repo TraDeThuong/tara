@@ -77,6 +77,13 @@ export function isQuantifiedAchievement(text: string): boolean {
   return QUANTIFIED_IMPACT_REGEX.test(text);
 }
 
+const INTERNSHIP_ROLE_REGEX =
+  /\b(intern|internship|trainee|apprentice|co-?op)\b|(?:^|[\s/(\-_])(?:thực\s*tập|thuc\s*tap)(?=$|[\s/)\-_.,])/i;
+
+export function isInternshipRole(role: string): boolean {
+  return INTERNSHIP_ROLE_REGEX.test(role.trim());
+}
+
 /**
  * Compute merged calendar months across work experience periods so overlapping roles
  * are not double-counted.
@@ -302,10 +309,20 @@ export function computeDeterministicInsights(
     }
   }
 
+  const internExperiences = snapshot.experiences.filter((exp) =>
+    isInternshipRole(exp.role),
+  );
+  const nonInternExperiences = snapshot.experiences.filter(
+    (exp) => !isInternshipRole(exp.role),
+  );
+
   const experienceDepth = {
     totalRoles: snapshot.experiences.length,
     currentRoles,
     totalExperienceMonths: computeMergedExperienceMonths(snapshot.experiences, now),
+    nonInternExperienceMonths: computeMergedExperienceMonths(nonInternExperiences, now),
+    internExperienceMonths: computeMergedExperienceMonths(internExperiences, now),
+    internRoles: internExperiences.length,
     totalAchievements,
     quantifiedAchievementsCount,
     quantifiedRatioPercent:

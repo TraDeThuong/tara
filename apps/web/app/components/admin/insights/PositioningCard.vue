@@ -62,7 +62,7 @@ function getScoreTheme(score: number) {
   };
 }
 
-// Tính toán thông số cho vòng tròn SVG Gauge (r = 36 -> chu vi ~ 226.2)
+// Calculate SVG gauge circle metrics (r = 36 -> circumference ~ 226.2)
 const radius = 36;
 const circumference = 2 * Math.PI * radius;
 
@@ -176,7 +176,17 @@ const brandTheme = computed(() => getScoreTheme(brandScore.value));
                 <UIcon name="i-lucide-crosshair" class="h-3.5 w-3.5" />
                 Target Positioning
               </span>
-              <UBadge color="neutral" variant="subtle" size="xs" class="font-mono uppercase tracking-wider">
+              <UBadge
+                color="neutral"
+                variant="subtle"
+                size="xs"
+                class="font-mono uppercase tracking-wider"
+                :title="
+                  aiReport.scoringMeta?.seniorityCalibration?.wasCapped
+                    ? `Calibrated from ${aiReport.scoringMeta.seniorityCalibration.rawSeniority}: ${aiReport.scoringMeta.seniorityCalibration.reason ?? 'Tenure ceiling applied'}`
+                    : undefined
+                "
+              >
                 {{ aiReport.recruiterPositioning.perceivedSeniority }}
               </UBadge>
             </div>

@@ -5,10 +5,13 @@ import { formatDateTime } from '~/utils/format';
 const props = defineProps<{
   digestStatus: ProfileAiDigestStatusDto | null;
   refreshing: boolean;
+  copyingProfile?: boolean;
 }>();
 
 const emit = defineEmits<{
   refresh: [force: boolean];
+  quickCopyDigest: [];
+  copyProfile: [];
 }>();
 
 const activeTokens = computed(() => {
@@ -77,6 +80,25 @@ const statusColor = computed<'success' | 'warning' | 'neutral'>(() => {
       </div>
 
       <div class="flex shrink-0 flex-wrap items-center gap-2">
+        <UButton
+          color="neutral"
+          variant="outline"
+          size="sm"
+          icon="i-lucide-copy"
+          :loading="copyingProfile"
+          @click="emit('quickCopyDigest')"
+        >
+          Copy Digest
+        </UButton>
+        <UButton
+          color="neutral"
+          variant="soft"
+          size="sm"
+          icon="i-lucide-bot"
+          @click="emit('copyProfile')"
+        >
+          Copy for AI
+        </UButton>
         <UButton
           v-if="digestStatus.status !== 'FRESH'"
           color="primary"

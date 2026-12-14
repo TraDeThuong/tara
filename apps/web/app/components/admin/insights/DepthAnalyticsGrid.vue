@@ -174,7 +174,17 @@ const projectBarOption = computed<EChartsCoreOption>(() => {
               {{ experienceDurationLabel }}
             </p>
             <p class="mt-1 text-[11px] text-(--ink-secondary)">
-              {{ experienceDepth.totalRoles }} roles
+              <template v-if="(experienceDepth.internRoles ?? 0) > 0">
+                <template v-if="experienceDepth.internRoles === experienceDepth.totalRoles">
+                  {{ experienceDepth.totalRoles }} intern {{ experienceDepth.totalRoles === 1 ? 'role' : 'roles' }}
+                </template>
+                <template v-else>
+                  {{ experienceDepth.totalRoles }} roles ({{ experienceDepth.internRoles }} intern)
+                </template>
+              </template>
+              <template v-else>
+                {{ experienceDepth.totalRoles }} {{ experienceDepth.totalRoles === 1 ? 'role' : 'roles' }}
+              </template>
             </p>
           </div>
 
