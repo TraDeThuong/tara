@@ -447,3 +447,11 @@ Only decisions explicitly confirmed by the project owner are recorded here.
   - The latency gate moves from P95 `<= 25s` to `<= 60s`.
 - **Consequences:** Supersedes `DEC-059` (launch on Gemini) and the single-provider rule in `DEC-052`. An analysis takes about 15-45 s and costs about $0.02-0.03. Portfolio data goes to OpenAI and, on fallback, to Google. Scores from different models are not comparable; existing JDs need a forced re-analysis. Gate 3a still fails on some JDs.
 - **Rejected:** A longer timeout for `gemini-3.8-flash` (2 of 6 calls still timed out at 110 s); `gpt-6.2-sol` (twice the price, nearly identical scores); averaging two models per JD (more cost, and it mixes two scoring scales).
+
+## DEC-066: Return Production to Gemini Only & Second Egress IP
+- **Date:** 2026-12-19
+- **Context:** On the owner's real profile, `gpt-6.1-terra` scored too strictly: the same JD and snapshot scored 78 with `gemini-3.5-flash-lite` and 52 with `terra`, which rated clearly proven items (a web project, Vue/TypeScript) as partial. The `DEC-065` benchmark used only the fictional golden profile and missed this. Separately, Google began rejecting Gemini calls from `85.211.240.30` (`400 User location is not supported`) at some point between 2026-12-14 and 2026-12-19, although the VM is in Malaysia, a supported country.
+- **Decision (confirmed with owner):**
+  - Production runs `LLM_PROVIDER=gemini`. The `hybrid` and `openai` modes stay in the code, unused. Supersedes the production choice in `DEC-065`.
+  - The VM keeps two public IPs: `85.211.240.30` (`172.16.0.4`, `ipconfig1`) and `85.211.246.122` (`172.16.0.5`, `ipconfig-test`). Both serve the site; DNS points to the second one. Containers leave through the second one via `/etc/tara-egress.nft` and `tara-egress.service`; `/etc/netplan/60-tara-second-ip.yaml` keeps its address after a reboot.
+- **Consequences:** Deleting `ipconfig-test` or `tara-ip-test` in Azure takes the site offline (DNS) and breaks container egress. Undo the egress rule with `sudo systemctl disable --now tara-egress`. Google may misclassify the new IP later too. A server reboot has not been tested.

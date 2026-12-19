@@ -121,7 +121,7 @@ apps/api/src/
 - **Verification Tooling:** `node:test` via `tsx --test` (`pnpm test`, `pnpm --filter api test:db`), `@playwright/test` (`pnpm test:e2e`), and `eval:career-ai` benchmark harness
 - **Local Infrastructure:** Docker Compose PostgreSQL 16 (`127.0.0.1:5434`) + Redis 7 (`127.0.0.1:6379`) with verified migrations and owner-only seed script (`DEC-048`)
 - **Production Infrastructure (`DEC-060`):** Azure for Students `Standard_B2ats_v2` (`tara-prod-v2` in a Gemini-supported Azure region, Ubuntu 24.04 LTS, 1 GB RAM + 2 GB SSD swap), multi-stage `apps/api/Dockerfile` & `apps/web/Dockerfile` built in GitHub Actions → GHCR, `docker-compose.prod.yml` behind Same-Origin Nginx + Let's Encrypt HTTPS (`tara-thanhtra.id.vn` via Cloudflare Free DNS), R2 `tara-media-prod` + `taradb-backups` daily cron backups
-- **LLM Mode (`DEC-065`, supersedes `DEC-059`):** `LLM_PROVIDER=hybrid` routes each AI task to OpenAI or Gemini with two-way fallback; `gemini` and `openai` remain available as single-provider modes.
+- **LLM Mode (`DEC-065`, supersedes `DEC-059`):** production runs `LLM_PROVIDER=gemini` (`DEC-066`); `hybrid` (per-task OpenAI/Gemini routing with two-way fallback) and `openai` remain available.
 
 ## 7. Architecture Status
 

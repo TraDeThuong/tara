@@ -17,7 +17,7 @@ TARA is a **Personal Portfolio & AI Career Platform** operated in V1 for a singl
 - **Frontend (`apps/web`):** Vue 3, Nuxt 4 (`^4.7.1`), TypeScript (`~5.9.3` + `vue-tsc`), pure Tailwind CSS v4 for Public/Print + `@nuxt/ui` v4 (`<UApp>` scoped to `layouts/admin.vue`) for Admin CMS & Career AI (`DEC-035`, `DEC-039`)
 - **Backend (`apps/api`):** Node.js, Express (`^5.3.0`), TypeScript (`^7.0.2`), CommonJS (`"type": "commonjs"`), `tsx`, `pino` + `pino-http`, `express-rate-limit`, Zod + OpenAPI 3.0 (`@asteasolutions/zod-to-openapi`)
 - **Database & Storage:** PostgreSQL 16 (Docker in dev), Prisma 7 (`7.10.x` + `@prisma/adapter-pg`), Cloudflare R2 via `@aws-sdk/client-s3` + Presigned URLs (`StorageProvider`)
-- **AI & Durable Queues (Stage 4–5):** Multi-module LLM orchestration behind `LLMProvider` (`hybrid` per-task routing across OpenAI and Gemini with two-way fallback per `DEC-065`) + Redis 7 / BullMQ durable background queues (`tara-insights`, `tara-profile-digest` per `DEC-058`).
+- **AI & Durable Queues (Stage 4–5):** Multi-module LLM orchestration behind `LLMProvider` (`gemini` in production per `DEC-066`; optional `hybrid` OpenAI/Gemini routing per `DEC-065`) + Redis 7 / BullMQ durable background queues (`tara-insights`, `tara-profile-digest` per `DEC-058`).
 - **Architecture:** Modular Monolith behind a Same-Origin Nginx Reverse Proxy in production (`DEC-040`), structured for future Stage 8 extraction/extension to a Python AI Service, Machine Learning, and Custom Models.
 
 ## 3. Core Working Principles
