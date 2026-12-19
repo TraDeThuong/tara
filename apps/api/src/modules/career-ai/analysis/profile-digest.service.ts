@@ -328,6 +328,7 @@ async function runProfileDigestRefresh(
   const provider = options?.provider ?? getLlmProvider();
 
   const llmResult = await provider.generateStructured({
+    task: 'PROFILE_DIGEST',
     schemaName: 'ProfileAiDigestContent',
     schema: ProfileAiDigestContentSchema,
     systemPrompt: prompt.systemPrompt,

@@ -1499,6 +1499,7 @@ export async function evaluateCompatibilityWithLlm(input: {
   const provider = input.provider ?? getLlmProvider();
 
   const result = await provider.generateStructured({
+    task: 'COMPATIBILITY_ANALYSIS',
     schemaName: 'LlmCompatibilityAssessment',
     schema: LlmCompatibilityAssessmentSchema,
     systemPrompt: prompt.systemPrompt,

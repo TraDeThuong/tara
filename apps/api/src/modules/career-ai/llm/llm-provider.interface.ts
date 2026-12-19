@@ -2,7 +2,16 @@ import type { z } from 'zod';
 
 export type LlmModelTier = 'fast' | 'primary';
 
+/** Business task behind a request; `HybridLlmProvider` routes on it. */
+export type LlmTask =
+  | 'JD_STRUCTURING'
+  | 'COMPATIBILITY_ANALYSIS'
+  | 'TAILORED_CV'
+  | 'PROFILE_DIGEST'
+  | 'PORTFOLIO_INSIGHTS';
+
 export interface LlmStructuredRequest<TSchema extends z.ZodType> {
+  task: LlmTask;
   schemaName: string;
   schema: TSchema;
   systemPrompt: string;

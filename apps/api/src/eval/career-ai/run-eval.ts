@@ -57,7 +57,8 @@ const RUNS = Math.max(1, Number(args.runs));
 const DELAY_MS = Math.max(0, Number(args['delay-ms']));
 const ONLY = args.only ? new Set(args.only.split(',').map((s) => s.trim())) : null;
 const TRANSIENT_CODES = new Set(['LLM_OVERLOADED', 'LLM_RATE_LIMITED', 'LLM_TIMEOUT']);
-const P95_BUDGET_MS = 25_000;
+// OpenAI `terra` needs 22-44s; the owner prefers quality over waiting time (`DEC-065`).
+const P95_BUDGET_MS = 60_000;
 const VARIANCE_BUDGET = 5;
 // Fixed "now" keeps the deterministic EXPERIENCE TOTAL line stable across runs.
 const EVAL_NOW = new Date('2026-12-01T00:00:00Z');
@@ -561,7 +562,7 @@ function renderMarkdown(providerName: string, results: JdResult[], gates: Gate[]
 
 async function main() {
   const providerOverride = args.provider as SupportedLlmProvider | undefined;
-  if (providerOverride && providerOverride !== 'gemini' && providerOverride !== 'openai') {
+  if (providerOverride && providerOverride !== 'gemini' && providerOverride !== 'openai' && providerOverride !== 'hybrid') {
     throw new Error(`Unsupported --provider ${providerOverride}`);
   }
   const provider = recordingProvider(getLlmProvider(providerOverride));

@@ -145,6 +145,7 @@ export async function structureJdText(
   const provider = options?.provider ?? getLlmProvider();
 
   const result = await provider.generateStructured({
+    task: 'JD_STRUCTURING',
     schemaName: 'StructuredJd',
     schema: LlmStructuredJdSchema,
     systemPrompt: prompt.systemPrompt,

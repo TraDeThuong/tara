@@ -807,6 +807,7 @@ export async function generateTailoredCvDraft(input: {
   const provider = input.provider ?? getLlmProvider();
 
   const result = await provider.generateStructured({
+    task: 'TAILORED_CV',
     schemaName: 'LlmTailoredCvDraft',
     schema: LlmTailoredCvDraftSchema,
     systemPrompt: prompt.systemPrompt,

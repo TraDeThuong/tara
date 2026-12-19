@@ -4,7 +4,7 @@
 
 ## Project Status
 
-- **Current Stage:** Stages 0–5 (`Done`) → **Stage 6 (`In Progress`) — Production Containerization, CI/CD & Cloud Deployment (v1 Launch)**
+- **Current Stage:** Stages 0–6 (`Done`) → **Stage 7 (`Pending`) — Observability, Operations & Post-Launch Iteration**
 - **Roadmap:** See [`_ai/journey.md`](_ai/journey.md) for the end-to-end development journey and [`_ai/tasks/stage-6.md`](_ai/tasks/stage-6.md) for active Stage 6 tasks.
 
 ---
@@ -15,7 +15,7 @@
    - Public portfolio showcasing personal profile, technical skills (with proficiency levels and up to 5 featured Core Stack highlights), work experience, projects (with optional YouTube/Vimeo video demo), education, certifications, a contact form, and a personal Journal Showcase & Blog (`/journal` & `/journal/[slug]`).
    - Dedicated Admin CMS with `DRAFT`/`PUBLISHED` workflow, structured YAML/JSON single & bulk import, 2-tab Journal CMS (`/admin/journal`), append-only `PortfolioRevision` history, contact inbox, and Cloudflare R2 media uploads via Presigned URLs.
 2. **AI Career Assistant & Portfolio Insights**
-   - `LLMProvider` abstraction (`gemini` primary/fallback for initial V1 launch per `DEC-059`, `openai` adapter ready) to ingest Job Descriptions (paste, PDF extraction, SSRF-safe URL fetch), run deep 18-section evidence-mapped compatibility analysis with deterministic hybrid scoring (Engine `2.1.0`), recommend skill growth, and generate/manage multi-version tailored CVs (form edit, 2 ATS templates, Print-to-PDF & Markdown export) without mutating the base profile.
+   - `LLMProvider` abstraction (`hybrid` per-task routing across OpenAI and Gemini with two-way fallback per `DEC-065`) to ingest Job Descriptions (paste, PDF extraction, SSRF-safe URL fetch), run deep 18-section evidence-mapped compatibility analysis with deterministic hybrid scoring (Engine `2.1.0`), recommend skill growth, and generate/manage multi-version tailored CVs (form edit, 2 ATS templates, Print-to-PDF & Markdown export) without mutating the base profile.
    - Published Portfolio & Journal Insights (`/admin/insights`, `DEC-054`) combining real-time deterministic checks with versioned LLM readiness audits, Apache ECharts visualizations, and Redis + BullMQ durable background refresh queues (`DEC-058`).
 
 ---
@@ -33,8 +33,8 @@
 - **Verification & QA:** Node built-in `node:test` (`pnpm test`, `test:db`) and Playwright E2E (`pnpm test:e2e`)
 
 ### Active & Planned
-- **Stage 6 (In Progress):** Multi-stage production Dockerfiles, `docker-compose.prod.yml`, Same-Origin Nginx reverse proxy (`DEC-040`), HTTPS/SSL, CI/CD pipeline, and automated PostgreSQL backup & restore
-- **Stage 7 (Pending):** Production observability, Langfuse / OpenTelemetry LLM tracing, and post-launch OpenAI vs. Gemini benchmark lock (`DEC-059`)
+- **Stage 6 (Done):** Multi-stage production Dockerfiles, `docker-compose.prod.yml`, Same-Origin Nginx reverse proxy (`DEC-040`), HTTPS/SSL, CI/CD pipeline, and automated PostgreSQL backup & restore
+- **Stage 7 (Pending):** Production observability, Langfuse / OpenTelemetry LLM tracing, and continued AI score-stability tuning (`DEC-065`)
 - **Stage 8+ (v2 Expansion):** Python + FastAPI AI service, `pgvector` + RAG / Embeddings, ML/DL workflows, and Recruiter Engagement Insights (Stage 9)
 
 ---

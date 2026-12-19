@@ -48,7 +48,7 @@ This document tracks the macro stages of **TARA** from initial setup to producti
 - **Exit Criteria:** Test suite passes, security checklist verified, no unguarded LLM/Admin/ingestion endpoints.
 
 ## Stage 6 — Production Containerization, CI/CD & Cloud Deployment (v1 Launch)
-- **Status:** `In Progress` (`DEC-060` live over HTTPS at `https://tara-thanhtra.id.vn` on `85.211.240.30`; Step `6.7` custom domain cutover completed 2026-12-14; remaining final hygiene: owner password/token rotation, GitHub Secret `VPS_HOST` update, and deleting old `East Asia` VM; active task list in `_ai/tasks/stage-6.md`)
+- **Status:** `Done` (Closed 2026-12-19; `DEC-060` live over HTTPS at `https://tara-thanhtra.id.vn` on `85.211.240.30`; CI/CD green, backup + restore drill verified; owner confirmed password/R2 token rotation and old `East Asia` VM deletion)
 - **Goal:** Deploy TARA v1 safely to a live production environment.
 - **Scope:** Optimized multi-stage production Dockerfiles (`apps/api`, `apps/web`), `docker-compose.prod.yml`, Nginx reverse proxy, domain + HTTPS/SSL, CI/CD pipeline (typecheck, test, build, deploy), PostgreSQL backup & restore strategy.
 - **Learning Focus:** Production Docker, Linux basics, Nginx, SSL/TLS, CI/CD pipelines, Cloud hosting.

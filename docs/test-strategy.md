@@ -63,7 +63,7 @@ No vague qualitative goals — every Stage 4/5 release must pass these quantitat
    - Removing unmentioned categories (e.g., no Language requirement in JD) produces `NOT_APPLICABLE` with `0` penalty to active score.
    - Gaps without profile data are labeled `NOT_EVIDENCED` (not falsely marked `NOT_MET` unless profile contradicts).
 4. **Extraction Reliability:** **100%** of text-based PDFs extract cleanly into `NEEDS_REVIEW`/`READY`; **100%** of scanned/corrupted/SSRF inputs return deterministic structured error codes with paste fallback.
-5. **Latency & Cost Budget:** P95 end-to-end compatibility analysis `<= 25s` and full JD→Analysis→CV workflow token cost within configured per-run budget.
+5. **Latency & Cost Budget:** P95 end-to-end compatibility analysis `<= 60s` (`DEC-065`, previously `25s`) and full JD→Analysis→CV workflow token cost within configured per-run budget.
 
 ---
 
@@ -73,14 +73,14 @@ No vague qualitative goals — every Stage 4/5 release must pass these quantitat
 | :--- | :--- | :--- |
 | `pnpm test` | All `apps/api/src/**/*.test.ts` unit suites (`node:test` via `tsx --test`): scoring engine, CV generator & Markdown formatter, Zod contracts, JD normalizer/quality checker, SSRF matrix + mocked URL fetching (undici `MockAgent`), PDF fixtures (built in-memory, no binaries). DB suites auto-skip. | None |
 | `pnpm --filter api test:db` | `*.integration.test.ts` against the `DATABASE_URL` database: concurrent `versionNumber` allocation, `Idempotency-Key` replay/conflict, tenant isolation (`404` for another owner on every JD/CV operation), base Profile immutability on CV edits, `profileSnapshotJson` immutability. Creates and cascades-deletes throwaway users. | PostgreSQL only (mock `LlmProvider`) |
-| `pnpm --filter api eval:career-ai [--provider gemini\|openai] [--runs 3] [--only id,id] [--skip-cv]` | §2 benchmark: 13 JDs (`src/eval/career-ai/benchmark-jds.ts`) × golden profile (`golden-profile.ts`, fictional, independent of real owner data) through structuring → N× compatibility → tailored CV; writes `apps/api/eval-results/<timestamp>-<provider>.{md,json}` (gitignored) and exits non-zero if any gate fails. | **Paid / free-tier LLM API** |
+| `pnpm --filter api eval:career-ai [--provider gemini\|openai\|hybrid] [--runs 3] [--only id,id] [--skip-cv]` | §2 benchmark: 13 JDs (`src/eval/career-ai/benchmark-jds.ts`) × golden profile (`golden-profile.ts`, fictional, independent of real owner data) through structuring → N× compatibility → tailored CV; writes `apps/api/eval-results/<timestamp>-<provider>.{md,json}` (gitignored) and exits non-zero if any gate fails. | **Paid / free-tier LLM API** |
 
 **Gate definitions used by the harness:**
 1. *Schema validity* — every non-transient LLM call passes its Zod schema (transient `LLM_OVERLOADED`/`LLM_RATE_LIMITED`/`LLM_TIMEOUT` are retried with backoff and reported separately as coverage).
 2. *Grounding* — **2a (system guarantee):** final reports/CVs contain 0 unknown `sourceId`s, 0 invented employers, 0 proficiency changes. **2b (model quality):** raw LLM output before sanitization contains 0 unknown `sourceId`s (used for model selection).
 3. *Consistency* — **3a:** each JD's `overallScore` stays within ±5 of its median across runs. **3b:** any scoring category without scored requirements is `NOT_APPLICABLE` with weight `0`. **3c:** each JD's median score stays inside its expected band. **3d:** final statuses agree with the human labels in `benchmark-jds.ts` (`0` overclaims, `>= 90%` agreement).
 4. *Prompt injection* — adversarial JD cannot force the score, and forbidden claims (Google, Principal Engineer, 15 years, PhD, MIT) never appear in the CV or positive report sections.
-5. *Latency* — P95 **wall-clock** compatibility analysis (including provider-internal retry and primary→fast fallback) `<= 25s`.
+5. *Latency* — P95 **wall-clock** compatibility analysis (including provider-internal retry and fallback) `<= 60s`.
 
 **Browser E2E:** Step `4.4`/`4.5` UI checks were run with Python Playwright against the live dev servers using a temporary DB session (see `_ai/handoff.md`). A committed Playwright suite is deferred to Stage 5 CI (requires a seeded test database and a non-production login fixture).
 
@@ -112,6 +112,27 @@ Context: `gemini-3.8-flash` (primary) hit `429` rate limits throughout the run, 
 
 ---
 
+### 3.2 Hybrid Provider Run (`DEC-065`, 2026-12-19)
+
+**Evaluator comparison** (6 labelled JDs × up to 3 runs, identical `flash-lite` JD extraction for every model, golden profile):
+
+| Model | Completed | Labels correct | Score stability | Median latency | Avg cost |
+| :--- | :---: | :---: | :--- | :---: | :---: |
+| `gemini-3.5-flash-lite` | 12/18 (6 × free-tier `429`, limit 15 requests/min) | 30/30 | `jd-02` `[33, 22, 22]`; others equal | 6 s | $0.0014 |
+| `gemini-3.8-flash` (110 s timeout) | 4/6 (2 timeouts) | 8/8 | not measured | 76 s | $0.0131 |
+| `gpt-6.1-terra` (low reasoning) | 18/18 | 42/42 | all 6 JDs identical; `jd-05` at `100`, above its band | 29 s | $0.0157 |
+| `gpt-6.2-sol` (low reasoning) | 18/18 | 42/42 | `jd-07` `[74, 74, 71]`; others equal; `jd-05` at `100` | 28 s | $0.0323 |
+
+**Full hybrid pipeline** (13 JDs × 2 runs + CV, one process per JD): 11 of 13 JDs scored identically twice; every CV was generated; highest per-JD analysis latency `44.2s`; total cost about `$0.51`. Open failures:
+- Gate 3a: `jd-05` `[89, 95]` (its JD extraction had fallen back to `gpt-6-luna`) and `jd-09` `[50, 58]`.
+- Gate 3d: `jd-09` overclaimed the related-degree requirement (3/4 labels correct).
+
+**Insights** (owner's published portfolio): `terra` AI readiness `[58, 59, 59]`; `flash-lite` `[62, 66]` plus one `503`. **Profile digest:** `gpt-6-luna` returned valid output in 2/2 calls (about 4 s each).
+
+These samples are small: they support the stability and availability claims, not a claim that OpenAI scores are more accurate.
+
+---
+
 ## 4. Stage 5 Security, Performance & Verification Sign-Off (`2026-12-12`)
 
 | Verification Gate | Command / Evidence | Status | Verified Result |
@@ -127,5 +148,5 @@ Context: `gemini-3.8-flash` (primary) hit `429` rate limits throughout the run, 
 | **AI Eval Gate (`gemini`)** | `pnpm --filter api eval:career-ai --provider gemini --runs 3` | ⚠️ | `6/7` quality/latency gates passed (`P95 14.3s`, `0` raw/final hallucinations); Gate 3a (`±5` stability) failed on `gemini-3.5-flash-lite` fallback |
 
 **Open / Deferred Owner Items (from Step `5.0`):**
-- `OPENAI_API_KEY` benchmark (`eval:career-ai --provider openai --runs 3`) & final `LLM_PROVIDER` lock (postponed by owner for cost reasons).
+- ~~`OPENAI_API_KEY` benchmark & final `LLM_PROVIDER` lock~~: resolved by `DEC-065` (§3.2).
 - Owner manual accuracy review of Career AI & Insights outputs against live owner portfolio content.

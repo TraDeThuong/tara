@@ -779,6 +779,7 @@ export async function runPortfolioAssessment(
     const prompt = buildPortfolioAssessmentPrompt(compactContext);
 
     const llmResult = await provider.generateStructured({
+      task: 'PORTFOLIO_INSIGHTS',
       schemaName: 'LlmPortfolioAssessmentDraft',
       schema: LlmPortfolioAssessmentDraftSchema,
       systemPrompt: prompt.systemPrompt,

@@ -20,6 +20,7 @@ modules/career-ai/
 │   ├── llm-utils.ts              # Shared JSON Schema, Zod error & cost telemetry helpers
 │   ├── gemini.adapter.ts         # Dev Free Tier adapter (@google/genai, retry + primary->fast fallback)
 │   ├── openai.adapter.ts         # Production adapter (strict json_schema + GPT-6 pricing)
+│   ├── hybrid.provider.ts        # Per-task routing + two-way OpenAI/Gemini fallback (DEC-065)
 │   ├── llm-provider.factory.ts   # Resolves active provider from LLM_PROVIDER env
 │   └── prompt-registry.ts        # Versioned prompts with untrusted-JD delimiters
 ├── analysis/
@@ -183,7 +184,8 @@ Structured JSON stored in `TailoredCvVersion.contentJson`:
   4. Compatibility Scoring Consistency & Fairness (15%)
   5. Tailored CV Prose Quality (15%)
   6. Cost per Full Workflow & P95 Latency + Rate-Limit Stability (10%)
-- **Confirmed V1 Provider Strategy (`DEC-022`, `DEC-052`):** Both `gemini.adapter.ts` (`@google/genai`, `LLM_PROVIDER=gemini` default for free-tier dev/learning: `gemini-3.5-flash-lite` / `gemini-3.8-flash`) and `openai.adapter.ts` (`LLM_PROVIDER=openai` ready for production: `gpt-6-luna` / `gpt-6.1-terra` / `gpt-6.2-sol`) implement `LlmProvider`, switched via `.env` without changing business code. Model choices are verified against the **V1 Evaluation Dataset** (`docs/test-strategy.md`) during Stage 4.
+- **Current Provider Strategy (`DEC-065`):** production uses `LLM_PROVIDER=hybrid`: `gemini-3.5-flash-lite` extracts JD requirements, `gpt-6.1-terra` scores, writes CVs, and evaluates Insights, `gpt-6-luna` builds the profile digest, and each provider backs up the other.
+- **Original V1 Provider Strategy (`DEC-022`, `DEC-052`):** Both `gemini.adapter.ts` (`@google/genai`, `LLM_PROVIDER=gemini` default for free-tier dev/learning: `gemini-3.5-flash-lite` / `gemini-3.8-flash`) and `openai.adapter.ts` (`LLM_PROVIDER=openai` ready for production: `gpt-6-luna` / `gpt-6.1-terra` / `gpt-6.2-sol`) implement `LlmProvider`, switched via `.env` without changing business code. Model choices are verified against the **V1 Evaluation Dataset** (`docs/test-strategy.md`) during Stage 4.
 
 ---
 

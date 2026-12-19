@@ -27,9 +27,21 @@ const OPENAI_PRICING_USD: Record<string, ModelPricingPerMillion> = {
   'gpt-4o': { inputUsd: 2.5, outputUsd: 10.0 },
 };
 
+// Reasoning tokens count toward `max_completion_tokens`, so reasoning models need headroom above the JSON budget.
+const REASONING_TOKEN_HEADROOM = 4096;
+
+/** Newer OpenAI models reject any non-default `temperature` with a 400; only the GPT-4 family accepts it. */
+function isLegacyChatModel(model: string): boolean {
+  return model.startsWith('gpt-4');
+}
+
 function isAbortOrTimeoutError(err: unknown): boolean {
-  if (!(err instanceof Error)) return false;
-  return err.name === 'AbortError' || err.name === 'APIConnectionTimeoutError';
+  // SDK error classes keep `name === 'Error'`, so they must be matched by class.
+  return (
+    err instanceof OpenAI.APIUserAbortError ||
+    err instanceof OpenAI.APIConnectionTimeoutError ||
+    (err instanceof Error && err.name === 'AbortError')
+  );
 }
 
 export class OpenAiLlmProvider implements LlmProvider {
@@ -53,7 +65,7 @@ export class OpenAiLlmProvider implements LlmProvider {
     return this.client;
   }
 
-  private resolveModel(tier: LlmStructuredRequest<z.ZodType>['modelTier']): string {
+  public resolveModel(tier: LlmStructuredRequest<z.ZodType>['modelTier']): string {
     return tier === 'fast' ? env.OPENAI_MODEL_FAST : env.OPENAI_MODEL_PRIMARY;
   }
 
@@ -64,19 +76,23 @@ export class OpenAiLlmProvider implements LlmProvider {
     messages: ChatCompletionMessageParam[];
     temperature: number;
     maxOutputTokens?: number;
+    signal: AbortSignal;
   }): Promise<{ rawContent: string; inputTokens: number; outputTokens: number }> {
     const client = this.getClient();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), env.OPENAI_TIMEOUT_MS);
-
     try {
       const completion = await client.chat.completions.create(
         {
           model: params.model,
           messages: params.messages,
-          temperature: params.temperature,
+          ...(isLegacyChatModel(params.model)
+            ? { temperature: params.temperature }
+            : { reasoning_effort: 'low' as const }),
           ...(params.maxOutputTokens !== undefined
-            ? { max_completion_tokens: params.maxOutputTokens }
+            ? {
+                max_completion_tokens: isLegacyChatModel(params.model)
+                  ? params.maxOutputTokens
+                  : params.maxOutputTokens + REASONING_TOKEN_HEADROOM,
+              }
             : {}),
           response_format: {
             type: 'json_schema',
@@ -87,7 +103,7 @@ export class OpenAiLlmProvider implements LlmProvider {
             },
           },
         },
-        { signal: controller.signal },
+        { signal: params.signal },
       );
 
       const rawContent = completion.choices[0]?.message?.content;
@@ -115,14 +131,26 @@ export class OpenAiLlmProvider implements LlmProvider {
           `OpenAI request timed out after ${env.OPENAI_TIMEOUT_MS}ms.`,
         );
       }
+      if (err instanceof OpenAI.RateLimitError) {
+        logger.warn({ model: params.model, code: err.code }, 'OpenAI quota or rate limit exceeded (429)');
+        throw new AppError(
+          429,
+          'LLM_RATE_LIMITED',
+          err.code === 'insufficient_quota'
+            ? 'OpenAI credit balance is exhausted. Add credit or switch LLM_PROVIDER.'
+            : 'OpenAI rate limit exceeded (429). Please wait and retry.',
+        );
+      }
+      if (err instanceof OpenAI.InternalServerError || err instanceof OpenAI.APIConnectionError) {
+        logger.warn({ err, model: params.model }, 'OpenAI is temporarily unavailable');
+        throw new AppError(503, 'LLM_OVERLOADED', 'OpenAI is temporarily unavailable. Please try again shortly.');
+      }
       logger.error({ err, model: params.model }, 'OpenAI completion failed');
       throw new AppError(
         502,
         'LLM_PROVIDER_ERROR',
         'Failed to generate structured response from OpenAI.',
       );
-    } finally {
-      clearTimeout(timer);
     }
   }
 
@@ -133,6 +161,8 @@ export class OpenAiLlmProvider implements LlmProvider {
     const jsonSchema = toStrictJsonSchema(request.schema);
     const temperature = request.temperature ?? 0.2;
     const startedAt = Date.now();
+    // One deadline covers the call, the SDK retry, and the repair retry, so a fallback still fits the proxy timeout.
+    const signal = AbortSignal.timeout(env.OPENAI_TIMEOUT_MS);
 
     const baseMessages: ChatCompletionMessageParam[] = [
       { role: 'system', content: request.systemPrompt },
@@ -146,6 +176,7 @@ export class OpenAiLlmProvider implements LlmProvider {
       messages: baseMessages,
       temperature,
       maxOutputTokens: request.maxOutputTokens,
+      signal,
     });
 
     let totalInputTokens = firstAttempt.inputTokens;
@@ -191,6 +222,7 @@ export class OpenAiLlmProvider implements LlmProvider {
       messages: repairMessages,
       temperature: 0,
       maxOutputTokens: request.maxOutputTokens,
+      signal,
     });
 
     totalInputTokens += repairAttempt.inputTokens;

@@ -1,4 +1,4 @@
-# Stage 6 — Production Containerization, CI/CD & Cloud Deployment (`In Progress` — Started 2026-12-12)
+# Stage 6 — Production Containerization, CI/CD & Cloud Deployment (`Done` — Closed 2026-12-19)
 
 **Goal:** Package and deploy TARA v1 safely to a live production environment over HTTPS with automated CI checks and verified PostgreSQL backups, launching initially with `LLM_PROVIDER=gemini` (`DEC-059`).
 
@@ -38,16 +38,16 @@
 - [X] **6.3 Cloud Provisioning, Domain, HTTPS/SSL & R2 Production Cutover**
 
   - [X] Provision Azure for Students `Standard_B2ats_v2` (originally `East Asia` `20.255.50.203`, migrated `2026-12-13` to **`85.211.240.30`** in a Gemini-supported region after Google AI Studio returned `400 User location is not supported` from Hong Kong IP; Ubuntu 24.04 LTS, 2 GB SSD swap, `vm.overcommit_memory = 1`, UFW `22`/`80`/`443`, Docker `29.10.2` + Compose `v5.8.1`)
-  - [ ] Delete old `East Asia` (`20.255.50.203`) VM/Resource Group on Azure Portal to stay within 1 free Student VM (temporary DuckDNS `thanhtra-tara.duckdns.org` is now superseded by `tara-thanhtra.id.vn`)
+  - [X] Delete old `East Asia` (`20.255.50.203`) VM/Resource Group on Azure Portal (confirmed by owner `2026-12-19`)
   - [X] Issue Let's Encrypt TLS certificates via Certbot (transferred valid certs to `85.211.240.30`: HTTP `301` → HTTPS, `HSTS`, `nosniff`, `/api-docs` `404`, `/api/v1/*` vs `/api/_nuxt_icon/*` routing verified)
   - [X] Configure production R2 buckets (`tara-media-prod` with CORS + `r2.dev`; private `taradb-backups` with 30-day lifecycle rule) and `/opt/tara/.env.prod` (`chmod 600`)
-  - [ ] Owner rotates initial `OWNER` password via `https://tara-thanhtra.id.vn/admin/account` (rotate R2 token pasted in session chat if not yet rolled)
+  - [X] Owner rotated the initial `OWNER` password and the R2 token previously pasted in session chat (confirmed by owner `2026-12-19`)
 
 - [X] **6.4 CI/CD Pipeline**
 
   - [X] Add `.github/workflows/ci.yml` on PRs and `main` (`pnpm typecheck`, `pnpm test`, PostgreSQL + Redis service containers for `pnpm --filter api test:db`, `pnpm build`, and `pnpm test:e2e`)
   - [X] Add `.github/workflows/deploy.yml` + `infra/scripts/deploy-prod.sh` (disk-executed deploy script avoiding SSH heredoc stdin truncation; manual `workflow_dispatch` + `v*` tags: build & push `tara-api` and `tara-web` to GHCR, sync Compose/Nginx/scripts, run `prisma migrate deploy`, recreate containers + Nginx, and verify `/health` + `/healthz`)
-  - [ ] Update GitHub repository Secret `VPS_HOST` → `85.211.240.30` (old `VPS_SSH_KEY` public key was kept in `authorized_keys` on `85.211.240.30`; optionally rotate `VPS_SSH_KEY` to `tara-prod-v2-key.pem` after deleting old VM) and verify green `CI` + `Build & Deploy Production` runs
+  - [X] Update GitHub repository Secret `VPS_HOST` → `85.211.240.30` (secret updated `2026-12-14`; `CI` + `Build & Deploy Production` green for `dde21f9`, health checks passed for `sha-dde21f9`; the secret value itself is not readable, the target is inferred from container uptimes in the deploy log). Optional: rotate `VPS_SSH_KEY` to `tara-prod-v2-key.pem`
 
 - [X] **6.5 PostgreSQL Automated Backup & Verified Restore**
 
@@ -61,7 +61,7 @@
     - [X] Authenticated Playwright walkthrough across all 8 Admin pages (`/admin`, `/admin/skills`, `/admin/projects`, `/admin/journal`, `/admin/inbox`, `/admin/career-ai`, `/admin/insights` ECharts `<canvas>`, `/admin/account`), CSRF `403` bad-origin check, Career AI `/profile-digest` `200`, R2 presign → direct `PUT` → `r2.dev` `HEAD 200` → `DELETE 204` (`0` console/page errors, `/api/_nuxt_icon/*.json` `200`)
     - [X] Confirm `/api-docs` is disabled in production (`404`) and `TRUST_PROXY=1` forwards real client `X-Forwarded-For` IP
   - [X] Record Stage 6 learning notes in `_learning/stage-6/` (`README.md`, `01`–`07`: Production Docker, DevOps infrastructure trade-offs, Linux & Nginx, SSL/TLS, CI/CD, PostgreSQL backup/restore)
-  - [ ] Update `_ai/tasks/stage-6.md`, `_ai/journey.md`, and `_ai/handoff.md` on Stage 6 completion
+  - [X] Update `_ai/tasks/stage-6.md`, `_ai/journey.md`, and `_ai/handoff.md` on Stage 6 completion
 
 - [X] **6.7 Custom Domain Cutover (`tara-thanhtra.id.vn` — P.A Việt Nam + Cloudflare DNS — Completed 2026-12-14)**
 

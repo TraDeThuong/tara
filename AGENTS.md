@@ -8,7 +8,7 @@ TARA is a **Personal Portfolio & AI Career Platform** operated in V1 for a singl
    - Public portfolio showcasing personal profile, skills, work experience, projects (with optional YouTube/Vimeo video demo), education, certifications, a contact form, and a personal Journal Showcase & Blog (`/journal` & `/journal/[slug]`, `DEC-047`).
    - Admin interface to manage all content (`DRAFT`/`PUBLISHED` workflow, 2-tab `/admin/journal` CMS, contact inbox, Cloudflare R2 media uploads via Presigned URLs) without editing source code.
 2. **AI Career Assistant**
-   - Single primary LLM provider in V1 behind an `LLMProvider` abstraction to ingest Job Descriptions (paste, PDF upload, URL fetch), run deep evidence-mapped compatibility analysis, recommend skill growth, and generate/manage multi-version tailored CVs (form edit, live ATS preview, Print-to-PDF & Markdown export) without mutating the base profile.
+   - LLM providers behind an `LLMProvider` abstraction to ingest Job Descriptions (paste, PDF upload, URL fetch), run deep evidence-mapped compatibility analysis, recommend skill growth, and generate/manage multi-version tailored CVs (form edit, live ATS preview, Print-to-PDF & Markdown export) without mutating the base profile.
 
 ## 2. Confirmed Tech Stack & Structure
 
@@ -17,7 +17,7 @@ TARA is a **Personal Portfolio & AI Career Platform** operated in V1 for a singl
 - **Frontend (`apps/web`):** Vue 3, Nuxt 4 (`^4.7.1`), TypeScript (`~5.9.3` + `vue-tsc`), pure Tailwind CSS v4 for Public/Print + `@nuxt/ui` v4 (`<UApp>` scoped to `layouts/admin.vue`) for Admin CMS & Career AI (`DEC-035`, `DEC-039`)
 - **Backend (`apps/api`):** Node.js, Express (`^5.3.0`), TypeScript (`^7.0.2`), CommonJS (`"type": "commonjs"`), `tsx`, `pino` + `pino-http`, `express-rate-limit`, Zod + OpenAPI 3.0 (`@asteasolutions/zod-to-openapi`)
 - **Database & Storage:** PostgreSQL 16 (Docker in dev), Prisma 7 (`7.10.x` + `@prisma/adapter-pg`), Cloudflare R2 via `@aws-sdk/client-s3` + Presigned URLs (`StorageProvider`)
-- **AI & Durable Queues (Stage 4–5):** Multi-module LLM orchestration behind `LLMProvider` (`gemini` primary/fallback for initial V1 launch per `DEC-059`, `openai` adapter ready) + Redis 7 / BullMQ durable background queues (`tara-insights`, `tara-profile-digest` per `DEC-058`).
+- **AI & Durable Queues (Stage 4–5):** Multi-module LLM orchestration behind `LLMProvider` (`hybrid` per-task routing across OpenAI and Gemini with two-way fallback per `DEC-065`) + Redis 7 / BullMQ durable background queues (`tara-insights`, `tara-profile-digest` per `DEC-058`).
 - **Architecture:** Modular Monolith behind a Same-Origin Nginx Reverse Proxy in production (`DEC-040`), structured for future Stage 8 extraction/extension to a Python AI Service, Machine Learning, and Custom Models.
 
 ## 3. Core Working Principles

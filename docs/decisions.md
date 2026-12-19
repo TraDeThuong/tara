@@ -436,3 +436,14 @@ Only decisions explicitly confirmed by the project owner are recorded here.
   - The eval harness gains human-labelled requirement statuses (gate 3d), enforced score bands (gate 3c), and a multi-track JD.
 - **Consequences:** Scores are lower and not comparable with earlier engines. Cached analyses are not reused, so each JD must be re-analyzed. Input tokens per analysis rise because case studies are no longer cut at 700 characters.
 - **Rejected:** Requiring strictly verbatim quotes (drops legitimate quotes that combine role, company, and dates); a second LLM pass as judge (more cost and latency, same failure mode); lowering all scores by a constant (hides the cause).
+
+## DEC-065: Hybrid LLM Routing — OpenAI for Judgement, Gemini for JD Extraction, Two-Way Fallback
+- **Date:** 2026-12-19
+- **Context:** With `LLM_PROVIDER=gemini`, `gemini-3.8-flash` was cut off after 17 s, so almost every analysis ran on `gemini-3.5-flash-lite`. The owner added an `OPENAI_API_KEY` and asked for the best option, with cost not a concern. Measurements are in `docs/test-strategy.md` §3.2.
+- **Decision (confirmed with owner):**
+  - Add `LLM_PROVIDER=hybrid`. `HybridLlmProvider` routes on the new required `LlmStructuredRequest.task`: `JD_STRUCTURING` goes to `gemini-3.5-flash-lite`; `COMPATIBILITY_ANALYSIS`, `TAILORED_CV`, and `PORTFOLIO_INSIGHTS` go to `gpt-6.1-terra`; `PROFILE_DIGEST` goes to `gpt-6-luna`.
+  - Any `LLM_*` error falls back to the other provider and sets `usage.fallbackFromModel`, so a fallback analysis keeps its report warning and score cap. Gemini always uses its fast model in hybrid mode.
+  - The OpenAI adapter omits `temperature` and sends `reasoning_effort: 'low'` for non-GPT-4 models, adds 4,096 tokens of headroom for reasoning, maps quota/outage errors to `LLM_RATE_LIMITED`/`LLM_OVERLOADED`, and applies one `OPENAI_TIMEOUT_MS` deadline (default raised from 20 s to 80 s) to the whole request, so a fallback still fits the 120 s Nginx limit.
+  - The latency gate moves from P95 `<= 25s` to `<= 60s`.
+- **Consequences:** Supersedes `DEC-059` (launch on Gemini) and the single-provider rule in `DEC-052`. An analysis takes about 15-45 s and costs about $0.02-0.03. Portfolio data goes to OpenAI and, on fallback, to Google. Scores from different models are not comparable; existing JDs need a forced re-analysis. Gate 3a still fails on some JDs.
+- **Rejected:** A longer timeout for `gemini-3.8-flash` (2 of 6 calls still timed out at 110 s); `gpt-6.2-sol` (twice the price, nearly identical scores); averaging two models per JD (more cost, and it mixes two scoring scales).

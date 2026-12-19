@@ -109,7 +109,7 @@ export class GeminiLlmProvider implements LlmProvider {
     return this.client;
   }
 
-  private resolveModel(tier: LlmStructuredRequest<z.ZodType>['modelTier']): string {
+  public resolveModel(tier: LlmStructuredRequest<z.ZodType>['modelTier']): string {
     return tier === 'fast' ? env.GEMINI_MODEL_FAST : env.GEMINI_MODEL_PRIMARY;
   }
 

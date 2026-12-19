@@ -107,7 +107,7 @@ const envSchema = z
     SMTP_USER: optionalEmail,
     SMTP_APP_PASSWORD: optionalSmtpPassword,
     CONTACT_NOTIFY_EMAIL: optionalEmail,
-    LLM_PROVIDER: z.enum(['gemini', 'openai']).default('gemini'),
+    LLM_PROVIDER: z.enum(['gemini', 'openai', 'hybrid']).default('gemini'),
     GEMINI_API_KEY: optionalNonEmptyString,
     GEMINI_MODEL_FAST: z.string().trim().min(1).default('gemini-3.5-flash-lite'),
     GEMINI_MODEL_PRIMARY: z.string().trim().min(1).default('gemini-3.8-flash'),
@@ -115,7 +115,7 @@ const envSchema = z
     OPENAI_API_KEY: optionalNonEmptyString,
     OPENAI_MODEL_FAST: z.string().trim().min(1).default('gpt-6-luna'),
     OPENAI_MODEL_PRIMARY: z.string().trim().min(1).default('gpt-6.1-terra'),
-    OPENAI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(20_000),
+    OPENAI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(80_000),
     E2E_MOCK_LLM: z
       .preprocess(
         (val) => val === '1' || val === 'true' || val === true,
@@ -196,6 +196,10 @@ export function isOpenAiConfigured(config: Readonly<AppEnv> = env): boolean {
 export function isLlmConfigured(config: Readonly<AppEnv> = env): boolean {
   if (config.E2E_MOCK_LLM && config.NODE_ENV !== 'production') {
     return true;
+  }
+  if (config.LLM_PROVIDER === 'hybrid') {
+    // Each provider backs up the other, so one key is enough to serve every task.
+    return isOpenAiConfigured(config) || isGeminiConfigured(config);
   }
   return config.LLM_PROVIDER === 'gemini'
     ? isGeminiConfigured(config)
