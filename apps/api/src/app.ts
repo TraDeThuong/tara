@@ -4,11 +4,12 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import swaggerUi from 'swagger-ui-express';
 import { v1Router } from './routes/v1.js';
-import { env } from './shared/config/env.js';
+import { env, isRedisConfigured } from './shared/config/env.js';
 import { prisma } from './shared/db/prisma.js';
 import { errorHandler, notFoundHandler } from './shared/errors/error-handler.js';
 import { httpLogger } from './shared/logging/logger.js';
 import { generateOpenApiDocument } from './shared/openapi/registry.js';
+import { getQueueHealth } from './shared/queues/queue-health.js';
 
 const BULK_IMPORT_JSON_LIMIT = '2mb';
 const BULK_IMPORT_PATHS = new Set(
@@ -88,6 +89,11 @@ export function createApp(): Express {
       // Log via request logger if available without leaking DB credentials
       _req.log.error({ err: error }, 'Health check failed: database unreachable');
     }
+  });
+
+  app.get('/health/queues', async (_req, res) => {
+    const health = await getQueueHealth(isRedisConfigured());
+    res.status(health.status === 'ok' ? 200 : 503).json(health);
   });
 
   app.use('/api/v1', v1Router);

@@ -4,8 +4,8 @@
 
 ## Project Status
 
-- **Current Stage:** Stages 0–6 (`Done`) → **Stage 7 (`Pending`) — Observability, Operations & Post-Launch Iteration**
-- **Roadmap:** See [`_ai/journey.md`](_ai/journey.md) for the end-to-end development journey and [`_ai/tasks/stage-6.md`](_ai/tasks/stage-6.md) for active Stage 6 tasks.
+- **Current Stage:** Stages 0–6 (`Done`) → **Stage 7 (`In Progress`) — Observability, Operations & Post-Launch Iteration**
+- **Roadmap:** See [`_ai/journey.md`](_ai/journey.md) for the end-to-end development journey and [`_ai/tasks/stage-7.md`](_ai/tasks/stage-7.md) for active Stage 7 tasks.
 
 ---
 
@@ -34,7 +34,7 @@
 
 ### Active & Planned
 - **Stage 6 (Done):** Multi-stage production Dockerfiles, `docker-compose.prod.yml`, Same-Origin Nginx reverse proxy (`DEC-040`), HTTPS/SSL, CI/CD pipeline, and automated PostgreSQL backup & restore
-- **Stage 7 (Pending):** Production observability, Langfuse / OpenTelemetry LLM tracing, and continued AI score-stability tuning (`DEC-065`)
+- **Stage 7 (In Progress):** Production observability, Langfuse / OpenTelemetry LLM tracing, and continued AI score-stability tuning (`DEC-065`)
 - **Stage 8+ (v2 Expansion):** Python + FastAPI AI service, `pgvector` + RAG / Embeddings, ML/DL workflows, and Recruiter Engagement Insights (Stage 9)
 
 ---

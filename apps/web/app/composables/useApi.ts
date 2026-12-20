@@ -52,12 +52,12 @@ function toApiClientError(err: unknown): ApiClientError {
 
 /**
  * Typed API client composable for TARA `apps/api`.
- * Handles SSR vs. client base URLs, `HttpOnly` cookie forwarding on SSR,
+ * Handles SSR vs. client base URLs, `HttpOnly` cookie and request ID forwarding on SSR,
  * and standardized `{ data, meta? }` / `{ error }` payloads.
  */
 export function useApi() {
   const config = useRuntimeConfig();
-  const ssrHeaders = import.meta.server ? useRequestHeaders(['cookie']) : undefined;
+  const ssrHeaders = import.meta.server ? useRequestHeaders(['cookie', 'x-request-id']) : undefined;
 
   const rawBaseUrl =
     import.meta.server && config.apiBase ? config.apiBase : config.public.apiBase;
@@ -67,6 +67,9 @@ export function useApi() {
     const mergedHeaders = new Headers(options.headers as HeadersInit | undefined);
     if (import.meta.server && ssrHeaders?.cookie && !mergedHeaders.has('cookie')) {
       mergedHeaders.set('cookie', ssrHeaders.cookie);
+    }
+    if (import.meta.server && ssrHeaders?.['x-request-id']) {
+      mergedHeaders.set('x-request-id', ssrHeaders['x-request-id']);
     }
 
     try {

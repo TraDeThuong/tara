@@ -19,6 +19,7 @@ import {
   parseRedisConnectionOptions,
   registerQueueForDiagnostics,
   registerQueueShutdownHook,
+  registerWorkerForDiagnostics,
   toBullMqJobError,
 } from '../../../shared/queues/redis-connection.js';
 import {
@@ -116,6 +117,7 @@ export function startProfileDigestWorker(): void {
   });
 
   digestWorker = worker;
+  registerWorkerForDiagnostics(PROFILE_DIGEST_QUEUE_NAME, worker as unknown as Worker);
   logger.info({ queue: PROFILE_DIGEST_QUEUE_NAME }, 'BullMQ profile-digest worker started');
 }
 

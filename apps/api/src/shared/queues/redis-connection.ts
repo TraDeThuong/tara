@@ -1,4 +1,4 @@
-import { UnrecoverableError, type Queue } from 'bullmq';
+import { UnrecoverableError, type Queue, type Worker } from 'bullmq';
 import { AppError } from '../errors/app-error.js';
 import { logger } from '../logging/logger.js';
 
@@ -34,6 +34,7 @@ export interface QueueCountsSummary {
 
 const shutdownHooks = new Map<string, () => Promise<void>>();
 const registeredQueues = new Map<string, Queue>();
+const registeredWorkers = new Map<string, Worker>();
 
 /**
  * Parse a `redis://` or `rediss://` URL into BullMQ/ioredis `ConnectionOptions`
@@ -98,6 +99,14 @@ export function registerQueueForDiagnostics(name: string, queue: Queue): void {
   registeredQueues.set(name, queue);
 }
 
+export function registerWorkerForDiagnostics(name: string, worker: Worker): void {
+  registeredWorkers.set(name, worker);
+}
+
+export function getDiagnosticTargets(): { queues: Queue[]; workers: Worker[] } {
+  return { queues: [...registeredQueues.values()], workers: [...registeredWorkers.values()] };
+}
+
 export async function getRegisteredQueueDiagnostics(): Promise<QueueCountsSummary[]> {
   const summaries: QueueCountsSummary[] = [];
   for (const [name, queue] of registeredQueues.entries()) {
@@ -124,6 +133,7 @@ export async function closeAllQueues(): Promise<void> {
   const entries = [...shutdownHooks.entries()];
   shutdownHooks.clear();
   registeredQueues.clear();
+  registeredWorkers.clear();
 
   await Promise.allSettled(
     entries.map(async ([name, closeFn]) => {

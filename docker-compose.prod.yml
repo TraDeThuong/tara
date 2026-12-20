@@ -1,9 +1,17 @@
 name: tara-prod
 
+# Cap container logs so they cannot fill the VM disk (at most 30 MB per service).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
     image: postgres:16-alpine
     container_name: tara-postgres-prod
+    logging: *default-logging
     restart: unless-stopped
     # Memory-tuned for 1 GB RAM host (Standard_B2ats_v2 + 2 GB SSD swap).
     command:
@@ -35,6 +43,7 @@ services:
   redis:
     image: redis:7-alpine
     container_name: tara-redis-prod
+    logging: *default-logging
     restart: unless-stopped
     # BullMQ requires noeviction so delayed/queued jobs are never silently evicted (DEC-058).
     command:
@@ -67,6 +76,7 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
     container_name: tara-api-prod
+    logging: *default-logging
     restart: unless-stopped
     depends_on:
       postgres:
@@ -123,6 +133,7 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
     container_name: tara-web-prod
+    logging: *default-logging
     restart: unless-stopped
     depends_on:
       api:
@@ -149,6 +160,7 @@ services:
   nginx:
     image: nginx:1.27-alpine
     container_name: tara-nginx-prod
+    logging: *default-logging
     restart: unless-stopped
     depends_on:
       api:
@@ -173,6 +185,7 @@ services:
   certbot:
     image: certbot/certbot:latest
     container_name: tara-certbot
+    logging: *default-logging
     profiles: ["certbot"]
     networks:
       - tara_internal

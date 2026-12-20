@@ -94,7 +94,7 @@ export const httpLogger = pinoHttp({
     if (res.statusCode >= 400) {
       return 'warn';
     }
-    if (req.url === '/health') {
+    if (req.url === '/health' || req.url === '/health/queues') {
       return 'debug';
     }
     return 'info';

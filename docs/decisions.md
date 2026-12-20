@@ -455,3 +455,14 @@ Only decisions explicitly confirmed by the project owner are recorded here.
   - Production runs `LLM_PROVIDER=gemini`. The `hybrid` and `openai` modes stay in the code, unused. Supersedes the production choice in `DEC-065`.
   - The VM keeps two public IPs: `85.211.240.30` (`172.16.0.4`, `ipconfig1`) and `85.211.246.122` (`172.16.0.5`, `ipconfig-test`). Both serve the site; DNS points to the second one. Containers leave through the second one via `/etc/tara-egress.nft` and `tara-egress.service`; `/etc/netplan/60-tara-second-ip.yaml` keeps its address after a reboot.
 - **Consequences:** Deleting `ipconfig-test` or `tara-ip-test` in Azure takes the site offline (DNS) and breaks container egress. Undo the egress rule with `sudo systemctl disable --now tara-egress`. Google may misclassify the new IP later too. A server reboot has not been tested.
+
+## DEC-067: Stage 7 Observability Tooling & Trace Privacy
+- **Date:** 2026-12-19
+- **Context:** Stage 7 needs outage alerts, error tracking, and LLM tracing on a 1 GB RAM VM, while CVs and JDs contain personal data.
+- **Decision (confirmed with owner):**
+  - **LLM tracing:** Langfuse Cloud.
+  - **Trace content:** production sends metadata only (task, model, prompt version, tokens, latency, cost, fallback, error code, record ID). Full prompts and outputs are sent only for eval runs on the fictional golden profile.
+  - **Uptime and cron jobs:** Better Stack (free plan: 10 monitors and heartbeats combined), outside the VM, with email alerts.
+  - **Errors:** Sentry on `apps/api` first, with personal data collection off; `apps/web` only if memory allows.
+- **Consequences:** Inspecting the content of a production result means opening its record in TARA. Sentry (Developer plan) and Langfuse (Hobby plan) accounts use the EU data region.
+- **Rejected:** Self-hosted Langfuse (too heavy for the VM); full or redacted production content in traces (privacy risk); email-only error alerts (no grouping or history).

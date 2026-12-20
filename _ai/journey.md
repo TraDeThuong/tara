@@ -55,7 +55,7 @@ This document tracks the macro stages of **TARA** from initial setup to producti
 - **Exit Criteria:** TARA v1 runs publicly over HTTPS with automated CI checks and verified DB backups.
 
 ## Stage 7 — Observability, Operations & Post-Launch Iteration
-- **Status:** `Pending`
+- **Status:** `In Progress` (Started 2026-12-19; plan in `_ai/tasks/stage-7.md`, Step `7.0` done, `DEC-067`; Step `7.1` code done, not deployed)
 - **Goal:** Monitor real-world behavior, reliability, and AI usage costs after launch.
 - **Scope:** Structured production logs, health checks, uptime/error monitoring, **Langfuse / OpenTelemetry** LLM observability (end-to-end prompt tracing, fallback rates, P95 latency, token/cost telemetry, and Gemini vs. OpenAI quality comparison across `Career AI`, `ProfileAiDigest`, and `PortfolioInsights`), and iterative improvements based on real usage.
 - **Learning Focus:** Production observability, OpenTelemetry / LLM tracing, operational debugging, real-world bottleneck analysis.

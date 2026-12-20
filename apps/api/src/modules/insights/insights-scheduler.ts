@@ -6,6 +6,7 @@ import {
   parseRedisConnectionOptions,
   registerQueueForDiagnostics,
   registerQueueShutdownHook,
+  registerWorkerForDiagnostics,
   toBullMqJobError,
 } from '../../shared/queues/redis-connection.js';
 import { runPortfolioAssessment } from './insights.service.js';
@@ -282,6 +283,7 @@ export class BullMQInsightsScheduler implements InsightsJobScheduler {
     });
 
     this.worker = worker;
+    registerWorkerForDiagnostics(INSIGHTS_QUEUE_NAME, worker as unknown as Worker);
     logger.info({ queue: INSIGHTS_QUEUE_NAME }, 'BullMQ insights worker started');
   }
 

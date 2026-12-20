@@ -1,0 +1,96 @@
+# Stage 7 — Observability, Operations & Post-Launch Iteration (`In Progress` — Started 2026-12-19)
+
+**Goal:** Know when production is broken, slow, or producing poor AI output, then fix the problems that real data shows. This stage does **not** train models; RAG, Python, and ML/DL belong to Stage 8.
+
+**Relevant Prior Decisions:** `DEC-040` (same-origin Nginx), `DEC-046` (Gmail SMTP), `DEC-058` (BullMQ queues), `DEC-060` (1 GB RAM VPS, CI/CD, backups), `DEC-064` (scoring engine 3.0), `DEC-065` (hybrid routing, inactive), `DEC-066` (Gemini-only production, second egress IP).
+
+**Rule:** The owner confirmed the recommended options in Step `7.0` (`DEC-067`). Check each service's limits, data region, and retention before creating an account or sending it data.
+
+## Baseline (code audit, 2026-12-19)
+
+| Area | Already in place | Gap |
+| :--- | :--- | :--- |
+| Logs | `pino` JSON logs, `X-Request-Id`, secret redaction (`shared/logging/logger.ts`) | No log rotation set in `docker-compose.prod.yml`; Nginx does not pass a request ID; logs are readable only over SSH |
+| Health | `/health` (API + PostgreSQL), `/healthz` (web), Docker healthchecks | Nothing outside the VM checks them; `/health` does not cover Redis or the BullMQ workers |
+| Errors | Central `errorHandler`, `unhandledRejection` / `uncaughtException` logging | No alert; browser and Nuxt SSR errors are not collected |
+| Scheduled jobs | Daily backup and weekly Certbot renewal crons | A failed or skipped run is silent |
+| LLM usage | Model, tokens, latency, and cost stored with each successful result | Failed calls are not stored; a fallback or repair retry is merged into one total; there is no cross-feature view |
+| AI quality | `eval:career-ai` harness and gates (`docs/test-strategy.md` §2–3) | Results stay in local files; gates 3a and 3d still fail on some JDs |
+
+---
+
+- [X] **7.0 Tooling & Privacy Decisions (Confirm with Owner)**
+
+  - [X] **LLM tracing host**
+    - Recommended: **Langfuse Cloud**. Its JS SDK is built on OpenTelemetry, so Langfuse and OpenTelemetry are not competing choices.
+    - Alternatives: self-hosted Langfuse (needs several services, including ClickHouse, so it cannot share the 1 GB VM); an in-house PostgreSQL table (no third party, but the trace UI must be built).
+  - [X] **What traces may contain**
+    - Recommended: **metadata only in production** (task, model, prompt version, tokens, latency, cost, fallback, error code, record ID). Full prompts and outputs only for eval runs on the fictional golden profile. To inspect a production result, use the record ID to open it in TARA's own database.
+    - Alternatives: redacted content (redaction can miss personal data in a CV or JD); full content (easiest debugging, but real CV and JD text goes to another company).
+  - [X] **Uptime and cron monitoring** (service: Better Stack)
+    - Recommended: a hosted uptime monitor plus heartbeat checks for cron jobs, with email alerts. It must run outside the VM, otherwise it goes down with the site.
+  - [X] **Error monitoring**
+    - Recommended: **Sentry** on `apps/api` first, with personal data collection off; add `apps/web` only if memory allows.
+    - Alternative: email alerts for `error`/`fatal` logs through the existing SMTP setup (no new service, but no grouping or history).
+  - [X] Check current free-tier limits, data region, and retention of each chosen service (published sources disagree on Sentry retention: 7, 14, or 30 days)
+  - [X] Owner created the accounts: Better Stack, Sentry project `tara-api` (EU, data scrubbing on), Langfuse project `tara-prod` (EU). No API keys are stored yet
+  - [X] Record the confirmed choices in `docs/decisions.md` (`DEC-067`)
+
+- [ ] **7.1 Operations Baseline**
+
+  - [X] Add log rotation (`max-size`, `max-file`) to every service in `docker-compose.prod.yml` (3 × 10 MB each)
+  - [X] Generate the request ID in Nginx and forward it to `api` and `web`, so one ID follows a request through all logs (`rid=` in the Nginx log, `req.id` in the API log)
+  - [X] Report Redis and BullMQ worker status without making a Redis outage restart the API or take the public portfolio offline (`GET /health/queues`; `/health` unchanged)
+  - [ ] Deploy these changes and verify them in production. The new logging options recreate every container, including PostgreSQL and Redis, so expect a short outage
+  - [ ] Record baseline RAM, swap, and disk use on the VM before adding any SDK
+  - [ ] Reboot the VM in an agreed window and confirm that all containers, both public IPs, and the Gemini egress rule recover (`DEC-066` left this untested)
+
+- [ ] **7.2 Uptime, Cron & Error Alerts**
+
+  - [X] Monitor `/health`, `/healthz`, and the public home page over HTTPS (3 Better Stack monitors, every 3 minutes)
+  - [ ] Add a monitor for `/health/queues` after it is deployed, and set up TLS certificate expiry alerts
+  - [ ] Add a heartbeat to `infra/scripts/backup-postgres.sh` (only after the off-site upload succeeds) and to the Certbot renewal cron
+  - [ ] Alert on high disk use
+  - [ ] Add error monitoring as confirmed in `7.0`, covering unhandled API errors and jobs that fail after their last retry; apply the same redaction rules as `REDACT_PATHS`
+  - [ ] Trigger each alert once on purpose and confirm the owner receives it
+  - [ ] Write `docs/operations.md`: what each alert means, the first commands to run, rollback, restore, and the egress IP procedure
+
+- [ ] **7.3 LLM Tracing**
+
+  - [ ] Add one tracing wrapper in `llm-provider.factory.ts`, so all 5 tasks (`JD_STRUCTURING`, `COMPATIBILITY_ANALYSIS`, `TAILORED_CV`, `PROFILE_DIGEST`, `PORTFOLIO_INSIGHTS`) are covered without changing the business modules
+  - [ ] Record each attempt inside the adapters as a child span: primary call, transient retry, fallback, and schema repair, including failures
+  - [ ] Check that Gemini reasoning tokens are counted: the adapter reads only `candidatesTokenCount`, so cost may be underestimated
+  - [ ] Make tracing optional and fail-safe: no keys means no tracing, and a Langfuse outage must not fail or slow a request
+  - [ ] Flush pending traces during graceful shutdown
+  - [ ] Add tests: content never leaves in metadata-only mode, a tracing failure is ignored, and fallback attempts are recorded
+  - [ ] Build one view per task: call count, error rate, fallback rate, P95 latency, tokens, and cost
+
+- [ ] **7.4 AI Quality Iteration**
+
+  - [ ] Decide the Gemini primary model. With Gemini-only production (`DEC-066`), `gemini-3.8-flash` gets about 17 s but has needed 19–88 s, so most analyses are expected to wait and then fall back to `flash-lite`. Measure the real fallback rate, then choose with the owner: use `flash-lite` directly, or allow a longer timeout
+  - [ ] Send eval runs to the tracing tool with their gate scores, so models and prompt versions can be compared
+  - [ ] Add an owner-reviewed evaluation case based on the real profile, kept out of Git. `DEC-066` showed that the fictional profile alone missed a 78 vs 52 scoring gap
+  - [ ] Investigate gate 3a (score stability: `jd-02`, `jd-05`, `jd-09`) and gate 3d (`jd-09` related-degree label). Change one thing at a time and re-run the eval
+  - [ ] Owner reviews real Career AI and Insights outputs for accuracy (open since Stage 5)
+
+- [ ] **7.5 Verification Gate & Closeout**
+
+  - [ ] `pnpm typecheck`, `pnpm test`, `pnpm --filter api test:db`, `pnpm build`, and `pnpm test:e2e` pass
+  - [ ] Compare RAM, swap, and response times with the `7.1` baseline
+  - [ ] Inspect stored traces and error events: no secrets, CV text, JD text, or contact messages
+  - [ ] Observe production for 7 days; review every alert and fix or document its cause
+  - [ ] Write Vietnamese learning notes in `_learning/stage-7/` as each topic is completed
+  - [ ] Update `_ai/journey.md`, `_ai/handoff.md`, `README.md`, `docs/architecture.md`, and `docs/test-strategy.md`
+
+## Exit Criteria
+
+1. The owner is alerted when the site goes down, a backup is missed, or an unhandled API error occurs; each alert has been tested.
+2. Every production LLM call, including failures and fallbacks, is visible with its model, latency, tokens, and cost.
+3. The Gemini primary model is chosen from measured data. Gates 3a and 3d either pass or have a limitation accepted by the owner.
+4. Production completes the 7-day observation period with no unexplained outage.
+
+## Out of Scope
+
+- Prometheus, Grafana, Loki, or a self-hosted OpenTelemetry Collector: too heavy for a 1 GB VM with one user.
+- Model training, embeddings, RAG, and the Python service (Stage 8).
+- Recruiter visit tracking (Stage 9).
