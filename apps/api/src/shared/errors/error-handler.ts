@@ -1,7 +1,8 @@
-import type { ErrorRequestHandler, RequestHandler } from 'express';
+import type { ErrorRequestHandler, Request, RequestHandler } from 'express';
 import { ZodError } from 'zod';
 import { Prisma } from '../../generated/prisma/client.js';
 import { logger } from '../logging/logger.js';
+import { captureError } from '../observability/error-tracking.js';
 import type { ApiErrorResponse } from '../types/api.js';
 import { AppError } from './app-error.js';
 
@@ -13,6 +14,17 @@ function formatErrorResponse(
   return {
     error: details !== undefined ? { code, message, details } : { code, message },
   };
+}
+
+function reportRequestError(err: unknown, req: Request): void {
+  const routePath: unknown = req.route?.path;
+  captureError(err, {
+    source: 'http',
+    requestId: typeof req.id === 'string' ? req.id : undefined,
+    method: req.method,
+    // The route pattern (`/jobs/:id`), never the real URL.
+    route: typeof routePath === 'string' ? routePath : undefined,
+  });
 }
 
 export const notFoundHandler: RequestHandler = (req, _res, next) => {
@@ -35,6 +47,7 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
   if (err instanceof AppError) {
     if (err.statusCode >= 500) {
       reqLogger.error({ err, code: err.code }, err.message);
+      reportRequestError(err, req);
     }
     res
       .status(err.statusCode)
@@ -90,6 +103,7 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
   }
 
   reqLogger.error({ err }, 'Unhandled application error');
+  reportRequestError(err, req);
   res
     .status(500)
     .json(formatErrorResponse('INTERNAL_SERVER_ERROR', 'An unexpected error occurred.'));

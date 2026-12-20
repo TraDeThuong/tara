@@ -31,6 +31,7 @@ import { isLlmConfigured } from '../../shared/config/env.js';
 import { prisma } from '../../shared/db/prisma.js';
 import { AppError } from '../../shared/errors/app-error.js';
 import { logger } from '../../shared/logging/logger.js';
+import { captureError } from '../../shared/observability/error-tracking.js';
 import { isTransientQueueError } from '../../shared/queues/redis-connection.js';
 import { getLlmProvider, type LlmProvider } from '../career-ai/llm/index.js';
 import {
@@ -864,6 +865,7 @@ export async function runPortfolioAssessment(
       { err, ownerId, assessmentId: runningRow.id },
       'Background PortfolioAssessment evaluation failed',
     );
+    captureError(err, { source: 'background', task: 'portfolio-assessment' });
     return null;
   }
 }

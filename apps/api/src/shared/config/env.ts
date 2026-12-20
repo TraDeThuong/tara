@@ -116,6 +116,9 @@ const envSchema = z
     OPENAI_MODEL_FAST: z.string().trim().min(1).default('gpt-6-luna'),
     OPENAI_MODEL_PRIMARY: z.string().trim().min(1).default('gpt-6.1-terra'),
     OPENAI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(80_000),
+    // Not validated as a URL: a mistyped DSN should disable error tracking, not stop the API.
+    SENTRY_DSN: optionalNonEmptyString,
+    TARA_API_IMAGE: optionalNonEmptyString,
     E2E_MOCK_LLM: z
       .preprocess(
         (val) => val === '1' || val === 'true' || val === true,

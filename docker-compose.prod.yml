@@ -117,6 +117,8 @@ services:
       OPENAI_MODEL_FAST: ${OPENAI_MODEL_FAST:-gpt-6-luna}
       OPENAI_MODEL_PRIMARY: ${OPENAI_MODEL_PRIMARY:-gpt-6.1-terra}
       OPENAI_TIMEOUT_MS: ${OPENAI_TIMEOUT_MS:-80000}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      TARA_API_IMAGE: ${TARA_API_IMAGE:-}
     networks:
       - tara_internal
     mem_limit: 320m

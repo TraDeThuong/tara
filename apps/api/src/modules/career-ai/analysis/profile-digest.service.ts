@@ -15,6 +15,7 @@ import { env, isLlmConfigured, isRedisConfigured } from '../../../shared/config/
 import { prisma } from '../../../shared/db/prisma.js';
 import { AppError } from '../../../shared/errors/app-error.js';
 import { logger } from '../../../shared/logging/logger.js';
+import { captureError } from '../../../shared/observability/error-tracking.js';
 import {
   parseRedisConnectionOptions,
   registerQueueForDiagnostics,
@@ -98,6 +99,7 @@ export function startProfileDigestWorker(): void {
   worker.on('failed', (job, err) => {
     const attempts = job?.opts.attempts ?? 1;
     const attemptsMade = job?.attemptsMade ?? 0;
+    const deadLetter = attemptsMade >= attempts || err.name === 'UnrecoverableError';
     logger.warn(
       {
         queue: PROFILE_DIGEST_QUEUE_NAME,
@@ -105,11 +107,14 @@ export function startProfileDigestWorker(): void {
         ownerId: job?.data.ownerId,
         attemptsMade,
         maxAttempts: attempts,
-        deadLetter: attemptsMade >= attempts || err.name === 'UnrecoverableError',
+        deadLetter,
         err,
       },
       'BullMQ profile-digest job failed',
     );
+    if (deadLetter) {
+      captureError(err, { source: 'queue', queue: PROFILE_DIGEST_QUEUE_NAME, jobId: job?.id });
+    }
   });
 
   worker.on('error', (err) => {

@@ -2,6 +2,7 @@ import type { InsightsSyncEvent } from '@tara/contracts';
 import { Queue, Worker } from 'bullmq';
 import { env, isLlmConfigured, isRedisConfigured } from '../../shared/config/env.js';
 import { logger } from '../../shared/logging/logger.js';
+import { captureError } from '../../shared/observability/error-tracking.js';
 import {
   parseRedisConnectionOptions,
   registerQueueForDiagnostics,
@@ -264,6 +265,7 @@ export class BullMQInsightsScheduler implements InsightsJobScheduler {
     worker.on('failed', (job, err) => {
       const attempts = job?.opts.attempts ?? 1;
       const attemptsMade = job?.attemptsMade ?? 0;
+      const deadLetter = attemptsMade >= attempts || err.name === 'UnrecoverableError';
       logger.warn(
         {
           queue: INSIGHTS_QUEUE_NAME,
@@ -271,11 +273,14 @@ export class BullMQInsightsScheduler implements InsightsJobScheduler {
           ownerId: job?.data.ownerId,
           attemptsMade,
           maxAttempts: attempts,
-          deadLetter: attemptsMade >= attempts || err.name === 'UnrecoverableError',
+          deadLetter,
           err,
         },
         'BullMQ insights job failed',
       );
+      if (deadLetter) {
+        captureError(err, { source: 'queue', queue: INSIGHTS_QUEUE_NAME, jobId: job?.id });
+      }
     });
 
     worker.on('error', (err) => {

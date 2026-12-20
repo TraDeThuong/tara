@@ -36,14 +36,16 @@
   - [X] Owner created the accounts: Better Stack, Sentry project `tara-api` (EU, data scrubbing on), Langfuse project `tara-prod` (EU). No API keys are stored yet
   - [X] Record the confirmed choices in `docs/decisions.md` (`DEC-067`)
 
-- [ ] **7.1 Operations Baseline**
+- [X] **7.1 Operations Baseline**
 
   - [X] Add log rotation (`max-size`, `max-file`) to every service in `docker-compose.prod.yml` (3 × 10 MB each)
   - [X] Generate the request ID in Nginx and forward it to `api` and `web`, so one ID follows a request through all logs (`rid=` in the Nginx log, `req.id` in the API log)
   - [X] Report Redis and BullMQ worker status without making a Redis outage restart the API or take the public portfolio offline (`GET /health/queues`; `/health` unchanged)
-  - [ ] Deploy these changes and verify them in production. The new logging options recreate every container, including PostgreSQL and Redis, so expect a short outage
-  - [ ] Record baseline RAM, swap, and disk use on the VM before adding any SDK
-  - [ ] Reboot the VM in an agreed window and confirm that all containers, both public IPs, and the Gemini egress rule recover (`DEC-066` left this untested)
+  - [X] Deploy these changes and verify them in production (`9b5f9fe`, 2026-12-20: CI and deploy green; `/`, `/health`, `/healthz`, `/health/queues` return 200; Nginx request IDs returned). The SSR request ID was found in both the Nginx and API logs for one homepage visit
+  - [X] Record baseline RAM, swap, and disk use on the VM before adding any SDK. Measured 2026-12-20, about 5 minutes after the deploy and with almost no traffic, so measure again after a day:
+    - Host: 887 MiB RAM, 445 used, 441 available; swap 185 MiB of 2 GiB; disk 13 GB of 61 GB (21%)
+    - Containers (used / limit, MiB): api 89/320, web 53/280, postgres 24/256, redis 9/96, nginx 5/64
+  - [X] Reboot the VM in an agreed window and confirm that all containers, both public IPs, and the Gemini egress rule recover (`DEC-066` left this untested). Passed 2026-12-20 after a fresh off-site backup: all 5 containers were up within about a minute, SSH worked on both IPs, `tara-egress` was active, container egress was `85.211.246.122`, and `/health/queues` returned 200. No real Gemini call was made in this test
 
 - [ ] **7.2 Uptime, Cron & Error Alerts**
 
@@ -52,6 +54,8 @@
   - [ ] Add a heartbeat to `infra/scripts/backup-postgres.sh` (only after the off-site upload succeeds) and to the Certbot renewal cron
   - [ ] Alert on high disk use
   - [ ] Add error monitoring as confirmed in `7.0`, covering unhandled API errors and jobs that fail after their last retry; apply the same redaction rules as `REDACT_PATHS`
+    - [X] Code and tests (`apps/api/src/shared/observability/error-tracking.ts`): no default SDK integrations, allowlisted event fields, scrubbed messages, invalid DSN or Sentry outage never stops the API
+    - [ ] Owner sets `SENTRY_DSN` on the VM; deploy; confirm one real event arrives and inspect its content; compare API memory with the `7.1` baseline
   - [ ] Trigger each alert once on purpose and confirm the owner receives it
   - [ ] Write `docs/operations.md`: what each alert means, the first commands to run, rollback, restore, and the egress IP procedure
 

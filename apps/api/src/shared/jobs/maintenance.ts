@@ -1,6 +1,7 @@
 import { env } from '../config/env.js';
 import { prisma } from '../db/prisma.js';
 import { logger } from '../logging/logger.js';
+import { captureError } from '../observability/error-tracking.js';
 
 export type MaintenanceTaskFn = () => Promise<void>;
 
@@ -56,6 +57,7 @@ export async function runMaintenanceCycle(): Promise<void> {
         await task.run();
       } catch (error) {
         logger.error({ err: error, task: task.name }, 'Maintenance task failed');
+        captureError(error, { source: 'maintenance', task: task.name });
       }
     }
   } finally {

@@ -8,9 +8,16 @@ import {
   stopMaintenanceScheduler,
 } from './shared/jobs/maintenance.js';
 import { logger } from './shared/logging/logger.js';
+import {
+  captureError,
+  flushErrorTracking,
+  initErrorTracking,
+} from './shared/observability/error-tracking.js';
 import { closeAllQueues } from './shared/queues/redis-connection.js';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
+
+initErrorTracking();
 
 const app = createApp();
 const server = app.listen(env.PORT, () => {
@@ -71,6 +78,7 @@ async function shutdown(signal: string): Promise<void> {
       logger.error({ err: dbError }, 'Error disconnecting Prisma or Redis queues');
       process.exitCode = 1;
     } finally {
+      await flushErrorTracking();
       clearTimeout(forceExitTimer);
       process.exit();
     }
@@ -87,9 +95,11 @@ process.on('SIGTERM', () => {
 
 process.on('unhandledRejection', (reason) => {
   logger.error({ err: reason }, 'Unhandled promise rejection');
+  captureError(reason, { source: 'process' });
 });
 
 process.on('uncaughtException', (error) => {
   logger.fatal({ err: error }, 'Uncaught exception; shutting down');
+  captureError(error, { source: 'process' });
   void shutdown('uncaughtException');
 });

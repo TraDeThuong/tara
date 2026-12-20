@@ -88,7 +88,9 @@ export function toBullMqJobError(err: unknown): Error {
     return err instanceof Error ? err : new Error(String(err));
   }
   const message = err instanceof Error ? err.message : String(err);
-  return new UnrecoverableError(message);
+  const jobError = new UnrecoverableError(message);
+  jobError.cause = err;
+  return jobError;
 }
 
 export function registerQueueShutdownHook(name: string, closeFn: () => Promise<void>): void {
