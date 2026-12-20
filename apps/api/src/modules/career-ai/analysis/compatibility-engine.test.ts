@@ -449,7 +449,7 @@ describe('report binding', () => {
     );
     assert.equal(result.structuredJdHash, computeStructuredJdHash(twoTechJd));
     assert.equal(result.report.scoringMeta!.structuredJdHash, result.structuredJdHash);
-    assert.equal(result.report.scoringMeta!.scoringEngineVersion, '3.0.0');
+    assert.equal(result.report.scoringMeta!.scoringEngineVersion, '3.1.0');
     assert.equal(result.report.scoringMeta!.usedAiDigest, true);
     const renumbered = makeJd([twoTechJd.requirements[1]!, twoTechJd.requirements[0]!]);
     assert.notEqual(computeStructuredJdHash(renumbered), result.structuredJdHash);
@@ -614,6 +614,59 @@ describe('strict scoring rules (engine 3.0)', () => {
       evaluateOne({ statement: 'Familiarity with React', keywords: ['React'] }, {}, exploring).row.matchStatus,
       'MATCHED',
     );
+  });
+
+  it('accepts one alternative of a plain "A, B, or C" list the extractor did not mark', () => {
+    const status = (statement: string, keywords: string[]) =>
+      evaluateOne({ statement, keywords, anyOfKeywords: [] }, {}).row.matchStatus;
+    assert.equal(status('Familiar with Linux, React, or distributed systems', ['Linux', 'React', 'distributed systems']), 'MATCHED');
+    assert.equal(status('React or Angular', ['React', 'Angular']), 'MATCHED');
+    // Everything is still required when the list is not a plain alternative.
+    assert.equal(status('Linux, React and distributed systems', ['Linux', 'React', 'distributed systems']), 'PARTIALLY_MATCHED');
+    assert.equal(status('React and Docker or Podman', ['React', 'Docker', 'Podman']), 'PARTIALLY_MATCHED');
+  });
+
+  it('adds roadmap steps for gaps the model overrated and drops advice on met or unscored ones', () => {
+    const step = {
+      reason: 'r',
+      priority: 'MEDIUM' as const,
+      prerequisiteKnowledge: 'p',
+      expectedOutcome: 'o',
+      classification: 'SUPPORTING' as const,
+      learningOrder: 1,
+    };
+    const snapshot = makeSnapshot();
+    const { report } = buildDeterministicCompatibilityReport({
+      structuredJd: makeJd([
+        { ...req('REQ-01', 'TECHNICAL_SKILL', 'MANDATORY', ['React']), statement: 'React' },
+        { ...req('REQ-02', 'TECHNICAL_SKILL', 'MANDATORY', ['React', 'Algorithms']), statement: 'React and algorithms' },
+        { ...req('REQ-03', 'ELIGIBILITY_LOCATION', 'MANDATORY'), statement: 'Full-time', isEntryCondition: true },
+      ]),
+      assessment: makeAssessment(
+        [
+          evaluation('REQ-01', 'MATCHED', ['EV-01']),
+          evaluation('REQ-02', 'MATCHED', ['EV-02']),
+          evaluation('REQ-03', 'NOT_EVIDENCED'),
+        ],
+        {
+          evidenceMap: [reactEvidence, { ...reactEvidence, evidenceId: 'EV-02', requirementId: 'REQ-02' }],
+          skillDevelopmentRoadmap: [{ ...step, skill: 'React', relatedReqIds: ['REQ-01'] }],
+          improvementRecommendations: ['[REQ-01] met', '[REQ-02] gap', '[REQ-03] availability', 'no reference'],
+        },
+      ),
+      snapshot,
+      validSourceIds: validIds(snapshot),
+      now: NOW,
+    });
+    assert.deepEqual(
+      report.skillDevelopmentRoadmap.map((s) => [s.skill, s.priority, s.relatedReqIds]),
+      [['Algorithms', 'HIGH', ['REQ-02']]],
+    );
+    assert.deepEqual(report.improvementRecommendations, [
+      '[REQ-02] gap',
+      '[REQ-03] availability',
+      'no reference',
+    ]);
   });
 
   it('never lists unproven alternatives as matched or missing skills', () => {

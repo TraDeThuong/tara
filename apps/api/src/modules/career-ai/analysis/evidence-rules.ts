@@ -153,11 +153,38 @@ export function keywordSupport(
   return applied && !onlyExploring ? 1 : 0.5;
 }
 
+/**
+ * Keywords written as one plain "A, B, or C" list. The JD extractor sometimes leaves `anyOfKeywords`
+ * empty for these, which would demand every alternative. Any other word between two keywords
+ * (such as "and") ends the list, so only unmistakable alternatives are returned.
+ */
+function findOrList(statement: string, keywords: string[]): string[] {
+  const positions = keywords
+    .flatMap((keyword) => {
+      const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const match = new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'iu').exec(statement);
+      return match ? [{ keyword, start: match.index, end: match.index + match[0].length }] : [];
+    })
+    .sort((a, b) => a.start - b.start);
+
+  let list: typeof positions = [];
+  for (const current of positions) {
+    const previous = list.at(-1);
+    const between = previous ? statement.slice(previous.end, current.start) : '';
+    if (previous && /^\s*,?\s*or\s+$/i.test(between)) {
+      return [...list, current].map((item) => item.keyword);
+    }
+    list = previous && /^\s*[,/]\s*$/.test(between) ? [...list, current] : [current];
+  }
+  return [];
+}
+
 /** Alternatives inside a requirement; legacy rows without the field fall back to its wording. */
 export function resolveAnyOfKeywords(
   req: Pick<StructuredRequirement, 'statement' | 'keywords' | 'anyOfKeywords'>,
 ): string[] {
-  if (req.anyOfKeywords !== undefined) return req.anyOfKeywords;
+  if (req.anyOfKeywords?.length) return req.anyOfKeywords;
+  if (req.anyOfKeywords) return findOrList(req.statement, req.keywords);
   return /\b(?:or|one of|such as|similar|equivalent|e\.g)\b/i.test(req.statement) ? req.keywords : [];
 }
 

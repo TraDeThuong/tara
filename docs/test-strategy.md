@@ -84,6 +84,10 @@ No vague qualitative goals — every Stage 4/5 release must pass these quantitat
 
 **Browser E2E:** Step `4.4`/`4.5` UI checks were run with Python Playwright against the live dev servers using a temporary DB session (see `_ai/handoff.md`). A committed Playwright suite is deferred to Stage 5 CI (requires a seeded test database and a non-production login fixture).
 
+### 3.3 Engine 3.1 Run (2026-12-20, Gemini, 13 JDs × 2 runs, analysis only)
+
+All gates pass, including 3a (every JD scored identically twice) and 3d (`62/62` labels). `GEMINI_MODEL_PRIMARY` was set to `gemini-3.5-flash-lite`, the model that has been answering in production. P95 `9.7s`, cost `$0.042`; 2 of 41 calls failed with transient errors and were retried. CV generation was skipped because it did not change. Two runs per JD are weaker proof than three.
+
 ### 3.0 Engine 3.0 Run (`DEC-064`, 2026-12-14, Gemini, 13 JDs × 2 runs)
 
 All 26 analyses ran on the `gemini-3.5-flash-lite` fallback (52 LLM calls, `$0.0528`).

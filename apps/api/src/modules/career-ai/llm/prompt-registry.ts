@@ -1,6 +1,6 @@
 export const CAREER_AI_PROMPT_VERSION = 'v1.3.0' as const;
 export const PROFILE_DIGEST_PROMPT_VERSION = 'v1.0.0' as const;
-export const COMPATIBILITY_ANALYSIS_PROMPT_VERSION = 'v1.4.0' as const;
+export const COMPATIBILITY_ANALYSIS_PROMPT_VERSION = 'v1.5.0' as const;
 export const TAILORED_CV_PROMPT_VERSION = 'v1.2.0' as const;
 
 const UNTRUSTED_JD_OPEN = '<untrusted_jd_content>';
@@ -139,6 +139,12 @@ export function buildCompatibilityAnalysisPrompt(input: {
       '- Ground strengths[] with relevant evidenceIds (e.g., "[EV-01]") and weaknesses[] with relevant reqIds (e.g., "[REQ-03]").',
       '- Set applicationRecommendations.shouldApply strictly from STRONG_YES | YES_WITH_TAILORING | STRETCH | NOT_RECOMMENDED_YET based on honest alignment (the server may lower it when mandatory requirements are NOT_MET).',
       '- Skill Development Roadmap must target unmet or partially met requirements only; do not add steps for requirements already MATCHED.',
+      '- Advice must be specific to this candidate (improvementRecommendations[], skillDevelopmentRoadmap[], positioningStrategy):',
+      '  * Start every improvementRecommendations[] item with its reqId in brackets, name the exact portfolio entry to change (project, role, or degree title), and say what to add to it. Order items by impact on this application, mandatory requirements first.',
+      '  * Each roadmap step is one small deliverable that can be finished and shown, preferably an extension of a project the candidate already has; name that project. expectedOutcome is the visible artifact, not "familiarity" or "deeper understanding".',
+      '  * Never advise learning something the profile already shows, and never advise on a track the candidate fits less well.',
+      '  * Advise the candidate to write down only work they really did; when the profile is silent, say "if you have done this, add ...".',
+      '  * positioningStrategy names the two or three portfolio entries to lead with and which requirement each one proves.',
     ].join('\n'),
     userPrompt: [
       'Candidate Profile Context (authoritative source of truth with canonical UUIDs):',

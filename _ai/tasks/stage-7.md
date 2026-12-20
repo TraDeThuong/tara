@@ -72,16 +72,19 @@
   - [X] Flush pending traces during graceful shutdown (waits at most 2 s)
   - [X] Add tests: content never leaves in metadata-only mode, a tracing failure is ignored, and fallback attempts are recorded (`llm-tracing.test.ts`, 8 tests against fake Gemini and Langfuse servers)
   - [X] No Langfuse SDK: traces are sent as OTLP/JSON with `fetch`, which avoids six packages on the 1 GB VM. Not retried: a trace is lost if Langfuse is down at that moment
-  - [ ] Owner adds `LANGFUSE_SECRET_KEY` and `LANGFUSE_PROJECT_ID` to `/opt/tara/.env.prod`; deploy; confirm that a real trace arrives and contains no content
+  - [X] Keys added, deployed (`cf08528`, 2026-12-20; CI and deploy green), and a real `COMPATIBILITY_ANALYSIS` trace arrived with empty input and output. API memory shortly after the deploy: 96 MiB; host 457 MiB available
+  - [ ] Confirm that the other four tasks also appear as they are used
   - [ ] Decide whether traces need a record ID. They do not carry one yet, because business modules do not pass it; for now, match a trace to its TARA record by task, model, and time
   - [ ] Build one view per task: call count, error rate, fallback rate, P95 latency, tokens, and cost
 
 - [ ] **7.4 AI Quality Iteration**
 
-  - [ ] Decide the Gemini primary model. With Gemini-only production (`DEC-066`), `gemini-3.8-flash` gets about 17 s but has needed 19–88 s, so most analyses are expected to wait and then fall back to `flash-lite`. Measure the real fallback rate, then choose with the owner: use `flash-lite` directly, or allow a longer timeout
+  - [ ] Decide the Gemini primary model. With Gemini-only production (`DEC-066`), `gemini-3.8-flash` gets about 17 s but has needed 19–88 s, so most analyses are expected to wait and then fall back to `flash-lite`. First production trace (2026-12-20): two `503` overloads on `gemini-3.8-flash`, then `flash-lite` answered; 23 s in total, about 11 s of it lost. The owner postponed a 10-call local benchmark, so collect real traces first. Measure the real fallback rate, then choose with the owner: use `flash-lite` directly, or allow a longer timeout
   - [ ] Send eval runs to the tracing tool with their gate scores, so models and prompt versions can be compared
   - [ ] Add an owner-reviewed evaluation case based on the real profile, kept out of Git. `DEC-066` showed that the fictional profile alone missed a 78 vs 52 scoring gap
-  - [ ] Investigate gate 3a (score stability: `jd-02`, `jd-05`, `jd-09`) and gate 3d (`jd-09` related-degree label). Change one thing at a time and re-run the eval
+  - [X] Owner feedback (2026-12-20): a trainee JD scored 77, "a bit harsh", with generic advice. Causes: "Linux, Docker, or distributed systems" was scored as if all three were required, and the roadmap ignored gaps found by the server. Fixed in scoring engine `3.1.0` and prompt `v1.5.0` (`docs/ai-design.md` §3.2.5)
+  - [ ] Deploy engine `3.1.0`; owner re-analyzes the same JD and reviews the score and advice
+  - [ ] Investigate gate 3a (score stability: `jd-02`, `jd-05`, `jd-09`) and gate 3d (`jd-09` related-degree label). Both passed on 2026-12-20 with two runs on `flash-lite` only (`docs/test-strategy.md` §3.3); confirm with three runs on the chosen model
   - [ ] Owner reviews real Career AI and Insights outputs for accuracy (open since Stage 5)
 
 - [ ] **7.5 Verification Gate & Closeout**

@@ -49,7 +49,7 @@ import {
  * Bump whenever deterministic scoring/grounding semantics change so cached
  * analyses computed by an older engine are never reused (`DEC-055`).
  */
-export const SCORING_ENGINE_VERSION = '3.0.0' as const;
+export const SCORING_ENGINE_VERSION = '3.1.0' as const;
 const MIN_SCORED_REQUIREMENTS_FOR_FULL_CONFIDENCE = 3;
 const TINY_JD_SCORE_CAP = 55;
 
@@ -1070,6 +1070,66 @@ function buildDeterministicSummary(
   };
 }
 
+/** A gap worth advice: scored and not fully proven. Met requirements and other tracks are not. */
+function isOpenGap(result: RequirementResult): boolean {
+  return !result.excludedFromScore && result.matchStatus !== 'MATCHED';
+}
+
+/** Drop advice that only concerns requirements the candidate already meets or that were not scored. */
+function filterRecommendations(
+  recommendations: string[],
+  resultByReqId: Map<string, RequirementResult>,
+): string[] {
+  return recommendations.filter((text) => {
+    const cited = (text.match(/REQ-\d+/g) ?? []).flatMap((id) => resultByReqId.get(id) ?? []);
+    return (
+      cited.length === 0 ||
+      cited.some((r) => isOpenGap(r) || (r.isEntryCondition && r.matchStatus !== 'MATCHED'))
+    );
+  });
+}
+
+/**
+ * The model writes its roadmap before the server lowers statuses, so it misses exactly the gaps it
+ * overrated. Add a step for every technical gap that no remaining step covers.
+ */
+function completeRoadmap(
+  steps: SkillRoadmapItem[],
+  results: RequirementResult[],
+  profileIndex: ProfileEvidenceIndex,
+): SkillRoadmapItem[] {
+  const covered = new Set(steps.flatMap((step) => step.relatedReqIds));
+  const added = results
+    .filter((r) => r.category === 'TECHNICAL_SKILL' && isOpenGap(r) && !covered.has(r.reqId))
+    .flatMap((r): SkillRoadmapItem[] => {
+      const { byKeyword, missing } = requirementKeywordSupport(r, profileIndex);
+      const onlyListed = r.keywords.filter((keyword) => byKeyword.get(keyword) === 0.5);
+      const skills = missing.length > 0 ? missing : onlyListed;
+      if (skills.length === 0) return [];
+      const label = skills.join(', ');
+      const isMandatory = r.importance === 'MANDATORY';
+      return [
+        {
+          skill: label,
+          reason:
+            missing.length > 0
+              ? `The JD asks for this, but no portfolio entry mentions it: "${truncate(r.statement, 160)}"`
+              : `The portfolio lists this without showing where it was used: "${truncate(r.statement, 160)}"`,
+          relatedReqIds: [r.reqId],
+          priority: isMandatory ? 'HIGH' : 'MEDIUM',
+          prerequisiteKnowledge: 'If you already know this, skip studying and only add the proof.',
+          expectedOutcome: `A project, experience, or education entry that names ${label} and says what you did with it.`,
+          learningOrder: 1,
+          classification: isMandatory ? 'CORE_FOR_JD' : 'SUPPORTING',
+        },
+      ];
+    });
+  const priorityRank = { HIGH: 0, MEDIUM: 1, LOW: 2 } as const;
+  return [...steps, ...added]
+    .sort((a, b) => priorityRank[a.priority] - priorityRank[b.priority])
+    .map((step, index) => ({ ...step, learningOrder: index + 1 }));
+}
+
 function sanitizeRoadmap(
   roadmap: SkillRoadmapItem[],
   resultByReqId: Map<string, RequirementResult>,
@@ -1081,11 +1141,11 @@ function sanitizeRoadmap(
       const relatedReqIds = Array.from(
         new Set(item.relatedReqIds.map((id) => id.trim()).filter((id) => resultByReqId.has(id))),
       );
-      // Drop steps whose every referenced requirement is already fully MATCHED.
+      // Drop steps that no longer address an open gap.
       if (
         hadRefs &&
         relatedReqIds.length > 0 &&
-        relatedReqIds.every((id) => resultByReqId.get(id)!.matchStatus === 'MATCHED')
+        !relatedReqIds.some((id) => isOpenGap(resultByReqId.get(id)!))
       ) {
         return [];
       }
@@ -1445,10 +1505,14 @@ export function buildDeterministicCompatibilityReport(input: {
     languageSoftSkillsAssessment: input.assessment.languageSoftSkillsAssessment,
     strengths: filterGroundedStrengths(input.assessment.strengths, evidence, resultByReqId),
     weaknesses: reconcileWeaknesses(input.assessment.weaknesses, results),
-    improvementRecommendations: input.assessment.improvementRecommendations,
-    skillDevelopmentRoadmap: sanitizeRoadmap(
-      input.assessment.skillDevelopmentRoadmap,
+    improvementRecommendations: filterRecommendations(
+      input.assessment.improvementRecommendations,
       resultByReqId,
+    ),
+    skillDevelopmentRoadmap: completeRoadmap(
+      sanitizeRoadmap(input.assessment.skillDevelopmentRoadmap, resultByReqId),
+      results,
+      profileIndex,
     ),
     applicationRecommendations: {
       ...input.assessment.applicationRecommendations,
