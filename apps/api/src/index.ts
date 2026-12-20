@@ -13,11 +13,13 @@ import {
   flushErrorTracking,
   initErrorTracking,
 } from './shared/observability/error-tracking.js';
+import { flushLlmTracing, initLlmTracing } from './shared/observability/llm-tracing.js';
 import { closeAllQueues } from './shared/queues/redis-connection.js';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
 initErrorTracking();
+initLlmTracing();
 
 const app = createApp();
 const server = app.listen(env.PORT, () => {
@@ -78,7 +80,7 @@ async function shutdown(signal: string): Promise<void> {
       logger.error({ err: dbError }, 'Error disconnecting Prisma or Redis queues');
       process.exitCode = 1;
     } finally {
-      await flushErrorTracking();
+      await Promise.all([flushErrorTracking(), flushLlmTracing()]);
       clearTimeout(forceExitTimer);
       process.exit();
     }

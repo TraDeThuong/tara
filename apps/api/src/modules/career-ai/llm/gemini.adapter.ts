@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { env, isGeminiConfigured } from '../../../shared/config/env.js';
 import { AppError } from '../../../shared/errors/app-error.js';
 import { logger } from '../../../shared/logging/logger.js';
+import { traceLlmAttempt } from '../../../shared/observability/llm-tracing.js';
 import type {
   LlmProvider,
   LlmStructuredRequest,
@@ -10,6 +11,7 @@ import type {
 } from './llm-provider.interface.js';
 import {
   buildUsageTelemetry,
+  estimateModelCostUsd,
   parseAndValidateJson,
   toStrictJsonSchema,
   type ModelPricingPerMillion,
@@ -51,6 +53,14 @@ function isRateLimitGeminiError(err: unknown): boolean {
     );
   }
   return false;
+}
+
+function getGeminiErrorCode(err: unknown): string {
+  if (err instanceof AppError) return err.code;
+  if (isAbortError(err)) return 'LLM_TIMEOUT';
+  if (isTransientGeminiError(err)) return 'LLM_OVERLOADED';
+  if (isRateLimitGeminiError(err)) return 'LLM_RATE_LIMITED';
+  return 'LLM_PROVIDER_ERROR';
 }
 
 function isFallbackEligibleError(err: unknown): boolean {
@@ -121,6 +131,7 @@ export class GeminiLlmProvider implements LlmProvider {
     temperature: number;
     maxOutputTokens?: number;
     timeoutMs?: number;
+    isRepair?: boolean;
   }): Promise<{ rawContent: string; inputTokens: number; outputTokens: number }> {
     const client = this.getClient();
     const timeoutMs = params.timeoutMs ?? env.GEMINI_TIMEOUT_MS;
@@ -128,24 +139,59 @@ export class GeminiLlmProvider implements LlmProvider {
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      let response: Awaited<ReturnType<typeof client.models.generateContent>> | undefined;
-      for (let attempt = 0; attempt <= 1; attempt += 1) {
+      for (let attempt = 0; ; attempt += 1) {
         try {
-          response = await client.models.generateContent({
-            model: params.model,
-            contents: params.contents,
-            config: {
-              abortSignal: controller.signal,
-              systemInstruction: params.systemPrompt,
-              temperature: params.temperature,
-              ...(params.maxOutputTokens !== undefined
-                ? { maxOutputTokens: params.maxOutputTokens }
-                : {}),
-              responseMimeType: 'application/json',
-              responseJsonSchema: params.jsonSchema,
+          return await traceLlmAttempt(
+            {
+              provider: this.providerName,
+              model: params.model,
+              isRepair: params.isRepair,
+              errorCodeOf: getGeminiErrorCode,
             },
-          });
-          break;
+            async (recordUsage) => {
+              const response = await client.models.generateContent({
+                model: params.model,
+                contents: params.contents,
+                config: {
+                  abortSignal: controller.signal,
+                  systemInstruction: params.systemPrompt,
+                  temperature: params.temperature,
+                  ...(params.maxOutputTokens !== undefined
+                    ? { maxOutputTokens: params.maxOutputTokens }
+                    : {}),
+                  responseMimeType: 'application/json',
+                  responseJsonSchema: params.jsonSchema,
+                },
+              });
+
+              const inputTokens = response.usageMetadata?.promptTokenCount ?? 0;
+              // Gemini reports reasoning separately from the answer but bills both as output.
+              const reasoningTokens = response.usageMetadata?.thoughtsTokenCount ?? 0;
+              const outputTokens =
+                (response.usageMetadata?.candidatesTokenCount ?? 0) + reasoningTokens;
+              recordUsage({
+                inputTokens,
+                outputTokens,
+                reasoningTokens,
+                costUsd: estimateModelCostUsd(
+                  GEMINI_PRICING_USD,
+                  params.model,
+                  inputTokens,
+                  outputTokens,
+                ),
+              });
+
+              const rawContent = response.text;
+              if (!rawContent) {
+                throw new AppError(
+                  502,
+                  'LLM_PROVIDER_ERROR',
+                  'Gemini returned an empty completion payload.',
+                );
+              }
+              return { rawContent, inputTokens, outputTokens };
+            },
+          );
         } catch (err) {
           if (
             attempt === 0 &&
@@ -162,21 +208,6 @@ export class GeminiLlmProvider implements LlmProvider {
           throw err;
         }
       }
-
-      const rawContent = response?.text;
-      if (!rawContent) {
-        throw new AppError(
-          502,
-          'LLM_PROVIDER_ERROR',
-          'Gemini returned an empty completion payload.',
-        );
-      }
-
-      return {
-        rawContent,
-        inputTokens: response?.usageMetadata?.promptTokenCount ?? 0,
-        outputTokens: response?.usageMetadata?.candidatesTokenCount ?? 0,
-      };
     } catch (err) {
       if (err instanceof AppError) {
         throw err;
@@ -322,6 +353,7 @@ export class GeminiLlmProvider implements LlmProvider {
       jsonSchema,
       temperature: 0,
       maxOutputTokens: request.maxOutputTokens,
+      isRepair: true,
     });
 
     totalInputTokens += repairAttempt.inputTokens;

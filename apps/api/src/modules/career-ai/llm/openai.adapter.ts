@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { env, isOpenAiConfigured } from '../../../shared/config/env.js';
 import { AppError } from '../../../shared/errors/app-error.js';
 import { logger } from '../../../shared/logging/logger.js';
+import { traceLlmAttempt, type LlmAttemptUsage } from '../../../shared/observability/llm-tracing.js';
 import type {
   LlmProvider,
   LlmStructuredRequest,
@@ -11,6 +12,7 @@ import type {
 } from './llm-provider.interface.js';
 import {
   buildUsageTelemetry,
+  estimateModelCostUsd,
   parseAndValidateJson,
   toStrictJsonSchema,
   type ModelPricingPerMillion,
@@ -44,6 +46,22 @@ function isAbortOrTimeoutError(err: unknown): boolean {
   );
 }
 
+interface CompletionParams {
+  model: string;
+  schemaName: string;
+  jsonSchema: Record<string, unknown>;
+  messages: ChatCompletionMessageParam[];
+  temperature: number;
+  maxOutputTokens?: number;
+  signal: AbortSignal;
+}
+
+interface CompletionResult {
+  rawContent: string;
+  inputTokens: number;
+  outputTokens: number;
+}
+
 export class OpenAiLlmProvider implements LlmProvider {
   public readonly providerName = 'openai';
   private client: OpenAI | null = null;
@@ -69,15 +87,20 @@ export class OpenAiLlmProvider implements LlmProvider {
     return tier === 'fast' ? env.OPENAI_MODEL_FAST : env.OPENAI_MODEL_PRIMARY;
   }
 
-  private async executeCompletion(params: {
-    model: string;
-    schemaName: string;
-    jsonSchema: Record<string, unknown>;
-    messages: ChatCompletionMessageParam[];
-    temperature: number;
-    maxOutputTokens?: number;
-    signal: AbortSignal;
-  }): Promise<{ rawContent: string; inputTokens: number; outputTokens: number }> {
+  /** The SDK's own network retry happens inside one traced attempt. */
+  private executeCompletion(
+    params: CompletionParams & { isRepair?: boolean },
+  ): Promise<CompletionResult> {
+    return traceLlmAttempt(
+      { provider: this.providerName, model: params.model, isRepair: params.isRepair },
+      (recordUsage) => this.requestCompletion(params, recordUsage),
+    );
+  }
+
+  private async requestCompletion(
+    params: CompletionParams,
+    recordUsage: (usage: LlmAttemptUsage) => void,
+  ): Promise<CompletionResult> {
     const client = this.getClient();
     try {
       const completion = await client.chat.completions.create(
@@ -106,6 +129,15 @@ export class OpenAiLlmProvider implements LlmProvider {
         { signal: params.signal },
       );
 
+      const inputTokens = completion.usage?.prompt_tokens ?? 0;
+      const outputTokens = completion.usage?.completion_tokens ?? 0;
+      recordUsage({
+        inputTokens,
+        outputTokens,
+        reasoningTokens: completion.usage?.completion_tokens_details?.reasoning_tokens ?? 0,
+        costUsd: estimateModelCostUsd(OPENAI_PRICING_USD, params.model, inputTokens, outputTokens),
+      });
+
       const rawContent = completion.choices[0]?.message?.content;
       if (!rawContent) {
         throw new AppError(
@@ -115,11 +147,7 @@ export class OpenAiLlmProvider implements LlmProvider {
         );
       }
 
-      return {
-        rawContent,
-        inputTokens: completion.usage?.prompt_tokens ?? 0,
-        outputTokens: completion.usage?.completion_tokens ?? 0,
-      };
+      return { rawContent, inputTokens, outputTokens };
     } catch (err) {
       if (err instanceof AppError) {
         throw err;
@@ -223,6 +251,7 @@ export class OpenAiLlmProvider implements LlmProvider {
       temperature: 0,
       maxOutputTokens: request.maxOutputTokens,
       signal,
+      isRepair: true,
     });
 
     totalInputTokens += repairAttempt.inputTokens;

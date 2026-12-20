@@ -119,6 +119,13 @@ const envSchema = z
     // Not validated as a URL: a mistyped DSN should disable error tracking, not stop the API.
     SENTRY_DSN: optionalNonEmptyString,
     TARA_API_IMAGE: optionalNonEmptyString,
+    // Not validated as a URL either: LLM tracing is optional, so a bad value only loses traces.
+    LANGFUSE_BASE_URL: z
+      .string()
+      .optional()
+      .transform((value) => value?.trim().replace(/\/+$/, '') || 'https://cloud.langfuse.com'),
+    LANGFUSE_SECRET_KEY: optionalNonEmptyString,
+    LANGFUSE_PROJECT_ID: optionalNonEmptyString,
     E2E_MOCK_LLM: z
       .preprocess(
         (val) => val === '1' || val === 'true' || val === true,

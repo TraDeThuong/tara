@@ -21,7 +21,7 @@ modules/career-ai/
 │   ├── gemini.adapter.ts         # Dev Free Tier adapter (@google/genai, retry + primary->fast fallback)
 │   ├── openai.adapter.ts         # Production adapter (strict json_schema + GPT-6 pricing)
 │   ├── hybrid.provider.ts        # Per-task routing + two-way OpenAI/Gemini fallback (DEC-065)
-│   ├── llm-provider.factory.ts   # Resolves active provider from LLM_PROVIDER env
+│   ├── llm-provider.factory.ts   # Resolves active provider from LLM_PROVIDER env; traces every call (metadata only, `DEC-067`)
 │   └── prompt-registry.ts        # Versioned prompts with untrusted-JD delimiters
 ├── analysis/
 │   ├── profile-snapshot.port.ts  # Read-only interface fetching owner portfolio records from `portfolio`

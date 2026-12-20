@@ -119,6 +119,8 @@ services:
       OPENAI_TIMEOUT_MS: ${OPENAI_TIMEOUT_MS:-80000}
       SENTRY_DSN: ${SENTRY_DSN:-}
       TARA_API_IMAGE: ${TARA_API_IMAGE:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_PROJECT_ID: ${LANGFUSE_PROJECT_ID:-}
     networks:
       - tara_internal
     mem_limit: 320m

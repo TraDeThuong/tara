@@ -47,30 +47,33 @@
     - Containers (used / limit, MiB): api 89/320, web 53/280, postgres 24/256, redis 9/96, nginx 5/64
   - [X] Reboot the VM in an agreed window and confirm that all containers, both public IPs, and the Gemini egress rule recover (`DEC-066` left this untested). Passed 2026-12-20 after a fresh off-site backup: all 5 containers were up within about a minute, SSH worked on both IPs, `tara-egress` was active, container egress was `85.211.246.122`, and `/health/queues` returned 200. No real Gemini call was made in this test
 
-- [ ] **7.2 Uptime, Cron & Error Alerts**
+- [X] **7.2 Uptime, Cron & Error Alerts**
 
   - [X] Monitor `/health`, `/healthz`, and the public home page over HTTPS (3 Better Stack monitors, every 3 minutes)
-  - [ ] Add a monitor for `/health/queues` after it is deployed, and set up TLS certificate expiry alerts
-  - [ ] Add a heartbeat to `infra/scripts/backup-postgres.sh` (only after the off-site upload succeeds) and to the Certbot renewal cron
+  - [X] Add a monitor for `/health/queues` (4 monitors, all Up on 2026-12-20). TLS expiry is covered by the certificate heartbeat; the current certificate ends 2027-03-14
+  - [X] Add a heartbeat to `infra/scripts/backup-postgres.sh` (only after the off-site upload succeeds) and to the Certbot renewal cron
     - [X] Scripts written and tested with stubs: `heartbeat.sh`, `backup-postgres.sh`, `renew-certificate.sh` (also checks the expiry of the served certificate), `check-disk.sh`
-    - [ ] Owner creates 3 heartbeats, sets `HEARTBEAT_*_URL` on the VM, and installs the crontab from `docs/operations.md`; run each script once
-  - [ ] Alert on high disk use (`check-disk.sh`, 80%, same rollout as above)
-  - [ ] Add error monitoring as confirmed in `7.0`, covering unhandled API errors and jobs that fail after their last retry; apply the same redaction rules as `REDACT_PATHS`
+    - [X] Owner created 3 heartbeats, set `HEARTBEAT_*_URL` on the VM, and installed the crontab from `docs/operations.md`; each script ran once by hand on 2026-12-20 and all 3 heartbeats show Up (first unattended cron runs still to be seen)
+  - [X] Alert on high disk use (`check-disk.sh`, 80%; 22% used on 2026-12-20)
+  - [X] Add error monitoring as confirmed in `7.0`, covering unhandled API errors and jobs that fail after their last retry; apply the same redaction rules as `REDACT_PATHS`
     - [X] Code and tests (`apps/api/src/shared/observability/error-tracking.ts`): no default SDK integrations, allowlisted event fields, scrubbed messages, invalid DSN or Sentry outage never stops the API
     - [X] Owner set `SENTRY_DSN` on the VM; deployed `18b571e`; a test error sent from the API container arrived in Sentry (project `tara`, 0 users recorded). API memory 148 MiB after about 7 hours of uptime (89 MiB right after the `7.1` deploy, so not directly comparable); host available 482 MiB
     - [X] Inspect the detail page of a stored event: only error type, message, code location, release, environment, and source
-    - [ ] Fix Sentry email alerts: the test issue was High priority but no email arrived
-  - [ ] Trigger each alert once on purpose and confirm the owner receives it
+    - [X] Fix Sentry email alerts: the default rule ran but no email arrived; after the owner edited its recipient, the test notification arrived
+  - [X] Trigger each alert once on purpose and confirm the owner receives it (2026-12-20: outage email during the `7.1` deploy, Sentry test notification, and a simulated full disk through `TARA disk`; all heartbeats use the same email channel)
   - [X] Write `docs/operations.md`: what each alert means, the first commands to run, rollback, restore, and the egress IP procedure
 
 - [ ] **7.3 LLM Tracing**
 
-  - [ ] Add one tracing wrapper in `llm-provider.factory.ts`, so all 5 tasks (`JD_STRUCTURING`, `COMPATIBILITY_ANALYSIS`, `TAILORED_CV`, `PROFILE_DIGEST`, `PORTFOLIO_INSIGHTS`) are covered without changing the business modules
-  - [ ] Record each attempt inside the adapters as a child span: primary call, transient retry, fallback, and schema repair, including failures
-  - [ ] Check that Gemini reasoning tokens are counted: the adapter reads only `candidatesTokenCount`, so cost may be underestimated
-  - [ ] Make tracing optional and fail-safe: no keys means no tracing, and a Langfuse outage must not fail or slow a request
-  - [ ] Flush pending traces during graceful shutdown
-  - [ ] Add tests: content never leaves in metadata-only mode, a tracing failure is ignored, and fallback attempts are recorded
+  - [X] Add one tracing wrapper in `llm-provider.factory.ts` (`withTracing`, backed by `shared/observability/llm-tracing.ts`), so all 5 tasks (`JD_STRUCTURING`, `COMPATIBILITY_ANALYSIS`, `TAILORED_CV`, `PROFILE_DIGEST`, `PORTFOLIO_INSIGHTS`) are covered without changing the business modules
+  - [X] Record each attempt inside the adapters as a child span: primary call, transient retry, fallback, and schema repair, including failures
+  - [X] Count Gemini reasoning tokens: the adapter read only `candidatesTokenCount`; it now adds `thoughtsTokenCount`. Gemini output tokens and costs saved before this change are underestimated if the model reasoned
+  - [X] Make tracing optional and fail-safe: no keys means no tracing, and a Langfuse outage must not fail or slow a request
+  - [X] Flush pending traces during graceful shutdown (waits at most 2 s)
+  - [X] Add tests: content never leaves in metadata-only mode, a tracing failure is ignored, and fallback attempts are recorded (`llm-tracing.test.ts`, 8 tests against fake Gemini and Langfuse servers)
+  - [X] No Langfuse SDK: traces are sent as OTLP/JSON with `fetch`, which avoids six packages on the 1 GB VM. Not retried: a trace is lost if Langfuse is down at that moment
+  - [ ] Owner adds `LANGFUSE_SECRET_KEY` and `LANGFUSE_PROJECT_ID` to `/opt/tara/.env.prod`; deploy; confirm that a real trace arrives and contains no content
+  - [ ] Decide whether traces need a record ID. They do not carry one yet, because business modules do not pass it; for now, match a trace to its TARA record by task, model, and time
   - [ ] Build one view per task: call count, error rate, fallback rate, P95 latency, tokens, and cost
 
 - [ ] **7.4 AI Quality Iteration**

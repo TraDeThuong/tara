@@ -41,7 +41,7 @@ export function scrubMessage(message: string): string {
     .slice(0, MAX_MESSAGE_LENGTH);
 }
 
-function getErrorCode(error: unknown): string | undefined {
+export function getErrorCode(error: unknown): string | undefined {
   const code = (error as { code?: unknown } | null | undefined)?.code;
   return typeof code === 'string' && /^\w{1,60}$/.test(code) ? code : undefined;
 }
