@@ -49,7 +49,7 @@ import {
  * Bump whenever deterministic scoring/grounding semantics change so cached
  * analyses computed by an older engine are never reused (`DEC-055`).
  */
-export const SCORING_ENGINE_VERSION = '3.1.0' as const;
+export const SCORING_ENGINE_VERSION = '3.2.0' as const;
 const MIN_SCORED_REQUIREMENTS_FOR_FULL_CONFIDENCE = 3;
 const TINY_JD_SCORE_CAP = 55;
 
@@ -1570,7 +1570,8 @@ export async function evaluateCompatibilityWithLlm(input: {
     userPrompt: prompt.userPrompt,
     promptVersion: prompt.promptVersion,
     modelTier: 'primary',
-    temperature: 0.15,
+    // Scoring must repeat as closely as possible; see gate 3a in `docs/test-strategy.md`.
+    temperature: 0,
     maxOutputTokens: 8192,
   });
 

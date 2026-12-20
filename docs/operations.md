@@ -24,7 +24,13 @@ Secrets live only in `/opt/tara/.env.prod`. After changing a value used by a con
 | Disk heartbeat | `check-disk.sh`, hourly | Root disk is 80% full or more, or the server is not running cron | `df -h /`, then `docker system df` |
 | New issue | Sentry | The API hit an unexpected error, or a background job failed for good | Open the issue and search the logs for its `requestId` |
 
-AI calls are traced in Langfuse (metadata only, no email alerts): open it to see which model answered, how long it took, and whether a fallback was used. If traces stop arriving, search the API logs for `Langfuse` or `LLM trace`.
+AI calls are traced in Langfuse (metadata only, no email alerts): open it to see which model answered, how long it took, and whether a fallback was used. For a summary per task and per model (calls, errors, fallbacks, P95, tokens, cost, time lost on failed attempts), run:
+
+```bash
+docker exec tara-api-prod node dist/scripts/llm-report.js 7     # last 7 days
+```
+
+If traces stop arriving, search the API logs for `Langfuse` or `LLM trace`.
 
 A short outage alert during a deploy is expected: the containers are recreated.
 

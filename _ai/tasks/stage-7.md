@@ -73,26 +73,28 @@
   - [X] Add tests: content never leaves in metadata-only mode, a tracing failure is ignored, and fallback attempts are recorded (`llm-tracing.test.ts`, 8 tests against fake Gemini and Langfuse servers)
   - [X] No Langfuse SDK: traces are sent as OTLP/JSON with `fetch`, which avoids six packages on the 1 GB VM. Not retried: a trace is lost if Langfuse is down at that moment
   - [X] Keys added, deployed (`cf08528`, 2026-12-20; CI and deploy green), and a real `COMPATIBILITY_ANALYSIS` trace arrived with empty input and output. API memory shortly after the deploy: 96 MiB; host 457 MiB available
-  - [ ] Confirm that the other four tasks also appear as they are used
+  - [ ] Confirm that the other four tasks also appear as they are used. `JD_STRUCTURING` and `PORTFOLIO_INSIGHTS` seen 2026-12-20; `TAILORED_CV` and `PROFILE_DIGEST` not yet
   - [ ] Decide whether traces need a record ID. They do not carry one yet, because business modules do not pass it; for now, match a trace to its TARA record by task, model, and time
-  - [ ] Build one view per task: call count, error rate, fallback rate, P95 latency, tokens, and cost
+  - [X] Build one view per task: call count, error rate, fallback rate, P95 latency, tokens, and cost. `dist/scripts/llm-report.js` reads Langfuse (`docs/operations.md`); rendered from real data, not deployed yet
+  - [X] Correct the `gemini-3.5-flash-lite` price ($0.30 / $2.50, was $0.10 / $0.40). Costs saved before this change are too low by a factor of about 3 to 6
 
 - [ ] **7.4 AI Quality Iteration**
 
-  - [ ] Decide the Gemini primary model. With Gemini-only production (`DEC-066`), `gemini-3.8-flash` gets about 17 s but has needed 19–88 s, so most analyses are expected to wait and then fall back to `flash-lite`. First production trace (2026-12-20): two `503` overloads on `gemini-3.8-flash`, then `flash-lite` answered; 23 s in total, about 11 s of it lost. The owner postponed a 10-call local benchmark, so collect real traces first. Measure the real fallback rate, then choose with the owner: use `flash-lite` directly, or allow a longer timeout
-  - [ ] Send eval runs to the tracing tool with their gate scores, so models and prompt versions can be compared
-  - [ ] Add an owner-reviewed evaluation case based on the real profile, kept out of Git. `DEC-066` showed that the fictional profile alone missed a 78 vs 52 scoring gap
+  - [ ] Decide the Gemini primary model. **Measured 2026-12-20:** `gemini-3.8-flash` failed all 8 attempts in 5 calls (4 overloads, 4 timeouts, 75 s lost) and every call fell back. Recommended to the owner: use `flash-lite` directly; waiting for confirmation. Background: With Gemini-only production (`DEC-066`), `gemini-3.8-flash` gets about 17 s but has needed 19–88 s, so most analyses are expected to wait and then fall back to `flash-lite`. First production trace (2026-12-20): two `503` overloads on `gemini-3.8-flash`, then `flash-lite` answered; 23 s in total, about 11 s of it lost. The owner postponed a 10-call local benchmark, so collect real traces first. Measure the real fallback rate, then choose with the owner: use `flash-lite` directly, or allow a longer timeout
+  - [ ] Send eval runs to the tracing tool with their gate scores, so models and prompt versions can be compared. Code and tests done (metadata only, one session per run); not yet tried against the real Langfuse because the keys are only on the VM
+  - [ ] Add an owner-reviewed evaluation case based on the real profile, kept out of Git. `eval:career-ai --private` runs the real profile on three real JDs; the owner still has to review the draft expectations. `DEC-066` showed that the fictional profile alone missed a 78 vs 52 scoring gap
   - [X] Owner feedback (2026-12-20): a trainee JD scored 77, "a bit harsh", with generic advice. Causes: "Linux, Docker, or distributed systems" was scored as if all three were required, and the roadmap ignored gaps found by the server. Fixed in scoring engine `3.1.0` and prompt `v1.5.0` (`docs/ai-design.md` §3.2.5)
-  - [ ] Deploy engine `3.1.0`; owner re-analyzes the same JD and reviews the score and advice
-  - [ ] Investigate gate 3a (score stability: `jd-02`, `jd-05`, `jd-09`) and gate 3d (`jd-09` related-degree label). Both passed on 2026-12-20 with two runs on `flash-lite` only (`docs/test-strategy.md` §3.3); confirm with three runs on the chosen model
-  - [ ] Owner reviews real Career AI and Insights outputs for accuracy (open since Stage 5)
+  - [X] Deploy engine `3.1.0` (`f2b873e`, 2026-12-20; CI and deploy green, health checks 200)
+  - [ ] Owner re-analyzes the same JD and reviews the score and advice
+  - [ ] Investigate gate 3a (score stability: `jd-02`, `jd-05`, `jd-09`) and gate 3d (`jd-09` related-degree label). Both passed on 2026-12-20 with two runs on `flash-lite` only (`docs/test-strategy.md` §3.3); confirm with three runs on the chosen model. **Three runs (2026-12-20) fail 3a** (`docs/test-strategy.md` §3.4). Engine `3.2.0` (Vietnamese level words, temperature `0`) reduces the spread but does not fix it. Proposed next: evaluate three times in parallel and take the majority status per requirement, at about 3× the analysis cost; owner decides
+  - [ ] Owner reviews real Career AI and Insights outputs for accuracy (open since Stage 5). On 2026-12-20 the owner called the AI output acceptable for now; a re-analysis on engine `3.1.0`, a tailored CV, and Insights have not been reported on yet. Later that day the owner reported that tailored CVs are too generic; they filter content in TARA and design the final CV in Canva. To be discussed next
 
 - [ ] **7.5 Verification Gate & Closeout**
 
   - [ ] `pnpm typecheck`, `pnpm test`, `pnpm --filter api test:db`, `pnpm build`, and `pnpm test:e2e` pass
   - [ ] Compare RAM, swap, and response times with the `7.1` baseline
   - [ ] Inspect stored traces and error events: no secrets, CV text, JD text, or contact messages
-  - [ ] Observe production for 7 days; review every alert and fix or document its cause
+  - [ ] Observe production for 7 days; review every alert and fix or document its cause. Proposed window: 2026-12-20 to 2026-12-27
   - [ ] Write Vietnamese learning notes in `_learning/stage-7/` as each topic is completed
   - [ ] Update `_ai/journey.md`, `_ai/handoff.md`, `README.md`, `docs/architecture.md`, and `docs/test-strategy.md`
 

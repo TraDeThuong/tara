@@ -17,9 +17,10 @@ import {
   type ModelPricingPerMillion,
 } from './llm-utils.js';
 
-// Reference paid-tier rates (Free Tier incurs $0 up to quota; tracked as telemetry estimate)
+// Reference paid-tier rates (Free Tier incurs $0 up to quota; tracked as telemetry estimate).
+// Checked 2026-12-20; `gemini-3.8-flash` doubles to 1.5 / 7.5 on 2027-01-01.
 const GEMINI_PRICING_USD: Record<string, ModelPricingPerMillion> = {
-  'gemini-3.5-flash-lite': { inputUsd: 0.1, outputUsd: 0.4 },
+  'gemini-3.5-flash-lite': { inputUsd: 0.3, outputUsd: 2.5 },
   'gemini-3.8-flash': { inputUsd: 0.75, outputUsd: 3.75 },
   'gemini-2.5-flash-lite': { inputUsd: 0.1, outputUsd: 0.4 },
 };

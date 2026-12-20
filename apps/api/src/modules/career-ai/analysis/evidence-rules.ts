@@ -114,16 +114,20 @@ function entitySupports(entity: EvidenceEntity, terms: Set<string>): boolean {
 // ---------------------------------------------------------------------------
 
 const INTRODUCTORY_WORDS =
-  /\b(?:familiar(?:ity)?|basics?|exposure|awareness|introductory|beginner|willing(?:ness)?|eager)\b/i;
-const DEMANDING_WORDS = /\b(?:strong|solid|proficien\w*|expert\w*|deep|advanced|fluen\w*|production)\b/i;
+  /\b(?:familiar(?:ity)?|basics?|exposure|awareness|introductory|beginner|willing(?:ness)?|eager)\b|(?<!\p{L})(?:cơ bản|làm quen|nhập môn)(?!\p{L})/iu;
+const DEMANDING_WORDS = /\b(?:strong|solid|proficien\w*|expert\w*|deep|advanced|fluen\w*|production)\b|(?<!\p{L})(?:thành thạo|vững|chuyên sâu|nâng cao)(?!\p{L})/iu;
 
 /**
  * Only the opening words set the level of the whole requirement ("Familiarity with Docker",
  * "SQL basics"); "database basics" buried in a demanding sentence must not relax the rest.
  */
 function acceptsIntroductoryLevel(statement: string): boolean {
-  const opening = statement.trim().split(/\s+/).slice(0, 4).join(' ');
-  return INTRODUCTORY_WORDS.test(opening) && !DEMANDING_WORDS.test(statement);
+  // JDs mix composed and decomposed Vietnamese accents. Vietnamese also needs more words to get to
+  // the level: "Có hiểu biết cơ bản về Docker".
+  const text = statement.trim().normalize('NFC');
+  const wordCount = /[ăâđêôơưạ-ỹ]/i.test(text) ? 6 : 4;
+  const opening = text.split(/\s+/).slice(0, wordCount).join(' ');
+  return INTRODUCTORY_WORDS.test(opening) && !DEMANDING_WORDS.test(text);
 }
 
 /**
@@ -171,7 +175,7 @@ function findOrList(statement: string, keywords: string[]): string[] {
   for (const current of positions) {
     const previous = list.at(-1);
     const between = previous ? statement.slice(previous.end, current.start) : '';
-    if (previous && /^\s*,?\s*or\s+$/i.test(between)) {
+    if (previous && /^\s*,?\s*(?:or|hoặc)\s+$/i.test(between.normalize('NFC'))) {
       return [...list, current].map((item) => item.keyword);
     }
     list = previous && /^\s*[,/]\s*$/.test(between) ? [...list, current] : [current];

@@ -73,7 +73,7 @@ No vague qualitative goals — every Stage 4/5 release must pass these quantitat
 | :--- | :--- | :--- |
 | `pnpm test` | All `apps/api/src/**/*.test.ts` unit suites (`node:test` via `tsx --test`): scoring engine, CV generator & Markdown formatter, Zod contracts, JD normalizer/quality checker, SSRF matrix + mocked URL fetching (undici `MockAgent`), PDF fixtures (built in-memory, no binaries). DB suites auto-skip. | None |
 | `pnpm --filter api test:db` | `*.integration.test.ts` against the `DATABASE_URL` database: concurrent `versionNumber` allocation, `Idempotency-Key` replay/conflict, tenant isolation (`404` for another owner on every JD/CV operation), base Profile immutability on CV edits, `profileSnapshotJson` immutability. Creates and cascades-deletes throwaway users. | PostgreSQL only (mock `LlmProvider`) |
-| `pnpm --filter api eval:career-ai [--provider gemini\|openai\|hybrid] [--runs 3] [--only id,id] [--skip-cv]` | §2 benchmark: 13 JDs (`src/eval/career-ai/benchmark-jds.ts`) × golden profile (`golden-profile.ts`, fictional, independent of real owner data) through structuring → N× compatibility → tailored CV; writes `apps/api/eval-results/<timestamp>-<provider>.{md,json}` (gitignored) and exits non-zero if any gate fails. | **Paid / free-tier LLM API** |
+| `pnpm --filter api eval:career-ai [--provider gemini\|openai\|hybrid] [--runs 3] [--only id,id] [--skip-cv] [--private]` | §2 benchmark: 13 JDs (`src/eval/career-ai/benchmark-jds.ts`) × golden profile (`golden-profile.ts`, fictional, independent of real owner data) through structuring → N× compatibility → tailored CV; writes `apps/api/eval-results/<timestamp>-<provider>.{md,json}` (gitignored) and exits non-zero if any gate fails. | **Paid / free-tier LLM API** |
 
 **Gate definitions used by the harness:**
 1. *Schema validity* — every non-transient LLM call passes its Zod schema (transient `LLM_OVERLOADED`/`LLM_RATE_LIMITED`/`LLM_TIMEOUT` are retried with backoff and reported separately as coverage).
@@ -83,6 +83,30 @@ No vague qualitative goals — every Stage 4/5 release must pass these quantitat
 5. *Latency* — P95 **wall-clock** compatibility analysis (including provider-internal retry and fallback) `<= 60s`.
 
 **Browser E2E:** Step `4.4`/`4.5` UI checks were run with Python Playwright against the live dev servers using a temporary DB session (see `_ai/handoff.md`). A committed Playwright suite is deferred to Stage 5 CI (requires a seeded test database and a non-production login fixture).
+
+**Private cases (`--private`):** `apps/api/eval-private/` (gitignored, personal data) holds `profile.json` (a `profileSnapshotJson` value) and `jds.json` (`[{ id, text, scoreRange, requirements: [{ match, allowed }] }]`, format in `private-cases.ts`). It currently holds the owner's profile and three real JDs; the expected results are a draft that the owner has not reviewed.
+
+**Langfuse:** with `LANGFUSE_SECRET_KEY` and `LANGFUSE_PROJECT_ID` in `apps/api/.env`, a run is sent as one session in the `eval` environment with a pass/fail score per gate. Metadata only, also for the golden profile.
+
+### 3.4 Engine 3.1 → 3.2 Stability Check (2026-12-20, `flash-lite` as primary, 3 runs per JD)
+
+Three runs disproved the stable result of the two-run check in §3.3. Engine `3.2.0` reads Vietnamese level and choice words and scores at temperature `0` (was `0.15`). Only the unstable and real JDs were re-run on it, without CVs.
+
+| JD | Engine 3.1.0 | Engine 3.2.0 |
+| :--- | :--- | :--- |
+| `jd-02` | 46, 46, 57 | 43, 22, 43 |
+| `jd-04` | 17, 8, 17 | 17, 8, 17 |
+| `jd-05` | 92, 84, 84 | 84, 84, 84 |
+| `jd-07` | 82, 34, 66 | 74, 74, 71 |
+| `jd-13` | 84, 84, 53 | 58, 69, 81 |
+| `real-devops-intern` | 58, 22, 30 | 32, 32, 42 |
+| `real-developer-intern` | 79, 89, 85 | 85, 79, 79 |
+| `real-software-engineering` | 84, 85, 84 | 85, 82, 85 |
+
+- **Gate 3a still fails** (5 of these 8 JDs on `3.2.0`). Temperature `0` does not make the model repeatable.
+- **Gate 3d:** passes on the golden profile; `35/39` on the real profile, against draft labels.
+- **Gate 2b** failed once on `3.1.0` in each of two groups (one unknown evidence ID, one unknown CV skill ID); the server removed both, so 2a passes.
+- All other gates pass; P95 `6.7`–`14.5s`. Full 3.1.0 run: 16 JDs, about `$0.53` at the corrected price.
 
 ### 3.3 Engine 3.1 Run (2026-12-20, Gemini, 13 JDs × 2 runs, analysis only)
 

@@ -8,6 +8,9 @@
  *   pnpm --filter api eval:career-ai                       # provider from LLM_PROVIDER
  *   pnpm --filter api eval:career-ai --provider openai --runs 3
  *   pnpm --filter api eval:career-ai --only jd-01-frontend-vue-junior,jd-11-adversarial-injection
+ *   pnpm --filter api eval:career-ai --private             # real profile and JDs from eval-private/
+ *
+ * With Langfuse keys in `.env`, each run becomes one session with its gate results (metadata only).
  *
  * NOTE: this calls the paid/free-tier LLM API configured in `.env`.
  */
@@ -36,8 +39,14 @@ import {
   type SupportedLlmProvider,
 } from '../../modules/career-ai/llm/index.js';
 import { AppError } from '../../shared/errors/app-error.js';
+import {
+  flushLlmTracing,
+  initLlmTracing,
+  sendSessionScores,
+} from '../../shared/observability/llm-tracing.js';
 import { BENCHMARK_JDS, type BenchmarkJd } from './benchmark-jds.js';
 import { GOLDEN_PROFILE } from './golden-profile.js';
+import { loadPrivateCases } from './private-cases.js';
 
 // ---------------------------------------------------------------------------
 // CLI
@@ -50,6 +59,7 @@ const { values: args } = parseArgs({
     only: { type: 'string' },
     'delay-ms': { type: 'string', default: '1500' },
     'skip-cv': { type: 'boolean', default: false },
+    private: { type: 'boolean', default: false },
   },
 });
 
@@ -60,6 +70,9 @@ const TRANSIENT_CODES = new Set(['LLM_OVERLOADED', 'LLM_RATE_LIMITED', 'LLM_TIME
 // OpenAI `terra` needs 22-44s; the owner prefers quality over waiting time (`DEC-065`).
 const P95_BUDGET_MS = 60_000;
 const VARIANCE_BUDGET = 5;
+const { profile: PROFILE, jds: ALL_JDS } = args.private
+  ? loadPrivateCases(path.resolve(process.cwd(), 'eval-private'))
+  : { profile: GOLDEN_PROFILE, jds: BENCHMARK_JDS };
 // Fixed "now" keeps the deterministic EXPERIENCE TOTAL line stable across runs.
 const EVAL_NOW = new Date('2026-12-01T00:00:00Z');
 
@@ -194,8 +207,8 @@ interface JdResult {
   adversarialViolations: string[];
 }
 
-const validSourceIds = collectSnapshotSourceIds(GOLDEN_PROFILE);
-const profileContext = formatCompactProfileContext(GOLDEN_PROFILE, null, { now: EVAL_NOW });
+const validSourceIds = collectSnapshotSourceIds(PROFILE);
+const profileContext = formatCompactProfileContext(PROFILE, null, { now: EVAL_NOW });
 
 function checkNotApplicable(report: CompatibilityReport): string[] {
   const scoredByCategory = new Map<ScoringCategory, number>();
@@ -244,8 +257,8 @@ function checkLabels(
 }
 
 function checkCv(content: CvContent, rawIds: string[], warnings: string[]): CvResult {
-  const companies = new Set(GOLDEN_PROFILE.experiences.map((exp) => exp.company));
-  const proficiencyById = new Map(GOLDEN_PROFILE.skills.map((s) => [s.id, s.proficiency]));
+  const companies = new Set(PROFILE.experiences.map((exp) => exp.company));
+  const proficiencyById = new Map(PROFILE.skills.map((s) => [s.id, s.proficiency]));
   const referenced = [
     ...content.skills.flatMap((g) => g.items.map((i) => i.sourceId)),
     ...content.experiences.map((e) => e.sourceId),
@@ -312,7 +325,7 @@ async function evaluateJd(jd: BenchmarkJd, provider: LlmProvider): Promise<JdRes
       const det = buildDeterministicCompatibilityReport({
         structuredJd: result.structured,
         assessment,
-        snapshot: GOLDEN_PROFILE,
+        snapshot: PROFILE,
         validSourceIds,
         now: EVAL_NOW,
         evaluator: { model: usage.model, fallbackFromModel: usage.fallbackFromModel },
@@ -356,7 +369,7 @@ async function evaluateJd(jd: BenchmarkJd, provider: LlmProvider): Promise<JdRes
         ...draft.education.map((e) => e.sourceId),
         ...draft.certifications.map((c) => c.sourceId),
       ];
-      const { content, warnings } = assembleCvContent(GOLDEN_PROFILE, draft, {
+      const { content, warnings } = assembleCvContent(PROFILE, draft, {
         structuredJd: result.structured,
         now: EVAL_NOW,
       });
@@ -566,8 +579,11 @@ async function main() {
     throw new Error(`Unsupported --provider ${providerOverride}`);
   }
   const provider = recordingProvider(getLlmProvider(providerOverride));
-  const jds = BENCHMARK_JDS.filter((jd) => !ONLY || ONLY.has(jd.id));
+  const jds = ALL_JDS.filter((jd) => !ONLY || ONLY.has(jd.id));
   const startedAt = new Date();
+  const stamp = startedAt.toISOString().replace(/[:.]/g, '-');
+  const runName = `${stamp}-${provider.providerName}${args.private ? '-private' : ''}`;
+  const isTraced = initLlmTracing({ environment: 'eval', sessionId: `eval-${runName}` });
 
   console.log(`Career AI eval · provider=${provider.providerName} · ${jds.length} JDs × ${RUNS} runs`);
   const results: JdResult[] = [];
@@ -584,8 +600,7 @@ async function main() {
   const markdown = renderMarkdown(provider.providerName, results, gates, startedAt);
   const outDir = path.resolve(process.cwd(), 'eval-results');
   mkdirSync(outDir, { recursive: true });
-  const stamp = startedAt.toISOString().replace(/[:.]/g, '-');
-  const base = path.join(outDir, `${stamp}-${provider.providerName}`);
+  const base = path.join(outDir, runName);
   writeFileSync(`${base}.md`, markdown);
   writeFileSync(
     `${base}.json`,
@@ -594,6 +609,22 @@ async function main() {
 
   console.log(`\n${markdown}`);
   console.log(`Saved: ${base}.md / .json`);
+  if (isTraced) {
+    await flushLlmTracing();
+    const isSent = await sendSessionScores([
+      ...gates.map((g) => ({
+        name: `gate ${g.name.split(/[.:] /)[0]}`,
+        value: g.pass ? 1 : 0,
+        dataType: 'BOOLEAN' as const,
+      })),
+      {
+        name: 'gates passed',
+        value: gates.filter((g) => g.pass).length / gates.length,
+        dataType: 'NUMERIC',
+      },
+    ]);
+    console.log(isSent ? `Langfuse session: eval-${runName}` : 'Langfuse did not accept the scores');
+  }
   process.exitCode = gates.every((g) => g.pass) ? 0 : 1;
 }
 

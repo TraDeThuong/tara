@@ -449,7 +449,7 @@ describe('report binding', () => {
     );
     assert.equal(result.structuredJdHash, computeStructuredJdHash(twoTechJd));
     assert.equal(result.report.scoringMeta!.structuredJdHash, result.structuredJdHash);
-    assert.equal(result.report.scoringMeta!.scoringEngineVersion, '3.1.0');
+    assert.equal(result.report.scoringMeta!.scoringEngineVersion, '3.2.0');
     assert.equal(result.report.scoringMeta!.usedAiDigest, true);
     const renumbered = makeJd([twoTechJd.requirements[1]!, twoTechJd.requirements[0]!]);
     assert.notEqual(computeStructuredJdHash(renumbered), result.structuredJdHash);
@@ -612,6 +612,21 @@ describe('strict scoring rules (engine 3.0)', () => {
     );
     assert.equal(
       evaluateOne({ statement: 'Familiarity with React', keywords: ['React'] }, {}, exploring).row.matchStatus,
+      'MATCHED',
+    );
+  });
+
+  it('understands level and choice words in Vietnamese JDs', () => {
+    const exploring = makeSnapshot({ skills: [skillRow(SKILL_ID, 'React', 'EXPLORING')] });
+    const status = (statement: string) =>
+      evaluateOne({ statement, keywords: ['React'] }, {}, exploring).row.matchStatus;
+    assert.equal(status('Có hiểu biết cơ bản về React là một lợi thế.'), 'MATCHED');
+    assert.equal(status('Có hiểu biết cơ bản về React là một lợi thế.'.normalize('NFD')), 'MATCHED');
+    assert.equal(status('Sử dụng thành thạo React'), 'PARTIALLY_MATCHED');
+    assert.equal(status('Kiến thức cơ bản vững về React'), 'PARTIALLY_MATCHED');
+    assert.equal(
+      evaluateOne({ statement: 'Có kiến thức về React hoặc Golang.', keywords: ['React', 'Golang'], anyOfKeywords: [] }, {}).row
+        .matchStatus,
       'MATCHED',
     );
   });

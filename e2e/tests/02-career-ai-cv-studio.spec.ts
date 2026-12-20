@@ -51,7 +51,7 @@ test.describe('Flow 2 — Career AI (JD -> Analysis Engine 3.0 -> Tailored CV St
     // 3. Run Compatibility Analysis (SSE + MockE2eLlmProvider)
     await page.getByRole('button', { name: 'Analyze Compatibility' }).click();
     await expect(page.getByText('Overview & Scores')).toBeVisible();
-    await expect(page.getByText(/Engine 3\.1\.0/).first()).toBeVisible();
+    await expect(page.getByText(/Engine 3\.2\.0/).first()).toBeVisible();
 
     // Switch to Requirements tab (Engine 3.0 per-requirement view)
     await page.getByRole('button', { name: /^Requirements/ }).click();

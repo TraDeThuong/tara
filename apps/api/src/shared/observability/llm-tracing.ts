@@ -12,6 +12,16 @@ export interface LlmTracingConfig {
   baseUrl: string;
   secretKey: string;
   projectId: string;
+  /** Keeps eval runs apart from production calls. */
+  environment: string;
+  /** Groups the calls of one eval run, so its gate scores can be attached to it. */
+  sessionId?: string | undefined;
+}
+
+export interface LlmScore {
+  name: string;
+  value: number;
+  dataType: 'NUMERIC' | 'BOOLEAN';
 }
 
 /**
@@ -58,23 +68,36 @@ const activeCall = new AsyncLocalStorage<Attempt[]>();
 const pendingSends = new Set<Promise<void>>();
 
 /** Start LLM tracing when the Langfuse keys are set. A wrong value must never stop the API. */
-export function initLlmTracing(override?: LlmTracingConfig): void {
-  const { LANGFUSE_BASE_URL, LANGFUSE_SECRET_KEY, LANGFUSE_PROJECT_ID } = env;
-  if (override) {
-    config = override;
-  } else if (LANGFUSE_SECRET_KEY && LANGFUSE_PROJECT_ID) {
-    config = {
-      baseUrl: LANGFUSE_BASE_URL,
-      secretKey: LANGFUSE_SECRET_KEY,
-      projectId: LANGFUSE_PROJECT_ID,
-    };
-  } else {
-    if (LANGFUSE_SECRET_KEY || LANGFUSE_PROJECT_ID) {
+export function initLlmTracing(override: Partial<LlmTracingConfig> = {}): boolean {
+  const {
+    baseUrl = env.LANGFUSE_BASE_URL,
+    secretKey = env.LANGFUSE_SECRET_KEY,
+    projectId = env.LANGFUSE_PROJECT_ID,
+    environment = env.NODE_ENV,
+    sessionId,
+  } = override;
+  if (!secretKey || !projectId) {
+    if (secretKey || projectId) {
       logger.warn('LLM tracing needs both LANGFUSE_SECRET_KEY and LANGFUSE_PROJECT_ID; it is disabled');
     }
-    return;
+    return false;
   }
+  config = { baseUrl, secretKey, projectId, environment, sessionId };
   logger.info('LLM tracing enabled');
+  return true;
+}
+
+/** Attach scores to the current session. Names and numbers only: a comment could quote a CV or JD. */
+export async function sendSessionScores(scores: LlmScore[]): Promise<boolean> {
+  const sessionId = config?.sessionId;
+  if (!config || !sessionId) {
+    return false;
+  }
+  return postToLangfuse(
+    config,
+    '/api/public/scores',
+    scores.map(({ name, value, dataType }) => ({ sessionId, name, value, dataType })),
+  );
 }
 
 /** Trace one business call. The attempts made inside `run` become its children. */
@@ -157,7 +180,7 @@ function sendTrace(
     logger.warn('Too many LLM traces are waiting to be sent; dropping one');
     return;
   }
-  // `postTrace` handles its own errors, so this promise never rejects and the caller never waits for it.
+  // `postToLangfuse` handles its own errors, so this promise never rejects and the caller never waits for it.
   const send = postTrace(config, info, attempts, startedAt, Date.now(), errorCode).finally(() => {
     pendingSends.delete(send);
   });
@@ -166,10 +189,23 @@ function sendTrace(
 
 async function postTrace(
   target: LlmTracingConfig,
-  ...trace: Parameters<typeof buildOtlpPayload>
+  info: LlmCallInfo,
+  attempts: Attempt[],
+  startedAt: number,
+  endedAt: number,
+  errorCode: string | undefined,
 ): Promise<void> {
+  const payload = buildOtlpPayload(target, info, attempts, startedAt, endedAt, errorCode);
+  await postToLangfuse(target, '/api/public/otel/v1/traces', payload);
+}
+
+async function postToLangfuse(
+  target: LlmTracingConfig,
+  path: string,
+  payload: unknown,
+): Promise<boolean> {
   try {
-    const response = await fetch(`${target.baseUrl}/api/public/otel/v1/traces`, {
+    const response = await fetch(`${target.baseUrl}${path}`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -178,21 +214,26 @@ async function postTrace(
         // Without this header, new traces can take up to 10 minutes to appear.
         'x-langfuse-ingestion-version': '4',
       },
-      body: JSON.stringify(buildOtlpPayload(...trace)),
+      body: JSON.stringify(payload),
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });
     await response.body?.cancel();
-    if (!response.ok) {
-      logger.warn({ status: response.status }, 'Langfuse rejected an LLM trace');
+    // 207 means that only part of a batch was accepted.
+    const accepted = response.ok && response.status !== 207;
+    if (!accepted) {
+      logger.warn({ status: response.status, path }, 'Langfuse rejected an LLM trace or score');
     }
+    return accepted;
   } catch (err) {
     // Only the name: an invalid header error quotes the secret key in its message.
-    logger.warn({ reason: err instanceof Error ? err.name : 'unknown' }, 'Failed to send an LLM trace');
+    logger.warn({ reason: err instanceof Error ? err.name : 'unknown' }, 'Failed to send an LLM trace or score');
+    return false;
   }
 }
 
 /** Build the OTLP/JSON body directly; the OpenTelemetry SDK would cost memory for a single call site. */
 function buildOtlpPayload(
+  target: LlmTracingConfig,
   info: LlmCallInfo,
   attempts: Attempt[],
   startedAt: number,
@@ -209,7 +250,8 @@ function buildOtlpPayload(
   // Langfuse filters on single observations, so shared fields are repeated on every span.
   const shared = {
     'langfuse.trace.name': info.task,
-    'langfuse.environment': env.NODE_ENV,
+    'langfuse.environment': target.environment,
+    ...(target.sessionId ? { 'langfuse.session.id': target.sessionId } : {}),
     'langfuse.version': info.promptVersion,
     ...(release ? { 'langfuse.release': release } : {}),
     'langfuse.observation.metadata.task': info.task,

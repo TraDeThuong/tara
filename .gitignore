@@ -46,6 +46,9 @@ tra.md
 # Local Career AI evaluation outputs (may contain LLM responses)
 apps/api/eval-results/
 
+# Real profile and JDs for `eval:career-ai --private` (personal data)
+apps/api/eval-private/
+
 # Playwright artifacts
 test-results/
 playwright-report/

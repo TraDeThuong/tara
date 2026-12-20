@@ -123,7 +123,7 @@ before(async () => {
   process.env.GEMINI_TIMEOUT_MS = '1900';
   process.env.LANGFUSE_SECRET_KEY = '';
   process.env.LANGFUSE_PROJECT_ID = '';
-  config = { baseUrl: await listen(langfuse), secretKey: 'sk-lf-test', projectId: 'project-1' };
+  config = { baseUrl: await listen(langfuse), secretKey: 'sk-lf-test', projectId: 'project-1', environment: 'test' };
   tracing = await import('./llm-tracing.js');
   llm = await import('../../modules/career-ai/llm/index.js');
 });
@@ -229,6 +229,26 @@ describe('LLM tracing', () => {
     for (const { body } of received) {
       assert.equal(body.match(/"spanId"/g)?.length, 2);
     }
+  });
+
+  it('groups an eval run in a session and sends its scores without text', async () => {
+    tracing.initLlmTracing({ ...config, environment: 'eval', sessionId: 'eval-1' });
+    replies = ['ok'];
+    await call('fast');
+    const { root, attempts } = await takeTrace();
+    for (const span of [root, ...attempts]) {
+      assert.equal(span.attributes['langfuse.environment'], 'eval');
+      assert.equal(span.attributes['langfuse.session.id'], 'eval-1');
+    }
+
+    received.length = 0;
+    const score = { name: 'gate-1', value: 1, dataType: 'BOOLEAN' as const };
+    assert.equal(await tracing.sendSessionScores([{ ...score, comment: SECRET } as typeof score]), true);
+    assert.equal(received[0]!.url, '/api/public/scores');
+    assert.deepEqual(JSON.parse(received[0]!.body), [{ sessionId: 'eval-1', ...score }]);
+
+    tracing.initLlmTracing(config);
+    assert.equal(await tracing.sendSessionScores([score]), false, 'production calls have no session');
   });
 
   it('never fails or slows a call when Langfuse is broken', async () => {
