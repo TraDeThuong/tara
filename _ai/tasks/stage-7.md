@@ -52,12 +52,16 @@
   - [X] Monitor `/health`, `/healthz`, and the public home page over HTTPS (3 Better Stack monitors, every 3 minutes)
   - [ ] Add a monitor for `/health/queues` after it is deployed, and set up TLS certificate expiry alerts
   - [ ] Add a heartbeat to `infra/scripts/backup-postgres.sh` (only after the off-site upload succeeds) and to the Certbot renewal cron
-  - [ ] Alert on high disk use
+    - [X] Scripts written and tested with stubs: `heartbeat.sh`, `backup-postgres.sh`, `renew-certificate.sh` (also checks the expiry of the served certificate), `check-disk.sh`
+    - [ ] Owner creates 3 heartbeats, sets `HEARTBEAT_*_URL` on the VM, and installs the crontab from `docs/operations.md`; run each script once
+  - [ ] Alert on high disk use (`check-disk.sh`, 80%, same rollout as above)
   - [ ] Add error monitoring as confirmed in `7.0`, covering unhandled API errors and jobs that fail after their last retry; apply the same redaction rules as `REDACT_PATHS`
     - [X] Code and tests (`apps/api/src/shared/observability/error-tracking.ts`): no default SDK integrations, allowlisted event fields, scrubbed messages, invalid DSN or Sentry outage never stops the API
-    - [ ] Owner sets `SENTRY_DSN` on the VM; deploy; confirm one real event arrives and inspect its content; compare API memory with the `7.1` baseline
+    - [X] Owner set `SENTRY_DSN` on the VM; deployed `18b571e`; a test error sent from the API container arrived in Sentry (project `tara`, 0 users recorded). API memory 148 MiB after about 7 hours of uptime (89 MiB right after the `7.1` deploy, so not directly comparable); host available 482 MiB
+    - [X] Inspect the detail page of a stored event: only error type, message, code location, release, environment, and source
+    - [ ] Fix Sentry email alerts: the test issue was High priority but no email arrived
   - [ ] Trigger each alert once on purpose and confirm the owner receives it
-  - [ ] Write `docs/operations.md`: what each alert means, the first commands to run, rollback, restore, and the egress IP procedure
+  - [X] Write `docs/operations.md`: what each alert means, the first commands to run, rollback, restore, and the egress IP procedure
 
 - [ ] **7.3 LLM Tracing**
 

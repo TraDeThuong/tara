@@ -7,11 +7,22 @@ set -euo pipefail
 APP_DIR="${1:-/opt/tara}"
 ENV_FILE="${APP_DIR}/.env.prod"
 BACKUP_DIR="${APP_DIR}/backups"
+# shellcheck source=heartbeat.sh
+. "$(dirname "$0")/heartbeat.sh"
 
 if [ ! -f "${ENV_FILE}" ]; then
   echo "Error: ${ENV_FILE} not found." >&2
   exit 1
 fi
+
+on_exit() {
+  local status=$?
+  if [ "${status}" -ne 0 ]; then
+    echo "[backup] Failed with exit code ${status}." >&2
+    send_heartbeat "${ENV_FILE}" HEARTBEAT_BACKUP_URL /fail
+  fi
+}
+trap on_exit EXIT
 
 load_env_file() {
   local file="$1"
@@ -69,6 +80,7 @@ if [ -n "${BACKUP_R2_BUCKET:-}" ] && [ -n "${BACKUP_R2_ENDPOINT:-}" ] && [ -n "$
     s3 cp "/backups/${FILENAME}" "s3://${BACKUP_R2_BUCKET}/postgres/${FILENAME}" \
     --endpoint-url "${BACKUP_R2_ENDPOINT}"
   echo "[backup] Off-site upload succeeded."
+  send_heartbeat "${ENV_FILE}" HEARTBEAT_BACKUP_URL
 else
   echo "[backup] BACKUP_R2_* not configured; kept local backup only."
 fi
