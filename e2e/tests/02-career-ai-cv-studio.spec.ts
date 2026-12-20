@@ -76,6 +76,10 @@ test.describe('Flow 2 — Career AI (JD -> Analysis Engine 3.0 -> Tailored CV St
 
     await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible();
 
+    // Every generated bullet shows the portfolio statement behind it
+    await page.getByText('Check sources').first().click();
+    await expect(page.getByText(/From your portfolio:/).first()).toBeVisible();
+
     // Edit summary -> dirty badge -> Save
     const summaryBox = page
       .locator('details', { hasText: 'Professional Summary' })

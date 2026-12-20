@@ -466,3 +466,12 @@ Only decisions explicitly confirmed by the project owner are recorded here.
   - **Errors:** Sentry on `apps/api` first, with personal data collection off; `apps/web` only if memory allows.
 - **Consequences:** Inspecting the content of a production result means opening its record in TARA. Sentry (Developer plan) and Langfuse (Hobby plan) accounts use the EU data region.
 - **Rejected:** Self-hosted Langfuse (too heavy for the VM); full or redacted production content in traces (privacy risk); email-only error alerts (no grouping or history).
+
+## DEC-068: Tailored CVs Are Written From Citable Facts
+- **Date:** 2026-12-21
+- **Context:** The owner found tailored CVs generic. A real DevOps CV also overstated their work: it took "system monitoring" from the JD and presented a team's microservices architecture as theirs. The model saw whole project descriptions, and the server checked only numbers and technology names. The owner selects content in TARA and designs the final CV in Canva.
+- **Decision (confirmed with owner):**
+  - Each bullet must cite numbered facts from its own entity. For team projects, only the owner's recorded contributions are citable.
+  - At most 3 projects with 2–3 bullets each; results and numbers first; headline, summary, and skill order follow the target role; generic phrases are removed.
+  - CV Studio shows the source of every generated bullet and can copy each section as plain text.
+- **Consequences:** Extends `DEC-056`. A CV can only be as strong as the recorded contributions, so missing work must be added to the portfolio. The claim check is a word list: it catches common JD claims, not every exaggeration, so the owner still reviews each bullet. CVs generated before prompt `v2.0.0` show no sources.

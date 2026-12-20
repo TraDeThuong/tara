@@ -66,6 +66,32 @@ export function normalizeCvContent(content: CvContent): CvContent {
   };
 }
 
+const bulletsToText = (bullets: string[]) => cleanList(bullets).map((bullet) => `• ${bullet}`);
+
+function joinLines(lines: Array<string | null | undefined>): string {
+  return lines.filter((line) => line?.trim()).join('\n');
+}
+
+export function experienceToText(exp: CvContent['experiences'][number]): string {
+  return joinLines([`${exp.role} — ${exp.company}`, exp.period, ...bulletsToText(exp.tailoredBullets)]);
+}
+
+export function projectToText(project: CvContent['projects'][number]): string {
+  return joinLines([
+    project.title,
+    project.role,
+    cleanList(project.techStack).join(', '),
+    project.url,
+    ...bulletsToText(project.tailoredBullets),
+  ]);
+}
+
+export function skillsToText(skills: CvContent['skills']): string {
+  return joinLines(
+    skills.map((group) => `${group.category}: ${group.items.map((item) => item.name).join(', ')}`),
+  );
+}
+
 /** Human-readable first validation issue, or `null` when the content is valid. */
 export function validateCvContent(content: CvContent): string | null {
   const result = CvContentSchema.safeParse(content);

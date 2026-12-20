@@ -2,6 +2,7 @@ import {
   CAREER_AI_SCHEMA_VERSION,
   CvContentSchema,
   type CompatibilityReport,
+  type CvBulletSource,
   type CvContent,
   type StructuredJd,
 } from '@tara/contracts';
@@ -14,6 +15,16 @@ import {
   techTermsOf,
   textMentionsTerm,
 } from '../../../shared/tech/tech-terms.js';
+import {
+  buildCvFacts,
+  formatCvProfileContext,
+  hasCliche,
+  hasUnsupportedClaim,
+  MEASURED_RESULT,
+  isSoloProject,
+  splitSentences,
+  type CvFact,
+} from './cv-facts.js';
 import {
   formatExperienceTotalLine,
   stripMarkdownNoise,
@@ -35,10 +46,17 @@ import { formatZodIssues } from '../llm/llm-utils.js';
 // LLM draft contract (selection + prose only; facts come from the snapshot)
 // ---------------------------------------------------------------------------
 
+const LlmCvBulletSchema = z.object({
+  /** IDs from this entity's CITABLE FACTS (`cv-facts.ts`) that prove the bullet, such as "F3". */
+  factIds: z.array(z.string()),
+  text: z.string(),
+});
+type LlmCvBullet = z.infer<typeof LlmCvBulletSchema>;
+
 const LlmCvEntityDraftSchema = z.object({
   sourceId: z.string(),
   include: z.boolean(),
-  tailoredBullets: z.array(z.string()),
+  tailoredBullets: z.array(LlmCvBulletSchema),
 });
 
 const LlmCvInclusionSchema = z.object({
@@ -50,6 +68,8 @@ export const LlmTailoredCvDraftSchema = z.object({
   schemaVersion: z.literal(CAREER_AI_SCHEMA_VERSION),
   headline: z.string().nullable(),
   summary: z.string(),
+  /** The strongest proof for this job; checked like a bullet, then added to the summary. */
+  summaryProof: LlmCvBulletSchema.extend({ sourceId: z.string() }).nullable(),
   tailoringNotes: z.array(z.string()),
   targetedKeywords: z.array(z.string()),
   skillIds: z.array(z.string()),
@@ -61,6 +81,11 @@ export const LlmTailoredCvDraftSchema = z.object({
 export type LlmTailoredCvDraft = z.infer<typeof LlmTailoredCvDraftSchema>;
 
 export const CV_MAX_BULLETS_PER_ENTITY = 5;
+const CV_MAX_EXPERIENCE_BULLETS = 4;
+const CV_MAX_PROJECT_BULLETS = 3;
+/** More projects stay in the document, switched off, so the owner can swap them in. */
+export const CV_MAX_INCLUDED_PROJECTS = 3;
+const CV_MAX_TECH_STACK = 8;
 const CV_MAX_BULLET_CHARS = 320;
 const CV_MAX_SUMMARY_CHARS = 1200;
 const CV_MAX_HEADLINE_CHARS = 100;
@@ -277,17 +302,14 @@ export function sanitizeTailoredBullets(
   let droppedUngrounded = 0;
 
   for (const raw of rawBullets) {
-    const cleaned = collapseWhitespace(raw.replace(/^\s*(?:[-•*▪●]|\d+[.)])\s+/, ''));
-    if (!cleaned) continue;
-    const bullet =
-      cleaned.length > CV_MAX_BULLET_CHARS
-        ? `${cleaned.slice(0, CV_MAX_BULLET_CHARS - 1).trimEnd()}…`
-        : cleaned;
+    const bullet = cleanBulletText(raw);
+    if (!bullet) continue;
     const dedupeKey = bullet.toLowerCase();
     if (seen.has(dedupeKey)) continue;
     if (
       !hasOnlyGroundedNumbers(bullet, sourceNumbers) ||
-      findUngroundedTech(bullet, sourceText, techTerms).length > 0
+      findUngroundedTech(bullet, sourceText, techTerms).length > 0 ||
+      hasUnsupportedClaim(bullet, sourceText)
     ) {
       droppedUngrounded += 1;
       continue;
@@ -303,11 +325,95 @@ export function sanitizeTailoredBullets(
   return { bullets, droppedUngrounded };
 }
 
-function fallbackBullets(items: string[]): string[] {
+function cleanBulletText(raw: string): string {
+  const cleaned = collapseWhitespace(raw.replace(/^\s*(?:[-•*▪●]|\d+[.)])\s+/, ''));
+  return cleaned.length > CV_MAX_BULLET_CHARS
+    ? `${cleaned.slice(0, CV_MAX_BULLET_CHARS - 1).trimEnd()}…`
+    : cleaned;
+}
+
+function fallbackBullets(items: string[], max = CV_MAX_BULLETS_PER_ENTITY): string[] {
   return items
     .map((item) => collapseWhitespace(item))
     .filter((item) => item.length > 0)
-    .slice(0, CV_MAX_BULLETS_PER_ENTITY);
+    .slice(0, max);
+}
+
+const MIN_SHARED_WORDS = 2;
+
+/**
+ * The cited facts that share wording with the bullet. When the model cites a wrong number, the
+ * closest fact is used instead, so the owner always sees a source that matches the sentence.
+ */
+function findSupportingFacts(bullet: LlmCvBullet, facts: CvFact[]): string[] {
+  const words = contentWords(bullet.text);
+  const sharedWith = (text: string) =>
+    [...contentWords(text)].filter((word) => words.has(word)).length;
+  const citedIds = new Set(bullet.factIds.map((id) => /F\d+$/.exec(id.trim())?.[0]));
+  const cited = facts.filter(
+    (fact) => citedIds.has(fact.id) && sharedWith(fact.text) >= MIN_SHARED_WORDS,
+  );
+  if (cited.length > 0) return cited.map((fact) => fact.text);
+  const [closest] = facts
+    .map((fact) => ({ text: fact.text, shared: sharedWith(fact.text) }))
+    .sort((a, b) => b.shared - a.shared);
+  return closest && closest.shared > MIN_SHARED_WORDS ? [closest.text] : [];
+}
+
+const MAX_FACT_AS_BULLET_CHARS = 200;
+
+/** A rewrite that lost the measured result is weaker than the owner's own sentence. */
+function restoreMeasuredFact(bullet: string, facts: string[]): string {
+  if (/\d/.test(bullet)) return bullet;
+  const measured = facts.find(
+    (fact) => MEASURED_RESULT.test(fact) && fact.length <= MAX_FACT_AS_BULLET_CHARS,
+  );
+  return measured ?? bullet;
+}
+
+interface GroundedBullets {
+  bullets: string[];
+  sources: CvBulletSource[];
+  dropped: number;
+}
+
+/**
+ * Keep the bullets that cite a real fact of their own entity and say nothing those facts do not
+ * support. `extraSource` is the tech stack, but only where the owner did all the work.
+ */
+function groundBullets(
+  sourceId: string,
+  raw: LlmCvBullet[],
+  facts: CvFact[],
+  extraSource: string[],
+  techVocabulary: Set<string>,
+  max: number,
+): GroundedBullets {
+  const cited = raw
+    .map((bullet) => ({ text: bullet.text, facts: findSupportingFacts(bullet, facts) }))
+    .filter((bullet) => bullet.facts.length > 0);
+  const { bullets, droppedUngrounded } = sanitizeTailoredBullets(
+    cited.map((bullet) => bullet.text),
+    [...facts.map((fact) => fact.text), ...extraSource].join(' \n '),
+    techVocabulary,
+  );
+  const factsByBullet = new Map(
+    cited.map((bullet) => [cleanBulletText(bullet.text), bullet.facts] as const),
+  );
+  const kept = [
+    ...new Set(
+      bullets.slice(0, max).map((bullet) => {
+        const recorded = restoreMeasuredFact(bullet, factsByBullet.get(bullet) ?? []);
+        factsByBullet.set(recorded, factsByBullet.get(bullet) ?? []);
+        return recorded;
+      }),
+    ),
+  ];
+  return {
+    bullets: kept,
+    sources: kept.map((bullet) => ({ sourceId, bullet, facts: factsByBullet.get(bullet) ?? [] })),
+    dropped: raw.length - cited.length + droppedUngrounded,
+  };
 }
 
 function indexDraftEntries<T extends { sourceId: string }>(
@@ -420,6 +526,13 @@ export function assembleCvContent(
         warnings.push(
           'Kept your original headline because the draft included ungrounded numbers.',
         );
+      } else if (
+        findUngroundedTech(cappedHeadline, portfolioText, techVocabulary).length > 0 ||
+        hasUnsupportedClaim(cappedHeadline, portfolioText)
+      ) {
+        warnings.push(
+          'Kept your original headline because the draft claimed something absent from your portfolio.',
+        );
       } else {
         headline = cappedHeadline;
       }
@@ -427,13 +540,54 @@ export function assembleCvContent(
   }
 
   // Summary (LLM prose, number-grounded against the profile, falling back to bioShort)
-  let summary = collapseWhitespace(draft.summary);
+  const summarySentences = splitSentences(
+    collapseWhitespace(
+      // A stray adjective is not worth losing the whole sentence.
+      /\benterprise\b/i.test(portfolioText)
+        ? draft.summary
+        : draft.summary.replace(/\benterprise(?:-grade)?\s+/gi, ''),
+    ),
+  );
+  const keptSentences = summarySentences.filter(
+    (sentence) => !hasCliche(sentence) && !hasUnsupportedClaim(sentence, portfolioText),
+  );
+  if (keptSentences.length > 0 && keptSentences.length < summarySentences.length) {
+    warnings.push(
+      `Removed ${summarySentences.length - keptSentences.length} generic or unsupported sentence(s) from the summary.`,
+    );
+  }
+  const factsByEntity = buildCvFacts(snapshot);
+  const proof = draft.summaryProof;
+  const proofProject = snapshot.projects.find((project) => project.id === proof?.sourceId);
+  const proofExperience = snapshot.experiences.find((exp) => exp.id === proof?.sourceId);
+  const proofSentence =
+    proof && (proofProject || proofExperience)
+      ? groundBullets(
+          proof.sourceId,
+          [proof],
+          factsByEntity.get(proof.sourceId) ?? [],
+          // The sentence names its project or employer, so those words are allowed too.
+          proofProject
+            ? [proofProject.title, ...(isSoloProject(proofProject) ? proofProject.techStack : [])]
+            : [proofExperience!.company, ...proofExperience!.techStack],
+          techVocabulary,
+          1,
+        ).bullets[0]
+      : undefined;
+  let summary = [
+    ...keptSentences,
+    ...(proofSentence ? [/[.!?]$/.test(proofSentence) ? proofSentence : `${proofSentence}.`] : []),
+  ].join(' ');
+  // Models call anyone with a degree entry a graduate, even while the degree is still in progress.
+  if (snapshot.education.length > 0 && snapshot.education.every((edu) => edu.isCurrent)) {
+    summary = summary.replace(/\bgraduate\b/gi, 'student');
+  }
   if (summary.length > CV_MAX_SUMMARY_CHARS) {
     summary = `${summary.slice(0, CV_MAX_SUMMARY_CHARS - 1).trimEnd()}…`;
   }
   if (!summary) {
     summary = collapseWhitespace(profile.bioShort) || profile.headline;
-    warnings.push('Model returned an empty summary; used the profile short bio instead.');
+    warnings.push('The model returned no usable summary; used the profile short bio instead.');
   } else if (!hasOnlyGroundedNumbers(summary, profileNumbers)) {
     summary = collapseWhitespace(profile.bioShort) || profile.headline;
     warnings.push(
@@ -450,7 +604,8 @@ export function assembleCvContent(
   }
 
   // Skills: relevance order from the model, names/proficiency from the snapshot.
-  // EXPLORING skills are isolated into a final "Familiar / Exploring" group.
+  // EXPLORING skills are isolated into a "Familiar / Exploring" group. Groups keep the order of
+  // their most relevant skill, so that group can come first when the JD is about those skills.
   const skillById = new Map(snapshot.skills.map((skill) => [skill.id, skill]));
   const orderedSkillIds: string[] = [];
   const seenSkill = new Set<string>();
@@ -470,25 +625,31 @@ export function assembleCvContent(
   if (orderedSkillIds.length === 0) {
     orderedSkillIds.push(...snapshot.skills.map((skill) => skill.id));
   }
+  // A skill the JD names must not be missing just because the model overlooked it.
+  const jdTechTerms = new Set(
+    (options?.structuredJd?.requirements ?? [])
+      .filter((req) => req.category === 'TECHNICAL_SKILL')
+      .flatMap((req) => req.keywords)
+      .flatMap((keyword) => [...techTermsOf(keyword)])
+      .filter((term) => !isGenericTechConcept(term)),
+  );
+  for (const skill of snapshot.skills) {
+    if (seenSkill.has(skill.id) || orderedSkillIds.includes(skill.id)) continue;
+    if ([...techTermsOf(skill.name)].some((term) => jdTechTerms.has(term))) {
+      orderedSkillIds.push(skill.id);
+    }
+  }
 
   const skillGroups = new Map<string, CvContent['skills'][number]['items']>();
-  const exploringItems: CvContent['skills'][number]['items'] = [];
   for (const id of orderedSkillIds) {
     const skill = skillById.get(id)!;
     const item = { sourceId: skill.id, name: skill.name, proficiency: skill.proficiency };
     grounded.add(skill.id);
-    if (skill.proficiency === 'EXPLORING') {
-      exploringItems.push(item);
-      continue;
-    }
-    const items = skillGroups.get(skill.category) ?? [];
-    items.push(item);
-    skillGroups.set(skill.category, items);
+    const category =
+      skill.proficiency === 'EXPLORING' ? 'Familiar / Exploring' : skill.category;
+    skillGroups.set(category, [...(skillGroups.get(category) ?? []), item]);
   }
   const skills = [...skillGroups.entries()].map(([category, items]) => ({ category, items }));
-  if (exploringItems.length > 0) {
-    skills.push({ category: 'Familiar / Exploring', items: exploringItems });
-  }
 
   // Experiences (reverse-chronological snapshot order)
   const expDrafts = indexDraftEntries(
@@ -497,17 +658,22 @@ export function assembleCvContent(
     warnings,
     'experience',
   );
+  const bulletSources: CvBulletSource[] = [];
   let droppedBullets = 0;
   const experiences = snapshot.experiences.map((exp) => {
     const entry = expDrafts.get(exp.id);
-    const sanitized = sanitizeTailoredBullets(
+    const sanitized = groundBullets(
+      exp.id,
       entry?.tailoredBullets ?? [],
-      experienceSourceText(exp),
+      factsByEntity.get(exp.id) ?? [],
+      exp.techStack,
       techVocabulary,
+      CV_MAX_EXPERIENCE_BULLETS,
     );
-    droppedBullets += sanitized.droppedUngrounded;
+    droppedBullets += sanitized.dropped;
+    bulletSources.push(...sanitized.sources);
     const summaryFallback = stripMarkdownNoise(exp.summary, CV_MAX_BULLET_CHARS);
-    const achievementFallback = fallbackBullets(exp.achievements);
+    const achievementFallback = fallbackBullets(exp.achievements, CV_MAX_EXPERIENCE_BULLETS);
     const tailoredBullets =
       sanitized.bullets.length > 0
         ? sanitized.bullets
@@ -561,14 +727,18 @@ export function assembleCvContent(
   const assembledProjects = orderedProjectIds.map((projectId) => {
     const project = projectById.get(projectId)!;
     const entry = projectDrafts.get(project.id);
-    const sanitized = sanitizeTailoredBullets(
+    const sanitized = groundBullets(
+      project.id,
       entry?.tailoredBullets ?? [],
-      projectSourceText(project),
+      factsByEntity.get(project.id) ?? [],
+      isSoloProject(project) ? project.techStack : [],
       techVocabulary,
+      CV_MAX_PROJECT_BULLETS,
     );
-    droppedBullets += sanitized.droppedUngrounded;
+    droppedBullets += sanitized.dropped;
+    bulletSources.push(...sanitized.sources);
     const summaryFallback = stripMarkdownNoise(project.summary, CV_MAX_BULLET_CHARS);
-    const contributionFallback = fallbackBullets(project.contributions);
+    const contributionFallback = fallbackBullets(project.contributions, CV_MAX_PROJECT_BULLETS);
     const tailoredBullets =
       sanitized.bullets.length > 0
         ? sanitized.bullets
@@ -591,7 +761,7 @@ export function assembleCvContent(
       sourceId: project.id,
       title: project.title,
       role: project.role,
-      techStack,
+      techStack: techStack.slice(0, CV_MAX_TECH_STACK),
       url: normalizeHttpUrlOrNull(project.liveUrl) ?? normalizeHttpUrlOrNull(project.repoUrl),
       tailoredBullets,
       // Without a draft entry, keep only featured projects to avoid an overlong CV.
@@ -601,11 +771,14 @@ export function assembleCvContent(
   const projects = [
     ...assembledProjects.filter((p) => p.included),
     ...assembledProjects.filter((p) => !p.included),
-  ];
+  ].map((project, index) => ({
+    ...project,
+    included: project.included && index < CV_MAX_INCLUDED_PROJECTS,
+  }));
 
   if (droppedBullets > 0) {
     warnings.push(
-      `Dropped ${droppedBullets} bullet(s) containing numbers or technologies not present in the source portfolio entry.`,
+      `Dropped ${droppedBullets} bullet(s) that your own recorded work does not support.`,
     );
   }
 
@@ -685,6 +858,7 @@ export function assembleCvContent(
       ),
       warnings: [...warnings],
       draftItemsIncluded,
+      bulletSources,
       ...(options?.snapshotHash ? { profileSnapshotHash: options.snapshotHash } : {}),
     },
   };
@@ -794,13 +968,14 @@ export interface GenerateCvDraftResult {
 }
 
 export async function generateTailoredCvDraft(input: {
-  profileContext: string;
+  snapshot: ProfileSnapshot;
+  now?: Date;
   structuredJd: StructuredJd;
   report: CompatibilityReport | null;
   provider?: LlmProvider;
 }): Promise<GenerateCvDraftResult> {
   const prompt = buildTailoredCvPrompt({
-    profileContext: input.profileContext,
+    profileContext: formatCvProfileContext(input.snapshot, input.now),
     structuredJdJson: buildCvStructuredJdInput(input.structuredJd),
     analysisGuidanceJson: buildCvAnalysisGuidance(input.report),
   });
@@ -814,7 +989,7 @@ export async function generateTailoredCvDraft(input: {
     userPrompt: prompt.userPrompt,
     promptVersion: prompt.promptVersion,
     modelTier: 'primary',
-    temperature: 0.3,
+    temperature: 0.2,
     maxOutputTokens: 6144,
   });
 

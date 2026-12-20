@@ -16,7 +16,6 @@ import { AppError } from '../../../shared/errors/app-error.js';
 import { logger } from '../../../shared/logging/logger.js';
 import {
   computeStructuredJdHash,
-  formatCompactProfileContext,
   isCachedStructuredJdValid,
   prismaProfileSnapshotPort,
   SCORING_ENGINE_VERSION,
@@ -164,7 +163,7 @@ export async function generateTailoredCv(
   const report = isAnalysisCurrent ? parseStoredReport(analysisRow.reportJson) : null;
 
   const { draft, usage } = await generateTailoredCvDraft({
-    profileContext: formatCompactProfileContext(snapshot, null),
+    snapshot,
     structuredJd,
     report,
     provider: options?.provider,

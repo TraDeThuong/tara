@@ -12,6 +12,7 @@ import {
   sanitizeTailoredBullets,
   type LlmTailoredCvDraft,
 } from './cv-generator.js';
+import { buildCvFacts, formatCvProfileContext, hasCliche, hasUnsupportedClaim } from './cv-facts.js';
 import { formatCvMarkdown } from './cv-markdown.formatter.js';
 
 const PROFILE_ID = '33333333-3333-4333-8333-333333333333';
@@ -137,6 +138,7 @@ function makeDraft(overrides?: Partial<LlmTailoredCvDraft>): LlmTailoredCvDraft 
     schemaVersion: '1.0.0',
     headline: null,
     summary: 'Frontend engineer focused on Vue dashboards.',
+    summaryProof: null,
     tailoringNotes: ['Prioritized Vue dashboard performance and full-stack delivery.'],
     targetedKeywords: ['Vue', 'Node.js'],
     skillIds: [SKILL_NODE, SKILL_VUE],
@@ -144,11 +146,14 @@ function makeDraft(overrides?: Partial<LlmTailoredCvDraft>): LlmTailoredCvDraft 
       {
         sourceId: EXP_ID,
         include: true,
-        tailoredBullets: ['Cut page load time by 40% on the Vue dashboard', 'Mentored 2 interns'],
+        tailoredBullets: [
+          { factIds: ['F1'], text: 'Cut page load time by 40% on the Vue dashboard' },
+          { factIds: ['F2'], text: 'Mentored 2 interns' },
+        ],
       },
     ],
     projects: [
-      { sourceId: PROJECT_ID, include: true, tailoredBullets: ['Designed a modular monolith API'] },
+      { sourceId: PROJECT_ID, include: true, tailoredBullets: [{ factIds: ['F1'], text: 'Designed a modular monolith API' }] },
       { sourceId: PROJECT_SIDE, include: false, tailoredBullets: [] },
     ],
     education: [{ sourceId: EDU_ID, include: true }],
@@ -189,7 +194,7 @@ describe('cv-generator assembleCvContent', () => {
       makeSnapshot(),
       makeDraft({
         skillIds: [FAKE_ID, SKILL_VUE],
-        experiences: [{ sourceId: FAKE_ID, include: true, tailoredBullets: ['Led Google'] }],
+        experiences: [{ sourceId: FAKE_ID, include: true, tailoredBullets: [{ factIds: ['F1'], text: 'Led Google' }] }],
       }),
     );
     assert.equal(content.groundedSourceIds.includes(FAKE_ID), false);
@@ -212,7 +217,10 @@ describe('cv-generator assembleCvContent', () => {
           {
             sourceId: EXP_ID,
             include: true,
-            tailoredBullets: ['Grew revenue by 300%', 'Built the customer dashboard in Vue 3'],
+            tailoredBullets: [
+              { factIds: ['F1'], text: 'Grew revenue by 300%' },
+              { factIds: ['F3'], text: 'Built the customer dashboard in Vue 3' },
+            ],
           },
         ],
       }),
@@ -241,7 +249,7 @@ describe('cv-generator assembleCvContent', () => {
       makeSnapshot(),
       makeDraft({
         headline: 'Senior Staff Architect',
-        summary: 'Delivered 12 enterprise microservices with 99% uptime.',
+        summary: 'Delivered 12 internal dashboards with 99% test coverage.',
       }),
     );
     assert.equal(content.header.headline, 'Full-stack developer');
@@ -265,10 +273,10 @@ describe('cv-generator assembleCvContent', () => {
     );
     assert.deepEqual(
       content.skills.map((g) => g.category),
-      ['Frontend', 'Backend', 'Familiar / Exploring'],
+      ['Frontend', 'Familiar / Exploring', 'Backend'],
     );
     assert.deepEqual(
-      content.skills[2]!.items.map((i) => i.name),
+      content.skills[1]!.items.map((i) => i.name),
       ['Figma'],
     );
   });
@@ -282,7 +290,7 @@ describe('cv-generator assembleCvContent', () => {
       makeDraft({
         projects: [
           { sourceId: PROJECT_SIDE, include: true, tailoredBullets: [] },
-          { sourceId: PROJECT_ID, include: false, tailoredBullets: ['Designed a modular monolith API'] },
+          { sourceId: PROJECT_ID, include: false, tailoredBullets: [{ factIds: ['F1'], text: 'Designed a modular monolith API' }] },
         ],
       }),
     );
@@ -338,7 +346,10 @@ describe('cv-generator assembleCvContent', () => {
           {
             sourceId: EXP_ID,
             include: true,
-            tailoredBullets: ['Scaled API to 2023 requests/sec', 'Built the customer dashboard in Vue 3'],
+            tailoredBullets: [
+              { factIds: ['F1'], text: 'Processed 2023 requests/sec' },
+              { factIds: ['F3'], text: 'Built the customer dashboard in Vue 3' },
+            ],
           },
         ],
       }),
@@ -347,6 +358,160 @@ describe('cv-generator assembleCvContent', () => {
       'Built the customer dashboard in Vue 3',
     ]);
     assert.ok(warnings.some((w) => w.includes('Dropped 1 bullet')));
+  });
+});
+
+describe('cv-generator grounding in citable facts', () => {
+  function makeTeamSnapshot(): ProfileSnapshot {
+    const snapshot = makeSnapshot();
+    Object.assign(snapshot.projects[0]!, {
+      context: 'ACADEMIC',
+      teamSize: 3,
+      summary: 'Event-driven microservices platform.',
+      description: 'Kafka connects seven microservices.',
+      contributions: ['Wrote 50 test cases for the dashboard'],
+      techStack: ['Kafka', 'Nuxt'],
+    });
+    return snapshot;
+  }
+  const bulletsOf = (snapshot: ProfileSnapshot, bullets: Array<{ factIds: string[]; text: string }>) =>
+    assembleCvContent(
+      snapshot,
+      makeDraft({ projects: [{ sourceId: PROJECT_ID, include: true, tailoredBullets: bullets }] }),
+    ).content;
+
+  it('offers the whole case study for solo projects but only own contributions for team projects', () => {
+    assert.deepEqual(
+      buildCvFacts(makeSnapshot()).get(PROJECT_ID)!.map((fact) => fact.text),
+      [
+        'Designed the modular monolith API',
+        'Portfolio platform built with Nuxt and Express.',
+        'Uses PostgreSQL with Prisma.',
+      ],
+    );
+    assert.deepEqual(buildCvFacts(makeTeamSnapshot()).get(PROJECT_ID), [
+      { id: 'F1', text: 'Wrote 50 test cases for the dashboard' },
+    ]);
+    const context = formatCvProfileContext(makeTeamSnapshot());
+    assert.match(context, /TEAM project/);
+    assert.ok(!context.includes('seven microservices'));
+  });
+
+  it("drops bullets that claim a teammate's work, or match none of the facts", () => {
+    const content = bulletsOf(makeTeamSnapshot(), [
+      { factIds: ['F1'], text: 'Developed an event-driven microservices architecture' },
+      { factIds: ['F1'], text: 'Streamed events through Kafka' },
+      { factIds: [], text: 'Improved the login page' },
+      { factIds: ['F9'], text: 'Tuned database queries' },
+      { factIds: ['F1'], text: 'Covered the dashboard with 50 test cases' },
+    ]);
+    assert.deepEqual(content.projects[0]!.tailoredBullets, ['Covered the dashboard with 50 test cases']);
+    assert.ok(content.tailoringMeta!.warnings.some((w) => w.includes('Dropped 4 bullet')));
+    assert.deepEqual(
+      content.tailoringMeta!.bulletSources!.filter((source) => source.sourceId === PROJECT_ID),
+      [
+        {
+          sourceId: PROJECT_ID,
+          bullet: 'Covered the dashboard with 50 test cases',
+          facts: ['Wrote 50 test cases for the dashboard'],
+        },
+      ],
+    );
+  });
+
+  it('finds the matching fact when the model cites a wrong or prefixed ID', () => {
+    for (const factId of ['F7', `${PROJECT_ID}:F1`]) {
+      const content = bulletsOf(makeTeamSnapshot(), [
+        { factIds: [factId], text: 'Covered the dashboard with 50 test cases' },
+      ]);
+      assert.deepEqual(content.tailoringMeta!.bulletSources!.at(-1)!.facts, [
+        'Wrote 50 test cases for the dashboard',
+      ]);
+    }
+  });
+
+  it('keeps the recorded result when a rewrite loses its numbers', () => {
+    const content = bulletsOf(makeTeamSnapshot(), [
+      { factIds: ['F1'], text: 'Wrote many test cases for the dashboard' },
+    ]);
+    assert.deepEqual(content.projects[0]!.tailoredBullets, ['Wrote 50 test cases for the dashboard']);
+  });
+
+  it('adds a proven result to the summary and leaves out an invented one', () => {
+    const summaryWith = (text: string) =>
+      assembleCvContent(
+        makeSnapshot(),
+        makeDraft({ summary: 'Builds Vue dashboards.', summaryProof: { sourceId: EXP_ID, factIds: ['F1'], text } }),
+      ).content.summary;
+    assert.equal(
+      summaryWith('At Acme Corp, reduced page load time by 40%'),
+      'Builds Vue dashboards. At Acme Corp, reduced page load time by 40%.',
+    );
+    assert.equal(summaryWith('At Acme Corp, reduced page load time by 90%'), 'Builds Vue dashboards.');
+  });
+
+  it('does not call a current student a graduate', () => {
+    const snapshot = makeSnapshot();
+    snapshot.education[0]!.isCurrent = true;
+    const draft = makeDraft({ summary: 'Computer Science graduate who builds Vue dashboards.' });
+    assert.match(assembleCvContent(snapshot, draft).content.summary, /^Computer Science student/);
+  });
+
+  it('rejects duties borrowed from the JD', () => {
+    const source = 'Implemented backend features and integrated RESTful APIs.';
+    assert.equal(hasUnsupportedClaim('Integrated RESTful APIs, supporting system monitoring', source), true);
+    assert.equal(hasUnsupportedClaim('Integrated RESTful APIs for backend features', source), false);
+  });
+
+  it('removes generic sentences from the summary and keeps the rest', () => {
+    assert.equal(hasCliche('Eager to leverage foundational technical skills.'), true);
+    const { content, warnings } = assembleCvContent(
+      makeSnapshot(),
+      makeDraft({ summary: 'Builds Vue dashboards. Passionate team player eager to learn.' }),
+    );
+    assert.equal(content.summary, 'Builds Vue dashboards.');
+    assert.ok(warnings.some((w) => w.includes('Removed 1 generic')));
+  });
+
+  it('includes at most 3 projects and keeps the others switched off', () => {
+    const snapshot = makeSnapshot();
+    const ids = [1, 2, 3, 4].map((n) => `77777777-7777-4777-8777-77777777777${n}`);
+    snapshot.projects = ids.map((id) => ({ ...snapshot.projects[0]!, id }));
+    const { content } = assembleCvContent(
+      snapshot,
+      makeDraft({ projects: ids.map((sourceId) => ({ sourceId, include: true, tailoredBullets: [] })) }),
+    );
+    assert.deepEqual(content.projects.map((p) => p.included), [true, true, true, false]);
+  });
+
+  it('adds skills the JD names when the model left them out', () => {
+    const { content } = assembleCvContent(makeSnapshot(), makeDraft({ skillIds: [SKILL_VUE] }), {
+      structuredJd: {
+        schemaVersion: '1.0.0',
+        roleTitle: 'Backend Intern',
+        seniorityLevel: 'Intern',
+        domain: 'Web',
+        hiringStatus: 'ACTIVE',
+        targetTimeline: null,
+        region: null,
+        summary: 'Node.js role',
+        responsibilities: [],
+        requirements: [
+          {
+            reqId: 'REQ-01',
+            category: 'TECHNICAL_SKILL',
+            importance: 'MANDATORY',
+            originType: 'EXPLICIT',
+            statement: 'Node.js',
+            keywords: ['Node.js'],
+          },
+        ],
+      },
+    });
+    assert.deepEqual(
+      content.skills.flatMap((group) => group.items.map((item) => item.name)),
+      ['Vue', 'Node.js'],
+    );
   });
 });
 

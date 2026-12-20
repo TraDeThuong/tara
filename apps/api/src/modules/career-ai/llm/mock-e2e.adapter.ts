@@ -269,11 +269,17 @@ function buildMockPayload(request: LlmStructuredRequest<z.ZodType>): unknown {
 
     case 'LlmTailoredCvDraft': {
       const skills = extractSkillAnchors(request.userPrompt);
-      const entities = extractSectionEntities(request.userPrompt);
+      const [background = '', factList = ''] = request.userPrompt.split('CITABLE FACTS');
+      const entities = extractSectionEntities(background);
+      const firstFactAsBullet = (sourceId: string) => {
+        const match = /^ {2}(F\d+)(?: \(measured\))?: (.+)$/m.exec(factList.split(`[id:${sourceId}]`)[1] ?? '');
+        return match ? [{ factIds: [match[1]], text: match[2] }] : [];
+      };
       return {
         schemaVersion: CAREER_AI_SCHEMA_VERSION,
         headline: null,
         summary: 'Full-stack TypeScript and Vue developer building modular web platforms backed by PostgreSQL.',
+        summaryProof: null,
         tailoringNotes: [
           'Highlighted full-stack TypeScript, Vue, and PostgreSQL experience aligned with the target role.',
         ],
@@ -284,14 +290,14 @@ function buildMockPayload(request: LlmStructuredRequest<z.ZodType>): unknown {
           .map((e) => ({
             sourceId: e.sourceId,
             include: true,
-            tailoredBullets: ['Built and maintained full-stack TypeScript modules and REST APIs.'],
+            tailoredBullets: firstFactAsBullet(e.sourceId),
           })),
         projects: entities
           .filter((e) => e.sourceType === 'PROJECT')
           .map((e) => ({
             sourceId: e.sourceId,
             include: true,
-            tailoredBullets: ['Delivered end-to-end Nuxt and Express architecture with PostgreSQL persistence.'],
+            tailoredBullets: firstFactAsBullet(e.sourceId),
           })),
         education: entities
           .filter((e) => e.sourceType === 'EDUCATION')

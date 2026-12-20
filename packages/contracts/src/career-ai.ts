@@ -540,11 +540,21 @@ export const CvHeaderLinkSchema = z.object({
   url: optionalHttpUrl,
 });
 
+/** Which recorded portfolio statements a generated bullet is based on. */
+export const CvBulletSourceSchema = z.object({
+  sourceId: z.string(),
+  bullet: z.string(),
+  facts: z.array(z.string()),
+});
+export type CvBulletSource = z.infer<typeof CvBulletSourceSchema>;
+
 export const CvTailoringMetaSchema = z.object({
   strategyNotes: z.array(z.string()),
   targetedKeywords: z.array(z.string()),
   warnings: z.array(z.string()),
   draftItemsIncluded: z.number().int().min(0),
+  /** Absent on versions generated before prompt `v2.0.0`. */
+  bulletSources: z.array(CvBulletSourceSchema).optional(),
   profileSnapshotHash: z.string().optional(),
 });
 export type CvTailoringMeta = z.infer<typeof CvTailoringMetaSchema>;

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { CvContent, SkillDto } from '@tara/contracts';
+import { experienceToText, projectToText, skillsToText } from '~/utils/cv-editor';
 
 /**
  * Form-based CvContent editor (`DEC-014`). Mutates the bound model in place; list
@@ -11,6 +12,17 @@ const props = defineProps<{
 }>();
 
 const content = defineModel<CvContent>({ required: true });
+const toast = useAppToast();
+
+/** Copies one section as plain text, ready to paste into a design tool such as Canva. */
+async function copySection(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success('Copied');
+  } catch (err) {
+    toast.fromError(err, 'Failed to copy');
+  }
+}
 
 function linesOf(items: string[]): string {
   return items.join('\n');
@@ -163,6 +175,11 @@ const includedCounts = computed(() => ({
       <summary class="cv-editor-summary">Professional Summary</summary>
       <div class="cv-editor-body">
         <UTextarea v-model="content.summary" :rows="5" autoresize class="w-full" />
+        <div>
+          <UButton size="xs" variant="ghost" icon="i-lucide-copy" @click="copySection(content.summary.trim())">
+            Copy summary
+          </UButton>
+        </div>
       </div>
     </details>
 
@@ -176,6 +193,11 @@ const includedCounts = computed(() => ({
         <p class="text-xs text-(--ink-muted)">
           Skills come from your portfolio with their original proficiency. Remove, reorder groups, or re-add portfolio skills below.
         </p>
+        <div>
+          <UButton size="xs" variant="ghost" icon="i-lucide-copy" @click="copySection(skillsToText(content.skills))">
+            Copy skills
+          </UButton>
+        </div>
         <div
           v-if="skillSelectItems.length > 0"
           class="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-(--glass-border) p-2.5"
@@ -266,6 +288,13 @@ const includedCounts = computed(() => ({
               <UButton
                 size="xs"
                 variant="ghost"
+                icon="i-lucide-copy"
+                aria-label="Copy experience text"
+                @click="copySection(experienceToText(exp))"
+              />
+              <UButton
+                size="xs"
+                variant="ghost"
                 icon="i-lucide-arrow-up"
                 aria-label="Move experience up"
                 :disabled="expIndex === 0"
@@ -303,6 +332,11 @@ const includedCounts = computed(() => ({
                 @update:model-value="(v) => (exp.tailoredBullets = splitLines(v))"
               />
             </UFormField>
+            <AdminCareerAiCvBulletSources
+              :source-id="exp.sourceId"
+              :bullets="exp.tailoredBullets"
+              :sources="content.tailoringMeta?.bulletSources"
+            />
           </template>
         </div>
         <p v-if="content.experiences.length === 0" class="text-xs text-(--ink-muted)">
@@ -327,6 +361,13 @@ const includedCounts = computed(() => ({
           <div class="flex items-center justify-between gap-2">
             <span class="truncate text-sm font-semibold text-(--ink-primary)">{{ project.title }}</span>
             <div class="flex items-center gap-1">
+              <UButton
+                size="xs"
+                variant="ghost"
+                icon="i-lucide-copy"
+                aria-label="Copy project text"
+                @click="copySection(projectToText(project))"
+              />
               <UButton
                 size="xs"
                 variant="ghost"
@@ -377,6 +418,11 @@ const includedCounts = computed(() => ({
                 @update:model-value="(v) => (project.tailoredBullets = splitLines(v))"
               />
             </UFormField>
+            <AdminCareerAiCvBulletSources
+              :source-id="project.sourceId"
+              :bullets="project.tailoredBullets"
+              :sources="content.tailoringMeta?.bulletSources"
+            />
           </template>
         </div>
         <p v-if="content.projects.length === 0" class="text-xs text-(--ink-muted)">

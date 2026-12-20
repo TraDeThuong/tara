@@ -356,7 +356,8 @@ async function evaluateJd(jd: BenchmarkJd, provider: LlmProvider): Promise<JdRes
     try {
       const { draft } = await withRetry(jd.id, 'cv', () =>
         generateTailoredCvDraft({
-          profileContext,
+          snapshot: PROFILE,
+          now: EVAL_NOW,
           structuredJd: result.structured!,
           report: result.lastReport,
           provider,

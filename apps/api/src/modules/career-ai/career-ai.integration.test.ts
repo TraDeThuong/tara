@@ -68,6 +68,7 @@ describe('career-ai DB integration', { skip: RUN ? false : 'set RUN_DB_TESTS=1 t
         schemaVersion: '1.0.0',
         headline: null,
         summary: 'Vue engineer.',
+        summaryProof: null,
         tailoringNotes: ['Prioritized Vue skills.'],
         targetedKeywords: ['Vue'],
         skillIds: [skillId],
